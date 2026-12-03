@@ -20,10 +20,9 @@ test('nitro is a discrete stock and a held button never consumes the next tank',
  step(c,4,{boost:true});assert.equal(c.nitroStock,1);assert.equal(c.nitroRemaining,0);assert.equal(c.nitroCount,1);
  step(c,dt);press(c,'boost');assert.equal(c.nitroStock,0);assert.equal(c.nitroCount,2);
 });
-test('WW requires two separate legal presses and expires',()=>{
+test('WW accepts two fresh presses without a cooldown and cannot exceed earned stock',()=>{
  const c=drift(state());press(c,'mini');assert.equal(c.miniCharges,1);assert.equal(c.combo,'MINI BOOST');
- step(c,.12);press(c,'mini');assert.equal(c.miniCount,1);assert.equal(c.miniCharges,1);
- step(c,.43);press(c,'mini');assert.equal(c.miniCount,2);assert.equal(c.combo,'WW');assert.equal(c.comboDisplaySequence,'WW');assert.equal(c.miniCharges,0);press(c,'mini');assert.equal(c.miniCount,2);
+ step(c,.12);assert.ok(miniReady(c));press(c,'mini');assert.equal(c.miniCount,2);assert.equal(c.combo,'WW');assert.equal(c.comboDisplaySequence,'WW');assert.equal(c.miniCharges,0);press(c,'mini');assert.equal(c.miniCount,2);
 });
 function combo(order,wait=.62){const c=drift(state());c.nitroStock=1;const start=c.time;
  if(order==='CWW'){press(c,'boost');step(c,.12);press(c,'mini');step(c,wait-2*dt);press(c,'mini');}
@@ -35,6 +34,8 @@ test('CWW / Best CWW and WCW are earned by order and timing; different force and
  assert.ok(best.force>wcw.force);assert.ok(best.power>wcw.power);assert.ok(wcw.duration>best.duration+.40);
  assert.equal(best.c.nitroStock,0);assert.equal(best.c.miniCount,2);assert.equal(wcw.c.nitroCount,1);
 });
+test('fresh C can spend the next tank during an active burst without stacking duration',()=>{const c=state();c.nitroStock=2;press(c,'boost');step(c,.12);assert.ok(nitroReady(c));press(c,'boost');assert.equal(c.nitroStock,0);assert.equal(c.nitroCount,2);assert.ok(c.nitroRemaining>2.9&&c.nitroRemaining<=BOOST_RULES.nitroDuration);press(c,'boost');assert.equal(c.nitroCount,2);});
+test('early CWW remains legal but does not earn Best CWW',()=>{const early=combo('CWW',.12);assert.equal(early.label,'CWW');assert.equal(early.c.comboBest,0);assert.equal(early.c.miniCount,2);});
 test('wall impact cancels active thrust and opportunities without refund',()=>{
  const c=drift(state());c.nitroStock=1;press(c,'boost');press(c,'mini');interruptBoost(c);assert.equal(c.nitroStock,0);assert.equal(c.miniCharges,0);assert.equal(c.nitroRemaining,0);assert.equal(c.boostForce,0);assert.equal(c.boosting,false);
 });

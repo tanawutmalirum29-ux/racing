@@ -1,16 +1,15 @@
-// Layout in the capture canvas's logical 960 x 540 coordinate space.
-// Steering is a left-thumb group; drift and both boost buttons are right-thumb actions.
+// Landscape HUD, inspired by two-thumb mobile racing controls. Original vector artwork.
 export function driveHudLayout(w,h){
- const margin=26,right=w-margin,bottom=h-22,actionX=right-184,driftY=bottom-62,boostY=driftY-70;
+ const R=w-18;
  return {
-  left:{x:margin,y:bottom-64,w:68,h:64},
-  right:{x:margin+80,y:bottom-64,w:68,h:64},
-  mini:{x:actionX,y:boostY+4,w:78,h:58},
-  nitro:{x:right-94,y:boostY,w:94,h:62},
-  drift:{x:right-126,y:driftY,w:126,h:62},
-  stage:{x:actionX,y:driftY,w:50,h:62},
-  charge:{x:actionX,y:boostY-19,w:184,h:7},
-  pedals:{x:actionX,y:boostY-39,w:184,h:8},
-  speed:{x:actionX+92,y:boostY-83}
+  left:{x:20,y:h-191,w:143,h:151},
+  right:{x:172,y:h-191,w:143,h:151},
+  drift:{x:R-142,y:h-185,w:128,h:128},
+  mini:{x:R-221,y:h-228,w:72,h:72},
+  nitro:{x:R-162,y:h-309,w:72,h:72},
+  nitro2:{x:R-78,y:h-309,w:72,h:72},
+  brake:{x:R-233,y:h-107,w:55,h:55},
+  charge:{x:w/2-145,y:h-18,w:290,h:9},
+  speed:{x:w/2,y:h-35}
  };
 }

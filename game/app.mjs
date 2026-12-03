@@ -82,41 +82,44 @@ function drawSpeedLines(w,h){
  ctx.restore();
 }
 // Game-style input monitor. These are read-only representations of actual driver commands.
-function keyFrame(x,y,w,h,color,pressed,available=true){const fill=pressed?color:available?'rgba(14,26,44,.83)':'rgba(13,19,29,.63)';rounded(x,y,w,h,12,fill);ctx.beginPath();ctx.roundRect(x+.6,y+.6,w-1.2,h-1.2,11.4);ctx.strokeStyle=pressed?'#f2fbff':available?color:'rgba(145,164,187,.24)';ctx.lineWidth=pressed?2:1.35;ctx.stroke();}
-function arrowKey(box,dir,pressed){const {x,y,w,h}=box;keyFrame(x,y,w,h,'#61d9ff',pressed);ctx.save();ctx.translate(x+w/2,y+h/2);ctx.fillStyle=pressed?'#0a263b':'#e0f4ff';ctx.beginPath();ctx.moveTo(dir*16,0);ctx.lineTo(-dir*5,-15);ctx.lineTo(-dir*5,-7);ctx.lineTo(-dir*17,-7);ctx.lineTo(-dir*17,7);ctx.lineTo(-dir*5,7);ctx.lineTo(-dir*5,15);ctx.closePath();ctx.fill();ctx.restore();}
-function smallPip(x,y,filled,color){rounded(x,y,15,5,2,filled?color:'rgba(160,177,193,.25)');}
+function wedgeKey(box,dir,pressed){
+ const {x,y,w,h}=box,cx=x+w/2,cy=y+h/2;
+ ctx.save();ctx.translate(cx,cy);ctx.scale(dir,1);
+ const g=ctx.createLinearGradient(-w*.5,0,w*.5,0);g.addColorStop(0,pressed?'rgba(45,147,230,.54)':'rgba(58,105,161,.16)');g.addColorStop(1,pressed?'rgba(95,221,255,.88)':'rgba(66,160,235,.39)');
+ ctx.beginPath();ctx.moveTo(-w*.42,-h*.46);ctx.quadraticCurveTo(-w*.29,-h*.49,-w*.17,-h*.36);ctx.lineTo(w*.45,-h*.07);ctx.quadraticCurveTo(w*.56,0,w*.45,h*.07);ctx.lineTo(-w*.17,h*.36);ctx.quadraticCurveTo(-w*.29,h*.49,-w*.42,h*.46);ctx.quadraticCurveTo(-w*.32,0,-w*.42,-h*.46);ctx.closePath();
+ ctx.fillStyle=g;ctx.fill();ctx.strokeStyle=pressed?'rgba(216,250,255,.82)':'rgba(118,195,245,.32)';ctx.lineWidth=1.7;ctx.stroke();
+ ctx.beginPath();ctx.moveTo(-10,-23);ctx.lineTo(14,0);ctx.lineTo(-10,23);ctx.lineTo(-19,20);ctx.lineTo(1,0);ctx.lineTo(-19,-20);ctx.closePath();ctx.fillStyle=pressed?'#ffffff':'rgba(223,242,255,.82)';ctx.shadowColor='#56b9ff';ctx.shadowBlur=pressed?10:3;ctx.fill();ctx.restore();
+}
+function circleKey(box,{ready=false,pressed=false,active=false,color='blue',kind='boost'}={}){
+ const x=box.x+box.w/2,y=box.y+box.h/2,r=box.w/2-2,orange=color==='orange',visible=ready||pressed||active,bright=pressed?1:active?.86:ready?.72:.22;
+ ctx.save();ctx.translate(x,y);
+ if(visible){ctx.shadowColor=orange?'#ffad3c':'#3bcaff';ctx.shadowBlur=pressed?19:active?12:5;}
+ const outer=ctx.createRadialGradient(-r*.22,-r*.35,r*.08,0,0,r);outer.addColorStop(0,orange?'rgba(255,221,119,'+bright+')':'rgba(133,228,255,'+bright+')');outer.addColorStop(.55,orange?'rgba(224,112,21,'+bright+')':'rgba(32,112,178,'+bright+')');outer.addColorStop(1,orange?'rgba(105,47,18,'+bright+')':'rgba(8,40,75,'+bright+')');
+ ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fillStyle=visible?outer:'rgba(9,25,43,.25)';ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle=orange?(pressed?'#fff4bd':'rgba(255,202,106,.95)'):(visible?'rgba(180,239,255,.86)':'rgba(166,207,229,.40)');ctx.lineWidth=pressed?3.4:1.8;ctx.stroke();
+ if(visible){ctx.beginPath();ctx.arc(0,0,r-5,0,Math.PI*2);ctx.strokeStyle=orange?'rgba(255,243,187,.48)':'rgba(154,223,255,.42)';ctx.lineWidth=1.5;ctx.stroke();}
+ if(kind==='drift'){
+  ctx.beginPath();ctx.arc(0,1,r*.70,.12,2.72);ctx.lineWidth=5;ctx.strokeStyle=pressed?'#fff5ce':'#ffc767';ctx.stroke();ctx.beginPath();ctx.moveTo(r*.58,r*.36);ctx.lineTo(r*.77,r*.20);ctx.lineTo(r*.67,r*.60);ctx.closePath();ctx.fillStyle='#ffe39b';ctx.fill();
+  ctx.save();ctx.transform(1,0,-.15,1,0,0);ctx.font='italic 900 '+Math.round(r*.54)+'px system-ui, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=3;ctx.strokeStyle='#6f3519';ctx.strokeText('DRIFT',1,-3);ctx.fillStyle='#fff9e5';ctx.fillText('DRIFT',1,-3);ctx.restore();
+ }else if(kind==='brake'){
+  ctx.fillStyle=visible?'#e1f8ff':'rgba(196,228,241,.53)';ctx.beginPath();ctx.roundRect(-11,-15,22,30,5);ctx.fill();ctx.fillStyle='#22628a';for(let i=-6;i<=6;i+=6){ctx.beginPath();ctx.roundRect(i-1,-10,2.5,18,1);ctx.fill();}
+ }else{
+  const z=r*.60;ctx.scale(z/20,z/20);ctx.beginPath();ctx.moveTo(1,-25);ctx.bezierCurveTo(18,-13,9,-4,19,0);ctx.bezierCurveTo(24,15,12,23,0,23);ctx.bezierCurveTo(-15,23,-23,13,-19,1);ctx.bezierCurveTo(-16,-7,-8,-9,-10,-18);ctx.bezierCurveTo(-1,-14,3,-10,1,-25);ctx.closePath();ctx.fillStyle=visible?'rgba(231,250,255,.96)':'rgba(148,205,231,.30)';ctx.fill();
+  if(visible){ctx.beginPath();ctx.moveTo(1,-3);ctx.bezierCurveTo(8,6,11,15,1,17);ctx.bezierCurveTo(-8,18,-10,8,1,-3);ctx.fillStyle=orange?'#ffb34e':'#3b9fe7';ctx.fill();}
+ }
+ ctx.restore();
+}
 function drawDriveHUD(w,h){
- const c=car,cmd=driver.command,running=phase==='running',steer=running?cmd.steer:0;
- const l=driveHudLayout(w,h),{left,right,mini,nitro,drift,stage,charge,pedals}=l;
- const readyW=settings.boost&&miniReady(c),readyC=settings.boost&&nitroReady(c),warm='#ffbf65',blue='#68d7ff',violet='#d4adff';
- // Left thumb: steering only. No drift or throttle buttons on this side.
- text('AUTO STEER',left.x,left.y-15,10,'#a4b7cb','left',750);
- arrowKey(left,-1,steer<-.035);arrowKey(right,1,steer>.035);
- // Right thumb: W and C are separated above a larger drift button.
- const wp=c.miniPulse>0&&settings.boost,cp=c.nitroPulse>0&&settings.boost,activeW=c.miniRemaining>0,activeC=c.nitroRemaining>0,dp=running&&cmd.drift;
- const mc=mini.x+mini.w/2,nc=nitro.x+nitro.w/2,dc=drift.x+drift.w/2;
- keyFrame(mini.x,mini.y,mini.w,mini.h,warm,wp,readyW||activeW);
- text('W',mc,mini.y+16,24,wp?'#30200e':readyW||activeW?warm:'#8291a4','center',900);
- text(activeW?c.miniRemaining.toFixed(1)+'s':readyW?'READY':c.miniCharges?'WAIT':'MINI',mc,mini.y+36,10,wp?'#30200e':readyW||activeW?white:'#8191a3','center',800);
- for(let j=0;j<2;j++)smallPip(mc-17+j*19,mini.y+48,j<c.miniCharges,wp?'#4c3418':warm);
- keyFrame(nitro.x,nitro.y,nitro.w,nitro.h,blue,cp,readyC||activeC);
- text('C',nc,nitro.y+17,27,cp?'#082d46':readyC||activeC?blue:'#8291a4','center',900);
- text(activeC?c.nitroRemaining.toFixed(1)+'s':readyC?'READY':'NITRO',nc,nitro.y+39,11,cp?'#082d46':readyC||activeC?white:'#8191a3','center',800);
- for(let j=0;j<2;j++)smallPip(nc-17+j*19,nitro.y+52,j<c.nitroStock,cp?'#124b69':blue);
- if(c.miniWindow>0&&c.miniCharges>0){const f=clamp(c.miniWindow/BOOST_RULES.miniWindow,0,1);rounded(mini.x,mini.y-5,mini.w,3,1.5,'rgba(255,191,101,.20)');rounded(mini.x,mini.y-5,mini.w*f,3,1.5,warm);}
- keyFrame(drift.x,drift.y,drift.w,drift.h,warm,dp,settings.drift);
- ctx.save();ctx.translate(dc-35,drift.y+30);ctx.strokeStyle=dp?'#30200e':settings.drift?warm:'#8191a3';ctx.lineWidth=2.7;ctx.lineCap='round';for(const o of [-5,5]){ctx.beginPath();ctx.moveTo(o-8,8);ctx.quadraticCurveTo(o-11,-2,o+8,-8);ctx.stroke();}ctx.restore();
- text('DRIFT',dc+12,drift.y+30,15,dp?'#30200e':settings.drift?white:'#8191a3','center',850);
- const st=c.driftStage==='ENTRY'?'ENTRY':c.driftStage==='DRIFT'?'DRIFT':c.driftStage==='RECOVER'?'RECOVER':c.driftStage==='EXIT'?'EXIT':'GRIP';
- text('DRIVE',stage.x,stage.y+18,9,'#a4b7cb','left',750);text(st,stage.x,stage.y+34,10,dp?warm:blue,'left',850);
- const gas=running?clamp(c.throttle,0,1):0,brake=running?clamp(c.brake,0,1):0,px=pedals.x,py=pedals.y;
- text('GAS',px,py,9,'#aec3d6','left',750);rounded(px+26,py-2.5,56,5,2,'rgba(160,177,193,.20)');if(gas>0)rounded(px+26,py-2.5,56*gas,5,2,blue);
- text('BRAKE',px+94,py,9,'#aec3d6','left',750);rounded(px+133,py-2.5,51,5,2,'rgba(160,177,193,.20)');if(brake>0)rounded(px+133,py-2.5,51*brake,5,2,'#ff788a');
- const full=c.nitroStock>=BOOST_RULES.maxStock,fraction=full?1:clamp(c.boost,0,1);
- text('CHARGE',charge.x,charge.y-8,10,c.chargePulse>0?white:'#a4b7cb','left',750);
- text(full?'FULL':Math.round(fraction*100)+'%',charge.x+charge.w,charge.y-8,10,blue,'right',800);
- rounded(charge.x,charge.y,charge.w,charge.h,3,'rgba(160,177,193,.24)');
- if(fraction>.001){const g=ctx.createLinearGradient(charge.x,0,charge.x+charge.w,0);g.addColorStop(0,'#2475e5');g.addColorStop(1,blue);rounded(charge.x,charge.y,charge.w*fraction,charge.h,3,g);}
+ const c=car,cmd=driver.command,running=phase==='running',steer=running?cmd.steer:0,l=driveHudLayout(w,h);
+ const warm='#ffbf65',blue='#68d7ff',violet='#d4adff';
+ wedgeKey(l.left,-1,steer<-.035);wedgeKey(l.right,1,steer>.035);
+ const wp=running&&c.miniPulse>0&&settings.boost,cp=running&&c.nitroPulse>0&&settings.boost,dp=running&&cmd.drift&&settings.drift;
+ const readyW=settings.boost&&miniReady(c),activeW=settings.boost&&c.miniRemaining>0;
+ circleKey(l.mini,{ready:readyW,pressed:wp,active:activeW,color:'blue'});
+ // Two independent nitro stock slots. A flash marks the tank actually consumed.
+ for(let j=0;j<2;j++){const ready=settings.boost&&j<c.nitroStock,pressed=cp&&j===c.nitroStock;circleKey(j===0?l.nitro:l.nitro2,{ready,pressed,color:'blue'});}
+ circleKey(l.drift,{ready:settings.drift,pressed:dp,color:'orange',kind:'drift'});
+ circleKey(l.brake,{ready:true,pressed:running&&c.brake>.12,kind:'brake'});
+ drawRaceMeter(l,c);
  // Combo banner at the top, away from the vehicle silhouette; reflects actual accepted presses.
  if(c.comboBanner>0&&running){const color=c.combo==='BEST CWW'?violet:c.combo==='NITRO'?blue:c.combo==='MINI BOOST'||c.combo==='WW'?warm:blue;
   const fade=clamp(c.comboBanner/.30,0,1);ctx.save();ctx.globalAlpha=fade;const cx=w*.5;
@@ -126,6 +129,13 @@ function drawDriveHUD(w,h){
   ctx.restore();
  }
 }
+function drawRaceMeter(l,c){
+ const {x,y}=l.speed,q=l.charge,full=c.nitroStock>=BOOST_RULES.maxStock,f=full?1:clamp(c.boost,0,1);
+ ctx.save();ctx.translate(x,y);ctx.transform(1,0,-.15,1,0,0);
+ rounded(-80,-12,160,24,5,'rgba(5,16,29,.40)');text(Math.round(c.speed*3.6),-13,0,24,white,'center',900);text('km/h',47,3,12,'#e0edf7','center',750);ctx.restore();
+ ctx.save();ctx.translate(q.x,q.y);ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(q.w-12,0);ctx.lineTo(q.w,q.h);ctx.lineTo(0,q.h);ctx.closePath();ctx.fillStyle='rgba(8,20,34,.60)';ctx.fill();ctx.clip();
+ const g=ctx.createLinearGradient(0,0,q.w,0);g.addColorStop(0,'#1971d4');g.addColorStop(.65,'#42c7ff');g.addColorStop(1,'#a7f5ff');ctx.fillStyle=g;ctx.fillRect(0,0,q.w*f,q.h);ctx.fillStyle='rgba(255,255,255,.21)';ctx.fillRect(0,1,q.w*f,4);ctx.restore();
+}
 function drawHud(){const W=canvas.width,H=canvas.height,u=H/540,w=W/u,h=540;ctx.save();ctx.scale(u,u);drawSpeedLines(w,h);
  if(settings.hud){
  const margin=30,top=28;
@@ -134,21 +144,13 @@ function drawHud(){const W=canvas.width,H=canvas.height,u=H/540,w=W/u,h=540;ctx.
  text('LAP',w-margin,top,11,'#b4c2d1','right',700);text(Math.min(settings.laps,car.lap+1)+' / '+settings.laps,w-margin,top+23,24,white,'right',800);
  const progress=phase==='finished'?1:clamp(car.progress/(track.length*settings.laps),0,1);line(margin,top+43,w-margin*2,2,'rgba(255,255,255,.22)');line(margin,top+43,(w-margin*2)*progress,2,accent);
  if(phase==='running'){minimap(w-144,top+62,108,78);text(timeStr(car.time),margin,top+63,15,'#d4e3ed','left',600);text(sectorAt(car.s,track.length).name,margin,top+81,10,accent,'left',750);}
- // Preserve the central road and car. Instruments and input monitor stay at the corners.
- const bx=w-208,bw=182,x=bx+bw/2;
- const bgrad=ctx.createLinearGradient(0,h-115,0,h);bgrad.addColorStop(0,'rgba(5,9,17,0)');bgrad.addColorStop(1,'rgba(5,9,17,.48)');ctx.fillStyle=bgrad;ctx.fillRect(0,h-115,w,115);
- if(settings.inputHud){const side=ctx.createLinearGradient(w-245,0,w,0);side.addColorStop(0,'rgba(5,9,17,0)');side.addColorStop(1,'rgba(5,9,17,.42)');ctx.fillStyle=side;ctx.fillRect(w-245,h-260,245,260);}
- const speedPos=settings.inputHud?driveHudLayout(w,h).speed:{x,y:h-93};
- text(Math.round(car.speed*3.6),speedPos.x,speedPos.y,settings.inputHud?39:45,white,'center',850);text('KM/H  ·  G'+car.gear,speedPos.x,speedPos.y+27,12,'#c6d7e7','center',700);
- if(settings.inputHud)drawDriveHUD(w,h);else{
-  const by=h-43;rounded(bx,by,bw,6,3,'rgba(180,215,238,.23)');if(car.boost>.002)rounded(bx,by,bw*car.boost,6,3,accent);text('NITRO ×'+car.nitroStock+'  ·  W ×'+car.miniCharges,x,by+16,10,accent,'center',800);
-  if(car.comboBanner>0)text(car.combo,margin,h-40,18,accent,'left',850);
- }
+ // Keep the world visible through translucent controls, with no opaque side panel.
+ if(settings.inputHud)drawDriveHUD(w,h);else{const l=driveHudLayout(w,h);drawRaceMeter(l,car);if(car.comboBanner>0)text(car.combo,margin,h-40,18,accent,'left',850);}
 
  }
  if(phase==='ready'&&!prepared){const y=h*.24;text('NEON RUSH',w/2,y,35,white,'center',900);text('AUTONOMOUS TEST RUN',w/2,y+31,12,accent,'center',750);}
  if(phase==='intro'){const n=Math.ceil(3-introTime);const word=n>0?String(n):'GO';text(word,w/2,h*.32,n>0?80:58,n>0?white:accent,'center',900);}
- if(paused&&phase==='running'){panel(w/2-74,h*.16,148,35);text('PAUSED',w/2,h*.16+17,13,white,'center',800);}
+ if(paused&&phase==='running'){const y=car.comboBanner>0&&settings.hud&&settings.inputHud?138:h*.16;panel(w/2-74,y,148,35);text('PAUSED',w/2,y+17,13,white,'center',800);}
  if(phase==='finished'){const pw=450,ph=186,xx=(w-pw)/2,yy=h*.21;panel(xx,yy,pw,ph);line(xx+20,yy+13,pw-40,2,accent);text('TEST COMPLETE',w/2,yy+37,28,white,'center',850);text('NEON RUSH  /  '+settings.laps+' LAP'+(settings.laps>1?'S':''),w/2,yy+65,12,accent,'center',700);text(timeStr(finishedTime),w/2,yy+100,31,white,'center',800);text(Math.round(car.maxSpeed*3.6)+' KM/H TOP SPEED  ·  '+car.wallHits+' IMPACTS',w/2,yy+133,12,'#c4d4df','center',700);text(Math.round(car.driftTime)+'S DRIFT TIME',w/2,yy+156,11,'#c4d4df','center',700);}
  ctx.restore();}
 function render(dt){if(!renderer||error){ctx.fillStyle='#101827';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.scale(canvas.height/540,canvas.height/540);text('NITRO FURY',480,80,25,white,'center');text('WebGL 2 unavailable',480,116,17,'#ffbfad','center');ctx.restore();return;}
