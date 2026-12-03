@@ -11,7 +11,7 @@ const vehicleKeys = [
 // Short motifs in the key of the score. Pitches are MIDI notes.
 const signals = {
   countdown: [76], go: [88], lap: [73, 78], finish: [66, 69, 73, 78],
-  pause: [69, 64], resume: [64, 69], restart: [61], select: [78],
+  crash: [43, 36], respawn: [69, 78], pause: [69, 64], resume: [64, 69], restart: [61], select: [78],
   driftReady: [78, 81], stock: [81, 85], expired: [57, 54], unavailable: [50],
   WW: [73, 78], CW: [69, 76], CWW: [69, 73, 80], 'BEST CWW': [69, 73, 80, 85], WCW: [78, 73, 81]
 };

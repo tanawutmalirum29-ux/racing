@@ -20,7 +20,7 @@
   <header class="head">
    <div class="eyebrow"><span class="live-dot"></span> RACING SIMULATION</div>
    <h1>NITRO<span> FURY</span></h1>
-   <p>NEON RUSH <span>·</span> PHASE 01 <span>·</span> 16:9 <span>·</span> v0.2.0</p>
+   <p>NEON RUSH <span>·</span> PHASE 02 <span>·</span> 16:9 <span>·</span> v0.3.0</p>
   </header>
   <section class="readouts">
    <div><small>สถานะ</small><strong id="mode-status">พร้อมออกตัว</strong></div>
@@ -34,6 +34,7 @@
     <div class="actions"><button class="primary" id="start" type="button">เริ่มทดสอบ</button><button id="restart" type="button">เริ่มใหม่</button></div>
     <div class="field"><label for="pause">หยุดเวลา</label><button class="toggle" id="pause" type="button" aria-pressed="true">เปิด</button></div>
     <div class="field"><label for="laps">จำนวนรอบ</label><input type="number" id="laps" min="1" max="5" step="1" value="1"></div>
+    <div class="field"><label for="racers">จำนวนรถรวม</label><input type="number" id="racers" min="1" max="8" step="1" value="6"></div>
     <div class="field"><label for="speed">ความเร็วเวลา</label><input type="number" id="speed" min=".25" max="2" step=".25" value="1"></div>
    </section>
    <section class="group">
@@ -56,7 +57,7 @@
     <h2>เสียง</h2>
     <div class="field"><label for="volume">ระดับเสียงรวม (%)</label><input id="volume" type="number" min="0" max="100" step="5" value="80"></div>
     <div class="field"><label for="musicVolume">เพลงประกอบ (%)</label><input id="musicVolume" type="number" min="0" max="100" step="5" value="65"></div>
-    <p class="hint">ปิดขับอัตโนมัติในแผงควบคุมเพื่อเล่นเอง · เร่งอัตโนมัติ · ลูกศร/A,D เลี้ยว · Shift ดริฟต์ · W บูสต์เล็กหรือบูสต์กลางอากาศที่จุดสูงสุด · C/X ไนตรัส · ลูกศรลง/S เบรก · Space หยุดเวลา · V เปลี่ยนกล้อง</p>
+    <p class="hint">ปิดขับอัตโนมัติในแผงควบคุมเพื่อเล่นเอง · เร่งอัตโนมัติ · ลูกศร/A,D เลี้ยว · Shift ดริฟต์ · W บูสต์เล็กหรือบูสต์กลางอากาศที่จุดสูงสุด · C/X ไนตรัส · ลูกศรลง/S เบรก · Enter หรือแตะวงแหวนจับจังหวะออกตัว · Space หยุดเวลา · V เปลี่ยนกล้อง</p>
    </section>
   </div>
  </aside>
