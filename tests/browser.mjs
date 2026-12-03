@@ -20,7 +20,19 @@ try{
  await canvas.screenshot({path:'artifacts/multi-countdown.png'});
  await page.evaluate(()=>{const s=window.__registered.snapshot.save();s.introTime=8.78;window.__registered.snapshot.restore(s);});
  await canvas.screenshot({path:'artifacts/multi-launch.png'});
- await page.evaluate(()=>{const controls=window.__registered.scene.controls;controls.find(c=>c.id==='restart').apply();controls.find(c=>c.id==='racers').apply(1);});
+ // Manual launch timing accepts one real keyboard or touch event, not held/repeated input.
+ for(const input of ['keyboard','touch']){
+  const result=await page.evaluate(input=>{
+   const reg=window.__registered,controls=reg.scene.controls,s=reg.snapshot.save();
+   s.settings.autoDrive=false;s.introTime=8.65;s.race.entries[0].launchAt=null;
+   reg.snapshot.restore(s);const pause=controls.find(c=>c.id==='pause');pause.apply(false);
+   const canvas=document.querySelector('#game'),r=canvas.getBoundingClientRect();
+   const press=()=>input==='keyboard'?document.dispatchEvent(new KeyboardEvent('keydown',{code:'Enter',bubbles:true,cancelable:true})):canvas.dispatchEvent(new PointerEvent('pointerdown',{pointerId:72,pointerType:'touch',clientX:r.left+r.width*.5,clientY:r.top+r.height*355/540,bubbles:true,cancelable:true}));
+   press();const first=reg.snapshot.save().race.entries[0].launchAt;press();const second=reg.snapshot.save().race.entries[0].launchAt;pause.apply(true);return {first,second};
+  },input);
+  assert.ok(result.first!==null&&result.first>=.64&&result.first<=1.10,input+' launch must be accepted');assert.equal(result.first,result.second);
+ }
+ await page.evaluate(()=>{const controls=window.__registered.scene.controls;controls.find(c=>c.id==='restart').apply();controls.find(c=>c.id==='racers').apply(1);controls.find(c=>c.id==='autoDrive').apply(true);});
  assert.equal((await page.evaluate(()=>window.RacingDiagnostics.getState())).race.count,1);
  const checkLandscape=async()=>{const state=await page.evaluate(()=>window.RacingDiagnostics.getState());assert.deepEqual(state.canvas,{width:1920,height:1080});const b=await canvas.boundingBox();assert.ok(b&&b.width>0&&b.height>0);assert.ok(Math.abs(b.width/b.height-16/9)<.025,JSON.stringify(b));assert.equal(await page.locator('#ratio').count(),0);assert.equal(await page.evaluate(()=>window.__registered.scene.controls.some(c=>c.id==='ratio')),false);};
  await checkLandscape();await canvas.screenshot({path:'artifacts/landscape-ready.png'});

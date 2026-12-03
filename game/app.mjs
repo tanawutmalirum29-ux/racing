@@ -27,7 +27,7 @@ const timeStr=t=>{const min=Math.floor(t/60),sec=Math.floor(t%60),ms=Math.floor(
 function resize(){if(canvas.width!==OUTPUT_WIDTH)canvas.width=OUTPUT_WIDTH;if(canvas.height!==OUTPUT_HEIGHT)canvas.height=OUTPUT_HEIGHT;if(renderer){const q=qualities[settings.quality];renderer.resize(16*q,9*q);}}
 const countdownDigit=time=>time>=LAUNCH.preview&&time<TIMING_START?Math.ceil(TIMING_START-time):time>=INTRO_END?0:null;
 const timingActive=()=>phase==='intro'&&!paused&&introTime>=TIMING_START&&introTime<INTRO_END;
-function pressLaunch(){if(!timingActive()||settings.autoDrive)return false;const ok=race.pressLaunch(0,introTime-TIMING_START);if(ok)audio.cue('select',.08);return ok;}
+function pressLaunch(){if(!timingActive()||settings.autoDrive)return false;const elapsed=last?clamp((performance.now()-last)/1000,0,.25):0;const ok=race.pressLaunch(0,introTime-TIMING_START+elapsed);if(ok)audio.cue('select',.08);return ok;}
 function ready(){
  clearInput();race.reset(settings.racers,nextSeed(),settings.intensity);cameraFocus=0;renderer?.reset();audio.reset(car);
  phase='ready';paused=true;prepared=false;introTime=0;accumulator=0;finishedTime=0;syncUI();
@@ -335,6 +335,7 @@ function tick(now){raf=requestAnimationFrame(tick);const elapsed=last?clamp((now
    for(const e of events){
     if(e.type==='wreck'){if(e.id===0)clearInput();audio.cue('crash',e.id===0?.20:.09);if(audio.ctx?.state==='running')audio.burst('lowpass',440,.42,e.id===0?.65:.23);}
     else if(e.type==='respawn'&&e.id===0){renderer.camera.reset();renderer.history=null;audio.cue('respawn',.12);}
+    else if(e.type==='finish'&&e.id===0)audio.cue('finish',.16);
     else if(e.type==='contact'&&(e.a===0||e.b===0)&&e.impact>2&&audio.ctx?.state==='running')audio.burst('bandpass',700,.10,.24);
    }
    if(race.player.status==='active'||race.player.status==='ghost')audio.step(car,settings.laps,driver.command,!settings.autoDrive);

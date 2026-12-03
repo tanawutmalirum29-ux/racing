@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Track,Vehicle,Driver,DT} from '../game/physics.mjs';
+import {Track,Vehicle,Driver,DT,wrap,clamp} from '../game/physics.mjs';
 import {Race} from '../game/race.mjs';
 import {carContact,solveContact} from '../game/collision.mjs';
 import {launchRating,LAUNCH} from '../game/launch.mjs';
@@ -49,4 +49,30 @@ test('multi-car races have real finish times, rank and finite motion',()=>{
   assert.ok(r.done,'race did not finish '+count);assert.ok(r.rank().filter(e=>e.finishTime!==null).length>=count-1,'too many DNF '+count);
   for(const e of r.entries){assert.ok([e.car.x,e.car.y,e.car.z,e.car.speed].every(Number.isFinite));assert.ok(e.car.speed<100);assert.ok(e.deaths<8);}
  }
+});
+
+test('real wall sliding causes a crash, backward respawn and 1.5 seconds of immunity',()=>{
+ const r=new Race(track).reset(1,27),e=r.player,c=e.car,p=track.at(140),o=p.width/2-1.08;
+ Object.assign(c,{x:p.x+p.rx*o,z:p.z+p.rz*o,y:p.height,s:p.s,roadS:p.s,index:Math.round(p.s/track.step),yaw:p.yaw+.20,vx:Math.sin(p.yaw)*26,vz:Math.cos(p.yaw)*26,speed:26,nextGate:track.gates.findIndex(g=>g>140)});
+ r.start(false);let crash=null,recovery=null;
+ for(let i=0;i<120*5&&!recovery;i++){
+  const q=track.road(c.roadId).nearest(c.x,c.z,c.index),err=wrap(q.yaw+.25-c.yaw);
+  const cmd={steer:clamp(c.slip+err*.8,-.55,.55),throttle:1,brake:0,drift:false,yawRate:clamp(err*4,-1.4,1.4),boost:false,mini:false,allowBoost:true,targetSpeed:88};
+  for(const event of r.step(DT,{laps:1},cmd)){
+   if(event.type==='wreck')crash={t:r.time,s:c.roadS,gate:c.nextGate,pads:c.padMask};
+   if(event.type==='respawn')recovery={t:r.time,s:c.roadS,gate:c.nextGate,pads:c.padMask};
+  }
+ }
+ assert.ok(crash&&recovery);
+ assert.ok(crash.t>=2.5&&crash.t<3.1);
+ assert.ok(recovery.t-crash.t>=.99&&recovery.t-crash.t<1.03);
+ assert.ok(Math.abs(crash.s-recovery.s-8)<1e-7);
+ assert.equal(recovery.gate,crash.gate);assert.equal(recovery.pads,crash.pads);
+ assert.equal(e.status,'ghost');assert.equal(e.timer,1.5);
+ // Keep the car still during immunity; the clock is fixed-step rather than frame-dependent.
+ const coast={steer:0,throttle:0,brake:0,drift:false,yawRate:0,boost:false,mini:false,allowBoost:true,targetSpeed:0};
+ for(let i=0;i<120*1.4;i++)r.step(DT,{laps:1},coast);
+ assert.equal(e.status,'ghost');
+ for(let i=0;i<20;i++)r.step(DT,{laps:1},coast);
+ assert.equal(e.status,'active');
 });
