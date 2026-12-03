@@ -1,1 +1,25 @@
-# racing
+# Racing — Nitro Fury
+
+Phase 01 / version 0.1.1: a fully autonomous, single-car arcade racing test on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and synthesized engine audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+
+## Launch
+
+The runtime is dependency-free ES modules. Serve the repository with `python3 -m http.server 8000`, then open http://localhost:8000/game/ . Opening the HTML via file:// is not supported by modern module security policies. Requires WebGL 2. No external CDN, fonts, models or network calls. The source directory is `game/`; no build step is needed. SimVerse discovers the root `simverse.game.json` and imports the directory; it does not need npm install.
+
+- Fixed landscape-only 16:9, 1920 × 1080 capture canvas. Internal render quality: 960 × 540, 1280 × 720 or 1920 × 1080. Default: medium, one lap. Tap Start to begin the countdown and autonomous driving. Space pauses; C cycles camera.
+- Four 3D views: chase, hood, side, orbit. Portrait and square game modes are intentionally removed. Portrait devices display the whole landscape frame without cropping or stretching; rotate the device for a larger preview. Control labels in Thai; recorded HUD in English.
+- Web Audio may require a direct gesture. An audio-unlock button remains available even in Hosted Mode. Synthesized sounds use one context and a shared capture mix.
+- SimVerse SDK v9: explicit final composited Canvas registration, Hosted UI controls, recording prepareRestart/launch, versioned snapshot. Capture dimensions never change; no aspect-ratio control is exposed. Internal quality remains locked during recording. The WebGL surface is composited into one capture canvas with HUD. A static test run is prepared before recording and launch starts the countdown.
+- Snapshots restore simulation/settings paused; legacy snapshot ratio fields are ignored, so they cannot switch the landscape-only output; transient particles, camera smoothing and tire marks are rebuilt rather than serialized.
+
+## Architecture
+- `physics.mjs`: SI units, fixed 120 Hz integration, closed arc-length-resampled spline, curvature speed planning, 30 Hz driver, front/rear tire forces, weight transfer, stability torque, wall collisions, drift energy and nitro.
+- `renderer.mjs`: dependency-free WebGL 2 renderer, procedural body loft, independent steered/spinning wheels, city meshes, lighting, fog, particles, tire marks and damped chase camera.
+- `audio.mjs`: synthesized RPM/load engine, gear changes, tires, wind, boost, impact, direct playback and recording stream.
+- `app.mjs`: scene lifecycle, 2D HUD composition, standalone and Hosted UI, recording and snapshots.
+
+## Tests
+Run `node --test tests/*.test.mjs`. Tests cover circuit continuity, finite geometry, deterministic fixed-step state, autonomous laps, boost and speed, drift and no-drift runs, camera matrices, manifest and source syntax. Browser tests require Playwright and Chromium; see the CI workflow. GPU performance, real-device audio, and recording playback must be verified separately on physical devices.
+
+## Scope / limitations
+This is a Phase 01 prototype: one original procedural vehicle and one city circuit. Arcade stability assist is intentional; it is not a full tire/suspension rigid-body simulator. Wheel/body pitch and roll are visual approximations. No traffic, multi-car collisions, airborne rigid bodies, replay, auto-director, music, or external licensed assets yet. Visual quality depends on GPU; choose Low if the frame rate is insufficient. The target is 60 FPS, not a measured device guarantee.
