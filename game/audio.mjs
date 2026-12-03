@@ -5,7 +5,7 @@ const BEAT = 60 / 125;
 const MUSIC_BARS = 32;
 const vehicleKeys = [
   'gear', 'wallHits', 'driftActive', 'driftCount', 'earnedStock', 'miniCount',
-  'nitroCount', 'wastedMini', 'lastMiniInput', 'lastNitroInput', 'lap'
+  'nitroCount', 'padHits', 'airBoosts', 'cleanLandings', 'wastedMini', 'lastMiniInput', 'lastNitroInput', 'lap'
 ];
 
 // Short motifs in the key of the score. Pitches are MIDI notes.
@@ -190,9 +190,9 @@ export class RaceAudio {
     }
     if (!active) return;
     const base = car.rpm / 30, airflow = clamp(car.speed / 68, 0, 1);
-    const boost = clamp(car.boostPower, 0, 1.3);
+    const boost = clamp(Math.max(car.boostPower, car.padRemaining > 0 ? .45 : 0, car.airRemaining > 0 || car.landingRemaining > 0 ? .58 : 0), 0, 1.3);
     const braking = car.brake * clamp(car.speed / 22, 0, 1);
-    const scrub = clamp(car.smoke + braking * .62, 0, 1);
+    const scrub = car.airborne ? 0 : clamp(car.smoke + braking * .62, 0, 1);
     target(this.low.osc.frequency, base * .5);
     target(this.high.osc.frequency, base);
     target(this.harmonic.osc.frequency, base * 2.01);
@@ -219,6 +219,9 @@ export class RaceAudio {
         this.tone('triangle', car.gear > prev.gear ? 120 : 175, 58, .085, .09);
         this.burst('highpass', 1200, .055, .17);
       }
+      if (car.padHits > prev.padHits) this.tone('sine', 420, 870, .19, .095);
+      if (car.airBoosts > prev.airBoosts) this.burst('highpass', 1900, .30, .32);
+      if (car.cleanLandings > prev.cleanLandings) this.tone('triangle', 92, 180, .13, .10);
       if (car.wallHits > prev.wallHits) {
         this.tone('triangle', 104, 31, .23, .14 + car.wallImpact * .22);
         this.burst('bandpass', 850 + 1200 * car.wallImpact, .19, .32 + car.wallImpact * .55);
@@ -237,7 +240,7 @@ export class RaceAudio {
       if (command.allowBoost && car.wastedMini > prev.wastedMini && car.miniWindow === 0 && car.wallHits === prev.wallHits && !car.driftActive) {
         this.cue('expired', .046);
       }
-      if (manual && ((command.mini && !prev.lastMiniInput && car.miniCount === prev.miniCount) ||
+      if (manual && ((command.mini && !prev.lastMiniInput && car.miniCount === prev.miniCount && car.airBoosts === prev.airBoosts) ||
                      (command.boost && !prev.lastNitroInput && car.nitroCount === prev.nitroCount))) {
         this.cue('unavailable', .07);
       }

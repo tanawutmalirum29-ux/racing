@@ -1,7 +1,8 @@
-import {Track,Vehicle,Driver,DT,clamp,sectorAt} from './physics.mjs';
+import {Track,Vehicle,Driver,DT,clamp,sectorAt,airPulseReady} from './physics.mjs';
+import {readVehicle, saveVehicle, readDriver, saveDriver} from './snapshot.mjs';
 import {Renderer} from './renderer.mjs';
 import {RaceAudio} from './audio.mjs';
-import {BOOST_RULES,BOOST_STATE_KEYS,boostInitial,miniReady,nitroReady,validateBoostSnapshot} from './boost.mjs';
+import {BOOST_RULES,miniReady,nitroReady} from './boost.mjs';
 import {driveHudLayout,hitDriveHud,canvasPoint} from './hud-layout.mjs';
 import {ManualInput,MANUAL_KEYS} from './manual-input.mjs';
 import {InputFeedback} from './input-feedback.mjs';
@@ -124,20 +125,65 @@ document.addEventListener('keydown',e=>{
  if(acceptsManual()&&MANUAL_KEYS[e.code]){e.preventDefault();if(!e.repeat&&manual.down('k:'+e.code,MANUAL_KEYS[e.code]))inputFeedback.mark(MANUAL_KEYS[e.code]);}
 });
 document.addEventListener('keyup',e=>manual.up('k:'+e.code));
-function snapshot(){const keys=['x','z','yaw','vx','vz','yawRate','steer','throttle','brake','drift','slip','speed','roll','pitch','ax','ay','rpm','gear','wheelSpin','s','index','progress','lap','lapTime','time','driftTime','maxSlip','maxSpeed','wallHits','wallCooldown','wallImpact','offroad','smoke','driftScore',...BOOST_STATE_KEYS];return {version:2,vehicle:Object.fromEntries(keys.map(k=>[k,car[k]])),phase,paused,introTime,finishedTime,settings:{...settings},driver:{clock:driver.clock,command:{...driver.command}}};}
-function restore(data){if(!data||![1,2].includes(data.version)||!data.vehicle||!data.settings||!data.driver?.command||!['ready','intro','running','finished'].includes(data.phase))throw Error('Invalid snapshot');if(data.version===1)data={...data,version:2,vehicle:{...data.vehicle,...boostInitial()},settings:{inputHud:true,technique:'auto',...data.settings},driver:{...data.driver,command:{mini:false,allowBoost:data.settings.boost,targetSpeed:0,...data.driver.command}}};const base=snapshot();const safe={};for(const [k,v] of Object.entries(base.vehicle)){const x=data.vehicle[k];if(typeof x!==typeof v||(typeof x==='number'&&(!Number.isFinite(x)||Math.abs(x)>1e9)))throw Error('Invalid vehicle '+k);safe[k]=x;}if(Math.abs(safe.x)>1000||Math.abs(safe.z)>1000||safe.speed<0||safe.speed>130||safe.index<0||safe.index>=track.count||!Number.isInteger(safe.index)||safe.gear<1||safe.gear>6||safe.boost<0||safe.boost>1||safe.s<0||safe.s>=track.length||safe.time<0||safe.lap<0)throw Error('Vehicle outside bounds');Object.assign(safe,validateBoostSnapshot(safe));const st={autoDrive:true,musicVolume:DEFAULT_MUSIC_VOLUME,...data.settings};if(!['auto','ww','cww','wcw'].includes(st.technique)||!Object.hasOwn(qualities,st.quality)||!['chase','hood','side','orbit'].includes(st.camera))throw Error('Invalid display settings');for(const k of ['autoDrive','hud','inputHud','effects','drift','boost'])if(typeof st[k]!=='boolean')throw Error('Invalid '+k);for(const [k,min,max] of [['intensity',.35,1],['timeScale',.25,2],['laps',1,5],['volume',0,1],['musicVolume',0,1]])if(!Number.isFinite(st[k])||st[k]<min||st[k]>max)throw Error('Invalid '+k);if(!Number.isFinite(data.introTime)||data.introTime<0||data.introTime>5||!Number.isFinite(data.finishedTime)||data.finishedTime<0||!Number.isFinite(data.driver.clock)||data.driver.clock<0||data.driver.clock>.1)throw Error('Invalid timer');const cmd={};for(const [k,v] of Object.entries(base.driver.command)){const x=data.driver.command[k];if(typeof x!==typeof v||(typeof x==='number'&&(!Number.isFinite(x)||Math.abs(x)>(k==='targetSpeed'?100:2))))throw Error('Invalid driver');cmd[k]=x;}
+function snapshot(){
+ return {version:3, vehicle:saveVehicle(car), driver:saveDriver(driver), phase, paused, introTime, finishedTime, settings:{...settings}};
+}
+function restore(data){
+ if(!data || ![1,2,3].includes(data.version) || !data.settings || !data.vehicle || !data.driver?.command ||
+    !['ready','intro','running','finished'].includes(data.phase)) throw Error('Invalid snapshot');
+ const st={autoDrive:true,musicVolume:DEFAULT_MUSIC_VOLUME,...(data.version===1?{inputHud:true,technique:'auto'}:{}),...data.settings};
+ if(!['auto','ww','cww','wcw'].includes(st.technique) || !Object.hasOwn(qualities,st.quality) ||
+    !['chase','hood','side','orbit'].includes(st.camera)) throw Error('Invalid display settings');
+ for(const k of ['autoDrive','hud','inputHud','effects','drift','boost']) if(typeof st[k]!=='boolean') throw Error('Invalid '+k);
+ for(const [k,min,max] of [['intensity',.35,1],['timeScale',.25,2],['laps',1,5],['volume',0,1],['musicVolume',0,1]]){
+  if(!Number.isFinite(st[k])||st[k]<min||st[k]>max) throw Error('Invalid '+k);
+ }
+ if(!Number.isFinite(data.introTime)||data.introTime<0||data.introTime>5||
+    !Number.isFinite(data.finishedTime)||data.finishedTime<0) throw Error('Invalid timer');
+ const vehicle=readVehicle(data.vehicle,data.version,track);
+ const restoredDriver=readDriver(data.driver,data.version,track,st.boost);
  clearInput();renderer?.reset();accumulator=0;
- Object.assign(car,safe);for(const k of Object.keys(settings))settings[k]=st[k];
- driver.clock=data.driver.clock;driver.command=cmd;phase=data.phase;paused=true;if(phase==='running'){inputFeedback.observe(cmd);if(car.miniPulse>0)inputFeedback.mark('mini');if(car.nitroPulse>0)inputFeedback.mark('nitro');}prepared=false;introTime=data.introTime;finishedTime=data.finishedTime;
+ Object.assign(car,vehicle);Object.assign(driver,restoredDriver);
+ for(const k of Object.keys(settings)) settings[k]=st[k];
+ phase=data.phase;paused=true;prepared=false;introTime=data.introTime;finishedTime=data.finishedTime;
+ if(phase==='running'){
+  inputFeedback.observe(driver.command);
+  if(car.miniPulse>0)inputFeedback.mark('mini');
+  if(car.nitroPulse>0)inputFeedback.mark('nitro');
+ }
  audio.reset(car,phase==='intro'?countdownDigit(introTime):null);audio.setLevels(settings);
- resize();syncUI();render(0);}
-function register(){if(registered||!window.SimVerse?.register)return;const reg={canvas,scene:{setHostedUI(enabled){clearInput();document.body.classList.toggle('studio-hosted',!!enabled);},controls},recording:{prepareRestart,launch},snapshot:{schema:'racing.phase01.v2',save:snapshot,restore}};if(audio.ctx&&audio.capture){reg.audioContext=audio.ctx;reg.audioStream=audio.capture.stream;}window.SimVerse.register(reg);registered=true;}
+ resize();syncUI();render(0);
+}
+function register(){if(registered||!window.SimVerse?.register)return;const reg={canvas,scene:{setHostedUI(enabled){clearInput();document.body.classList.toggle('studio-hosted',!!enabled);},controls},recording:{prepareRestart,launch},snapshot:{schema:'racing.phase01.v3',save:snapshot,restore}};if(audio.ctx&&audio.capture){reg.audioContext=audio.ctx;reg.audioStream=audio.capture.stream;}window.SimVerse.register(reg);registered=true;}
 const accent='#62e5ff',white='#f4f7fc';
-function text(t,x,y,size,color=white,align='left',weight=700){ctx.font=weight+' '+size+'px system-ui, sans-serif';ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(String(t),x,y);}
+function text(t,x,y,size,color=white,align='left',weight=700){ctx.font=weight+' '+size+'px system-ui, "DejaVu Sans", sans-serif';ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(String(t),x,y);}
 function line(x,y,w,h,col){ctx.fillStyle=col;ctx.fillRect(x,y,w,h);}
 function rounded(x,y,w,h,r,col){ctx.fillStyle=col;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
 function panel(x,y,w,h){rounded(x,y,w,h,12,'rgba(6,13,26,.64)');}
-function minimap(x,y,w,h){const ns=track.nodes;let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;for(const p of ns){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);}const s=Math.min(w/(maxX-minX),h/(maxZ-minZ)),ox=x+(w-(maxX-minX)*s)/2,oy=y+(h-(maxZ-minZ)*s)/2;const px=p=>ox+(p.x-minX)*s,py=p=>oy+(p.z-minZ)*s;ctx.beginPath();for(let i=0;i<=ns.length;i+=5){const p=ns[i%ns.length];i?ctx.lineTo(px(p),py(p)):ctx.moveTo(px(p),py(p));}ctx.closePath();ctx.lineWidth=3;ctx.strokeStyle='rgba(235,245,255,.60)';ctx.stroke();ctx.fillStyle=accent;ctx.beginPath();ctx.arc(px(car),py(car),4.5,0,Math.PI*2);ctx.fill();}
+// Cache static map geometry once. The car dot stays in physical world coordinates on every branch.
+const mapBounds=track.roads.flatMap(road=>road.nodes).reduce((box,p)=>({
+ left:Math.min(box.left,p.x),right:Math.max(box.right,p.x),top:Math.min(box.top,p.z),bottom:Math.max(box.bottom,p.z)
+}),{left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity});
+const mapPaths=track.roads.map(road=>{
+ const path=new Path2D();path.moveTo(road.nodes[0].x,road.nodes[0].z);
+ for(let i=3;i<road.count;i+=3)path.lineTo(road.nodes[i].x,road.nodes[i].z);
+ const end=road.nodes.at(-1);path.lineTo(end.x,end.z);
+ if(road.closed)path.closePath();
+ return {road,path};
+});
+function minimap(x,y,w,h){
+ const b=mapBounds,scale=Math.min(w/(b.right-b.left),h/(b.bottom-b.top));
+ ctx.save();
+ ctx.translate(x+(w-(b.right-b.left)*scale)/2,y+(h+(b.bottom-b.top)*scale)/2);
+ ctx.scale(scale,-scale);ctx.translate(-b.left,-b.top);
+ ctx.lineCap='round';ctx.lineJoin='round';
+ for(const {road,path} of mapPaths){
+  ctx.lineWidth=(road===track?2.1:1.45)/scale;
+  ctx.strokeStyle=road===track?'rgba(235,245,255,.68)':road.id===car.roadId?'#fff3c9':'#ffb957';
+  ctx.stroke(path);
+ }
+ ctx.fillStyle=accent;ctx.beginPath();ctx.arc(car.x,car.z,3.5/scale,0,Math.PI*2);ctx.fill();ctx.restore();
+}
 function drawSpeedLines(w,h){
  // Periphery only; world-space camera motion supplies the principal speed cue.
  if(!settings.effects||phase!=='running'||paused)return;
@@ -189,8 +235,8 @@ function drawDriveHUD(w,h){
  const pressed=running?inputFeedback.getState():Object.fromEntries(Object.keys(inputFeedback.getState()).map(k=>[k,false]));lastHudInput=pressed;
  paddle(l.left,-1,pressed.left);paddle(l.right,1,pressed.right);
  const wp=pressed.mini,cp=pressed.nitro,dp=pressed.drift,bp=pressed.brake;
- const readyW=settings.boost&&miniReady(c),readyC=settings.boost&&nitroReady(c);
- const activeW=settings.boost&&c.miniRemaining>0,activeC=settings.boost&&c.nitroRemaining>0;
+ const readyW=settings.boost&&(c.airborne?airPulseReady(c):miniReady(c)),readyC=settings.boost&&nitroReady(c);
+ const activeW=settings.boost&&(c.miniRemaining>0||c.airRemaining>0),activeC=settings.boost&&c.nitroRemaining>0;
  actionLabel(l.mini,'PULSE',HUD_COLOR.mini,readyW,wp,activeW);
  // Two short thrust bars convey available mini presses; W remains a small combo mnemonic.
  for(let i=0;i<2;i++)hudCell(l.mini.x+15+i*26,l.mini.y+33,22,14,i<c.miniCharges&&settings.boost,HUD_COLOR.mini);
@@ -220,7 +266,10 @@ function drawHud(){const W=canvas.width,H=canvas.height,u=H/540,w=W/u,h=540;ctx.
  text('NITRO / FURY',margin,top,11,accent,'left',800);text('NEON RUSH',margin,top+19,23,white,'left',850);
  text('LAP',w-margin,top,11,'#b4c2d1','right',700);text(Math.min(settings.laps,car.lap+1)+' / '+settings.laps,w-margin,top+23,24,white,'right',800);
  const progress=phase==='finished'?1:clamp(car.progress/(track.length*settings.laps),0,1);line(margin,top+43,w-margin*2,2,'rgba(255,255,255,.22)');line(margin,top+43,(w-margin*2)*progress,2,accent);
- if(phase==='running'){minimap(w-144,top+62,108,78);text(timeStr(car.time),margin,top+63,15,'#d4e3ed','left',600);text(sectorAt(car.s,track.length).name,margin,top+81,10,accent,'left',750);}
+ if(phase==='running'){minimap(w-144,top+62,108,78);text(timeStr(car.time),margin,top+63,15,'#d4e3ed','left',600);const location=car.roadId==='main'?sectorAt(car.s,track.length).name:track.road(car.roadId).name;
+  text(location,margin,top+81,10,accent,'left',750);
+  const reward=car.airRemaining>0?'AIR BOOST':car.airborne?(settings.boost&&airPulseReady(car)?'PULSE AT APEX':'AIRBORNE'):car.landingRemaining>0?'LANDING BOOST':car.padRemaining>0?'SPEED PAD':'';
+  if(reward)text(reward,margin,top+97,10,'#ffcf88','left',750);}
  // Keep the world visible through translucent controls, with no opaque side panel.
  if(settings.inputHud)drawDriveHUD(w,h);else drawRaceMeter(driveHudLayout(w,h),car);
 
@@ -242,7 +291,7 @@ function tick(now){raf=requestAnimationFrame(tick);const dt=last?clamp((now-last
   let steps=0;
   while(accumulator>=DT&&steps<16){
    const cmd=settings.autoDrive
-    ?driver.update(car,DT,{intensity:settings.intensity,drift:settings.drift,boost:settings.boost,technique:settings.technique})
+    ?driver.update(car,DT,{laps:settings.laps,intensity:settings.intensity,drift:settings.drift,boost:settings.boost,technique:settings.technique})
     :manual.command(car,{drift:settings.drift,boost:settings.boost});
    if(!settings.autoDrive)driver.command=cmd;
    inputFeedback.observe(cmd);
@@ -264,4 +313,4 @@ surface.addEventListener('webglcontextlost',e=>{e.preventDefault();clearInput();
 try{register();}catch(e){console.error('SimVerse registration',e);}
 syncUI();raf=requestAnimationFrame(tick);
 // Small, read-only diagnostic surface for browser smoke tests and developers.
-window.RacingDiagnostics=Object.freeze({getState:()=>({phase,paused,error,car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,slip:car.slip,s:car.s,height:track.at(car.s).height,sector:sectorAt(car.s,track.length).id,boost:{charge:car.boost,stock:car.nitroStock,nitroRemaining:car.nitroRemaining,miniRemaining:car.miniRemaining,miniCharges:car.miniCharges,miniWindow:car.miniWindow,miniReady:miniReady(car),nitroReady:nitroReady(car),power:car.boostPower,stage:car.driftStage,sequence:car.comboSequence,combo:car.combo,miniPulse:car.miniPulse,nitroPulse:car.nitroPulse,miniCount:car.miniCount,nitroCount:car.nitroCount,comboWW:car.comboWW,comboCWW:car.comboCWW,comboWCW:car.comboWCW}},input:{...driver.command},hudInput:{...lastHudInput},pendingVisualInput:inputFeedback.getState(),autoDrive:settings.autoDrive,manualInput:manual.getState(),inputHud:settings.inputHud,hudLayout:settings.hud&&settings.inputHud?driveHudLayout(960,540):null,technique:settings.technique,canvas:{width:canvas.width,height:canvas.height},gpu:!!renderer&&!error,registered,fps,world:renderer?{...renderer.worldStats}:null,motion:renderer?{...renderer.motionStats}:null})});
+window.RacingDiagnostics=Object.freeze({getState:()=>({phase,paused,error,car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,slip:car.slip,s:car.s,height:car.y,roadId:car.roadId,roadS:car.roadS,nextGate:car.nextGate,airborne:car.airborne,padHits:car.padHits,cleanLandings:car.cleanLandings,sector:sectorAt(car.s,track.length).id,boost:{charge:car.boost,stock:car.nitroStock,nitroRemaining:car.nitroRemaining,miniRemaining:car.miniRemaining,miniCharges:car.miniCharges,miniWindow:car.miniWindow,miniReady:miniReady(car),nitroReady:nitroReady(car),power:car.boostPower,stage:car.driftStage,sequence:car.comboSequence,combo:car.combo,miniPulse:car.miniPulse,nitroPulse:car.nitroPulse,miniCount:car.miniCount,nitroCount:car.nitroCount,comboWW:car.comboWW,comboCWW:car.comboCWW,comboWCW:car.comboWCW}},input:{...driver.command},hudInput:{...lastHudInput},pendingVisualInput:inputFeedback.getState(),autoDrive:settings.autoDrive,manualInput:manual.getState(),inputHud:settings.inputHud,hudLayout:settings.hud&&settings.inputHud?driveHudLayout(960,540):null,technique:settings.technique,canvas:{width:canvas.width,height:canvas.height},gpu:!!renderer&&!error,registered,fps,world:renderer?{...renderer.worldStats}:null,motion:renderer?{...renderer.motionStats}:null})});

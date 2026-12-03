@@ -8,7 +8,7 @@ const errors=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console'
 try{
  await page.addInitScript(observeMusic);
  await page.addInitScript(()=>{window.SimVerse={register(reg){window.__registered=reg;}};});
- await page.goto('http://127.0.0.1:8000/game/',{waitUntil:'load'});
+ await page.goto(new URL('/game/',process.env.RACING_BASE_URL || 'http://127.0.0.1:8000').href,{waitUntil:'load'});
  await page.waitForFunction(()=>window.RacingDiagnostics?.getState().gpu,undefined,{timeout:90000,polling:250});
  const initial=await page.evaluate(()=>window.RacingDiagnostics.getState());assert.equal(initial.canvas.width,1920);assert.equal(initial.canvas.height,1080);assert.equal(initial.registered,true);const L=initial.hudLayout;assert.ok(L.left.x<180&&L.right.x<180&&L.drift.x>720&&L.mini.x>700&&L.nitro.x>720&&L.nitro.w===130&&L.speed.x===480);assert.equal(initial.autoDrive,true);
  const canvas=page.locator('#game');mkdirSync('artifacts',{recursive:true});
@@ -27,11 +27,55 @@ try{
  await page.setViewportSize({width:1440,height:900});await page.selectOption('#quality','low');await checkLandscape();await page.selectOption('#quality','high');await checkLandscape();await page.selectOption('#quality','medium');
  await page.evaluate(()=>window.__registered.scene.setHostedUI(true));assert.equal(await page.locator('#controls').isVisible(),false);await checkLandscape();await page.setViewportSize({width:390,height:844});await checkLandscape();await page.setViewportSize({width:1440,height:900});
  // Exercise actual rendered frames in each new sector using valid physics-generated snapshots.
- const scenes=await page.evaluate(async()=>{const {Track,Vehicle,Driver,DT}=await import('/game/physics.mjs');const t=new Track(),v=new Vehicle(t),d=new Driver(t),base=window.__registered.snapshot.save(),out=[];const goals=[['ramp',290],['expressway',675],['bridge',1170],['descent',1485],['tunnel',1820],['city',2075]];let j=0;for(let i=0;i<120*100&&j<goals.length;i++){v.step(d.update(v,DT),DT);if(v.progress+5>=goals[j][1]){const vehicle=Object.fromEntries(Object.keys(base.vehicle).map(k=>[k,v[k]]));out.push({name:goals[j][0],snapshot:{...base,phase:'running',paused:true,vehicle,driver:{clock:d.clock,command:{...d.command}}}});j++;}}return out;});
- assert.equal(scenes.length,6);
- for(const scene of scenes){await page.evaluate(s=>window.__registered.snapshot.restore(s),scene.snapshot);const state=await page.evaluate(()=>window.RacingDiagnostics.getState());assert.ok(state.gpu&&state.world.visibleTriangles>0&&state.world.visibleTriangles<=state.world.totalTriangles);if(scene.name==='bridge')assert.ok(state.car.height>26);if(scene.name==='tunnel')assert.equal(state.car.sector,'tunnel');await canvas.screenshot({path:'artifacts/sector-'+scene.name+'.png'});}
+ const scenes=await page.evaluate(async()=>{
+  const {Track,Vehicle,Driver,DT}=await import('/game/physics.mjs');
+  const {saveVehicle,saveDriver}=await import('/game/snapshot.mjs');
+  const t=new Track(),v=new Vehicle(t),d=new Driver(t),base=window.__registered.snapshot.save(),out=[];
+  const goals=[['ramp',158],['expressway',566],['sky-link',652],['bridge',1008],['airborne',1100],
+   ['descent',1390],['inside-cut',1498],['city',1790],['cargo-alley',2048],['tunnel',2200],['finish',2440]];
+  for(let i=0;i<120*90 && out.length<goals.length;i++){
+   v.step(d.update(v,DT));
+   const [name,s]=goals[out.length];
+   if(v.s>=s)out.push({name,snapshot:{...base,phase:'running',paused:true,vehicle:saveVehicle(v),driver:saveDriver(d)}});
+  }
+  return out;
+ });
+ assert.equal(scenes.length,11);
+ for(const scene of scenes){
+  await page.evaluate(s=>window.__registered.snapshot.restore(s),scene.snapshot);
+  const state=await page.evaluate(()=>window.RacingDiagnostics.getState());
+  assert.ok(state.gpu&&state.world.visibleTriangles>0&&state.world.visibleTriangles<=state.world.totalTriangles);
+  if(scene.name==='bridge')assert.ok(state.car.height>26);
+  if(scene.name==='tunnel')assert.equal(state.car.sector,'tunnel');
+  if(scene.name==='airborne')assert.equal(state.car.airborne,true);
+  if(['sky-link','inside-cut','cargo-alley'].includes(scene.name))assert.equal(state.car.roadId,scene.name);
+  const saved=await page.evaluate(()=>window.__registered.snapshot.save());
+  assert.deepEqual(saved.vehicle,scene.snapshot.vehicle);
+  assert.deepEqual(saved.driver,scene.snapshot.driver);
+  await canvas.screenshot({path:'artifacts/sector-'+scene.name+'.png'});
+ }
+ // Compare the actual glyph pixels with the same frame drawn without the branch label.
+ const labelPixels=await page.evaluate(s=>{
+  const {snapshot}=window.__registered,ctx=document.querySelector('#game').getContext('2d');
+  const original=ctx.fillText,region=()=>ctx.getImageData(55,196,255,46).data;
+  snapshot.restore(s);
+  const normal=region();
+  try{
+   ctx.fillText=function(label,...args){if(label!=='CARGO ALLEY')original.call(this,label,...args);};
+   snapshot.restore(s);
+   const hidden=region();
+   return normal.reduce((count,value,i)=>count+Number(Math.abs(value-hidden[i])>20),0);
+  }finally{ctx.fillText=original;snapshot.restore(s);}
+ },scenes.find(scene=>scene.name==='cargo-alley').snapshot);
+ assert.ok(labelPixels>120,'the active branch name must be legible on the capture canvas');
+ const atomic=await page.evaluate(()=>{
+  const {snapshot}=window.__registered,before=snapshot.save();
+  try{snapshot.restore({...before,vehicle:{...before.vehicle,roadId:'missing'}});return false;}
+  catch{return JSON.stringify(snapshot.save())===JSON.stringify(before);}
+ });
+ assert.equal(atomic,true);
  // Capture actual input HUD states using snapshots produced by the same AI and physics.
- const hudStates=await page.evaluate(async()=>{const {Track,Vehicle,Driver,DT}=await import('/game/physics.mjs');const {miniReady}=await import('/game/boost.mjs');const t=new Track(),v=new Vehicle(t),d=new Driver(t),base=window.__registered.snapshot.save(),found={};for(let i=0;i<120*130;i++){v.step(d.update(v,DT),DT);const state=Object.fromEntries(Object.keys(base.vehicle).map(k=>[k,v[k]])),snap={...base,phase:'running',paused:true,vehicle:state,driver:{clock:d.clock,command:{...d.command}}};if(!found.charge&&v.driftActive&&v.boost>.2&&d.command.drift)found.charge=snap;if(!found.ready&&miniReady(v)&&v.miniCharges===2)found.ready=snap;if(!found.mini&&v.miniPulse>.12&&v.nitroRemaining===0)found.mini=snap;if(!found.nitro&&v.nitroPulse>.12)found.nitro=snap;if(!found.combo&&v.combo==='BEST CWW'&&v.comboBanner>1.5&&v.nitroRemaining>0)found.combo=snap;if(!found.wcw&&v.combo==='WCW'&&v.comboBanner>1.5)found.wcw=snap;if(!found.tank&&v.nitroStock>0&&v.speed>22&&!v.driftActive&&!v.offroad&&!v.wallCooldown)found.tank=snap;if(i<12*120&&v.speed>1&&Math.abs(d.command.steer)<=.035){if(!found.weakLeft&&d.command.steer<0)found.weakLeft=snap;if(!found.weakRight&&d.command.steer>0)found.weakRight=snap;}if(Object.keys(found).length===9)break;}return found;});
+ const hudStates=await page.evaluate(async()=>{const {Track,Vehicle,Driver,DT}=await import('/game/physics.mjs');const {miniReady}=await import('/game/boost.mjs');const t=new Track(),v=new Vehicle(t),d=new Driver(t),base=window.__registered.snapshot.save(),found={};for(let i=0;i<120*130;i++){v.step(d.update(v,DT),DT);const state=Object.fromEntries(Object.keys(base.vehicle).map(k=>[k,v[k]])),snap={...base,phase:'running',paused:true,vehicle:state,driver:{clock:d.clock,command:{...d.command},fork:d.fork,takeCut:d.takeCut}};if(!found.charge&&v.driftActive&&v.boost>.2&&d.command.drift)found.charge=snap;if(!found.ready&&miniReady(v)&&v.miniCharges===2)found.ready=snap;if(!found.mini&&v.miniPulse>.12&&v.nitroRemaining===0)found.mini=snap;if(!found.nitro&&v.nitroPulse>.12)found.nitro=snap;if(!found.combo&&v.combo==='BEST CWW'&&v.comboBanner>1.5&&v.nitroRemaining>0)found.combo=snap;if(!found.wcw&&v.combo==='WCW'&&v.comboBanner>1.5)found.wcw=snap;if(!found.tank&&v.nitroStock>0&&v.speed>22&&!v.driftActive&&!v.offroad&&!v.wallCooldown)found.tank=snap;if(i<12*120&&v.speed>1&&Math.abs(d.command.steer)<=.035){if(!found.weakLeft&&d.command.steer<0)found.weakLeft=snap;if(!found.weakRight&&d.command.steer>0)found.weakRight=snap;}if(Object.keys(found).length===9)break;}return found;});
  assert.ok(hudStates.charge&&hudStates.ready&&hudStates.mini&&hudStates.nitro&&hudStates.combo&&hudStates.wcw&&hudStates.tank&&hudStates.weakLeft&&hudStates.weakRight);
  for(const [name,s] of Object.entries(hudStates)){await page.evaluate(data=>window.__registered.snapshot.restore(data),s);const d=await page.evaluate(()=>window.RacingDiagnostics.getState());assert.equal(d.inputHud,true);assert.equal(d.car.boost.stock,s.vehicle.nitroStock);assert.equal(d.car.boost.miniCharges,s.vehicle.miniCharges);assert.equal(d.input.drift,s.driver.command.drift);if(name==='ready')assert.equal(d.car.boost.miniReady,true);if(name==='combo')assert.equal(d.car.boost.combo,'BEST CWW');if(name==='weakLeft'||name==='weakRight'){const dir=name==='weakLeft'?'left':'right',other=dir==='left'?'right':'left';assert.ok(Math.abs(d.input.steer)>0&&Math.abs(d.input.steer)<=.035);assert.equal(d.hudInput[dir],true);assert.equal(d.hudInput[other],false);const pixel=await page.evaluate(({dir,other})=>{const l=window.RacingDiagnostics.getState().hudLayout,ctx=document.querySelector('#game').getContext('2d');const sample=k=>Array.from(ctx.getImageData((l[k].x+20)*2,(l[k].y+10)*2,1,1).data);return {pressed:sample(dir),idle:sample(other)};},{dir,other});assert.ok(pixel.pressed[1]>200&&pixel.pressed[2]>230&&pixel.pressed[1]>pixel.idle[1]+35,'small steering must visibly light '+dir+': '+JSON.stringify(pixel));}if(name==='charge'){assert.ok(d.input.drift);const pixels=await page.evaluate(()=>{const {hudLayout:l}=window.RacingDiagnostics.getState(),c=document.querySelector('#game'),ctx=c.getContext('2d');function sample(b){return Array.from(ctx.getImageData(Math.floor((b.x+20)*2),Math.floor((b.y+7)*2),1,1).data);}return {drift:sample(l.drift),left:sample(l.left),right:sample(l.right)};});const violet=p=>p[2]>210&&p[0]>150&&p[2]-p[1]>45;assert.ok(violet(pixels.drift),'right-side DRIFT rail must light violet: '+JSON.stringify(pixels));for(const p of [pixels.left,pixels.right])assert.ok(!violet(p),'steering must not be violet');}await canvas.screenshot({path:'artifacts/hud-'+name+'.png'});}
  const comboText=await page.evaluate(s=>{const ctx=document.querySelector('#game').getContext('2d'),orig=ctx.fillText,drawn=[];ctx.fillText=function(t,...args){drawn.push(String(t));return orig.call(this,t,...args);};try{window.__registered.snapshot.restore(s);window.__registered.snapshot.restore({...s,settings:{...s.settings,inputHud:false}});return drawn;}finally{ctx.fillText=orig;}},hudStates.combo);assert.ok(!comboText.some(t=>['BEST CWW','CWW','WCW','WW','CW','MINI BOOST','NITRO'].includes(t)&&t!=='NITRO'),'combo name should never be rendered: '+comboText.join(', '));
