@@ -1,6 +1,6 @@
 # Racing — Nitro Fury
 
-Phase 01 / version 0.1.6: a fully autonomous, single-car arcade racing test on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and synthesized engine audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+Phase 01 / version 0.1.7: a single-car arcade racing test with autonomous and manual driving on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and synthesized engine audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
 
 ## Neon Rush — Midnight Express
 
@@ -36,11 +36,18 @@ Single-car autonomous driving remains the focus. Inspired by the input-order con
 - Original translucent chevron steering controls, circular orange DRIFT, smaller mini-flame and brake buttons, two individual nitro stock circles, and a centered speed/charge meter. No timer, WAIT, READY or letter labels on the boost buttons; a filled icon means that a resource is available, and a flash marks the actual input. The HUD is still read-only autonomous input visualization.
 - Fresh W/C presses can spend available stock immediately, even while a boost is active. They refresh rather than stack the burst duration. No fixed activation cooldown. The drift-earned opportunity window, finite stock, and boost duration remain; Best CWW rewards timing rather than requiring a cooldown. AI intentionally waits for efficient sequences and avoids wasting stored tanks.
 
+## Nitro Fury cockpit and manual driving (v0.1.7)
+
+- Replaces the previous reference-inspired wedges and round buttons with an original dark alloy, chamfered paddle/cartridge design. Distinct cyan steering, violet DRIFT, lime PULSE and cyan NITRO, coral BRAKE, plus a segmented central energy meter. No countdown on boost controls; filled cells show actual stock.
+- Auto/Bot remains the default for recording. Toggle automatic driving in the Thai standalone/Hosted control panel or tap the small AUTO/BOT mode chip in the canvas. In manual mode the left/right, drift, brake, pulse (W), and nitro (C) controls are live. The car accelerates automatically unless braking; manual steering is speed-sensitive with stability assist, not track-following AI.
+- Multi-touch pointers are independent; touch release/cancellation, pause, focus loss, reset, restore and mode switches clear pending input. Short boost taps are queued across fixed steps and still consume legitimate drift-earned resources. No activation cooldown. Keyboard: arrows/A,D steering, Shift drift, W pulse, C/X nitro, down/S brake, Space pause, V camera.
+- The existing v2 snapshot schema has an additive autoDrive setting (older v2 snapshots default to Auto). Physical inputs are not restored as held. Both modes use the same physics and boost implementation, canvas and SDK audio/recording lifecycle.
+
 ## Launch
 
 The runtime is dependency-free ES modules. Serve the repository with `python3 -m http.server 8000`, then open http://localhost:8000/game/ . Opening the HTML via file:// is not supported by modern module security policies. Requires WebGL 2. No external CDN, fonts, models or network calls. The source directory is `game/`; no build step is needed. SimVerse discovers the root `simverse.game.json` and imports the directory; it does not need npm install.
 
-- Fixed landscape-only 16:9, 1920 × 1080 capture canvas. Internal render quality: 960 × 540, 1280 × 720 or 1920 × 1080. Default: medium, one lap. Tap Start to begin the countdown and autonomous driving. Space pauses; C cycles camera.
+- Fixed landscape-only 16:9, 1920 × 1080 capture canvas. Internal render quality: 960 × 540, 1280 × 720 or 1920 × 1080. Default: medium, one lap. Tap Start to begin the countdown. Automatic driving is the default. Space pauses; V cycles camera (C also cycles camera in automatic mode).
 - Four 3D views: chase, hood, side, orbit. Portrait and square game modes are intentionally removed. Portrait devices display the whole landscape frame without cropping or stretching; rotate the device for a larger preview. Control labels in Thai; recorded HUD in English.
 - Web Audio may require a direct gesture. An audio-unlock button remains available even in Hosted Mode. Synthesized sounds use one context and a shared capture mix.
 - SimVerse SDK v9: explicit final composited Canvas registration, Hosted UI controls, recording prepareRestart/launch, versioned snapshot. Capture dimensions never change; no aspect-ratio control is exposed. Internal quality remains locked during recording. The WebGL surface is composited into one capture canvas with HUD. A static test run is prepared before recording and launch starts the countdown.
