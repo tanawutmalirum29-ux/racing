@@ -1,6 +1,12 @@
 # Racing — Nitro Fury
 
-Phase 01 / version 0.1.1: a fully autonomous, single-car arcade racing test on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and synthesized engine audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+Phase 01 / version 0.1.2: a fully autonomous, single-car arcade racing test on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and synthesized engine audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+
+## Neon Rush — Midnight Express
+
+- 2.374 km horizontal centerline, grade-aware physics, continuous 27.8 m elevation profile, skyline ramp, elevated expressway, cable-stayed Aurora Bridge, river, descent ramp, secondary crossing roads and Metro Tunnel. Auxiliary roads are scenic, not alternate AI routes.
+- Procedural night city with architectural silhouettes, emissive facade windows, readable world-space signs, close guardrails/reflectors, wet-road lighting, local vehicle lighting, quarter-resolution bloom and speed-dependent peripheral blur. Geometry is spatially partitioned and frustum-culled. This is stylized lighting, not ray tracing or physically accurate reflections.
+- Lower, road-aware chase camera with dynamic FOV; side/orbit framing avoids camera clipping in tested trajectories. Faster acceleration preserves the horizontal racing line and adds gravity along grade. Capture remains landscape-only.
 
 ## Launch
 
@@ -13,8 +19,8 @@ The runtime is dependency-free ES modules. Serve the repository with `python3 -m
 - Snapshots restore simulation/settings paused; legacy snapshot ratio fields are ignored, so they cannot switch the landscape-only output; transient particles, camera smoothing and tire marks are rebuilt rather than serialized.
 
 ## Architecture
-- `physics.mjs`: SI units, fixed 120 Hz integration, closed arc-length-resampled spline, curvature speed planning, 30 Hz driver, front/rear tire forces, weight transfer, stability torque, wall collisions, drift energy and nitro.
-- `renderer.mjs`: dependency-free WebGL 2 renderer, procedural body loft, independent steered/spinning wheels, city meshes, lighting, fog, particles, tire marks and damped chase camera.
+- `physics.mjs`: SI units, fixed 120 Hz integration, closed arc-length-resampled spline, curvature speed planning, road grade and slope gravity, 30 Hz driver, front/rear tire forces, weight transfer, stability torque, wall collisions, drift energy and nitro.
+- `renderer.mjs`: dependency-free WebGL 2 renderer, procedural body loft, independent steered/spinning wheels, chunked city meshes, local lighting, fog, bloom, peripheral blur, particles, grade-aware tire marks and damped chase camera.
 - `audio.mjs`: synthesized RPM/load engine, gear changes, tires, wind, boost, impact, direct playback and recording stream.
 - `app.mjs`: scene lifecycle, 2D HUD composition, standalone and Hosted UI, recording and snapshots.
 

@@ -1,4 +1,4 @@
-import {Track,Vehicle,Driver,DT,clamp} from './physics.mjs';
+import {Track,Vehicle,Driver,DT,clamp,sectorAt} from './physics.mjs';
 import {Renderer} from './renderer.mjs';
 import {RaceAudio} from './audio.mjs';
 const $=id=>document.getElementById(id);
@@ -52,7 +52,20 @@ function line(x,y,w,h,col){ctx.fillStyle=col;ctx.fillRect(x,y,w,h);}
 function rounded(x,y,w,h,r,col){ctx.fillStyle=col;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
 function panel(x,y,w,h){rounded(x,y,w,h,12,'rgba(6,13,26,.64)');}
 function minimap(x,y,w,h){const ns=track.nodes;let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;for(const p of ns){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);}const s=Math.min(w/(maxX-minX),h/(maxZ-minZ)),ox=x+(w-(maxX-minX)*s)/2,oy=y+(h-(maxZ-minZ)*s)/2;const px=p=>ox+(p.x-minX)*s,py=p=>oy+(p.z-minZ)*s;ctx.beginPath();for(let i=0;i<=ns.length;i+=5){const p=ns[i%ns.length];i?ctx.lineTo(px(p),py(p)):ctx.moveTo(px(p),py(p));}ctx.closePath();ctx.lineWidth=3;ctx.strokeStyle='rgba(235,245,255,.60)';ctx.stroke();ctx.fillStyle=accent;ctx.beginPath();ctx.arc(px(car),py(car),4.5,0,Math.PI*2);ctx.fill();}
-function drawSpeedLines(w,h){if(!settings.effects||phase!=='running'||paused)return;const strength=clamp((car.speed-34)/38,0,1)*(car.boosting?1:.35);if(strength<.025)return;const cx=w*.5,cy=h*.39;ctx.save();ctx.lineCap='round';for(let i=0;i<26;i++){const a=(i*2.399963+car.time*.09)%(Math.PI*2);const f=(i*.173+car.time*(car.boosting?1.5:.8))%1;const x=cx+Math.cos(a)*w*(.25+f*.40),y=cy+Math.sin(a)*h*(.22+f*.50);if(x>w*.23&&x<w*.77&&y>h*.18&&y<h*.79)continue;const len=(.018+f*.04)*strength;ctx.strokeStyle='rgba(159,222,255,'+(strength*f*.32)+')';ctx.lineWidth=Math.max(1,w*.0016);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*w*len,y+Math.sin(a)*h*len);ctx.stroke();}ctx.restore();}
+function drawSpeedLines(w,h){
+ if(!settings.effects||phase!=='running'||paused)return;
+ const fast=clamp((car.speed-27)/42,0,1),boost=car.boosting?1:0,strength=clamp(fast*.68+boost*.45,0,1);if(strength<.025)return;
+ const cx=w*.5,cy=h*.44;ctx.save();ctx.lineCap='round';
+ for(let i=0;i<38;i++){
+  const a=i*2.399963+(i%4)*.13,f=(i*.173+car.progress*.0085)%1;
+  const dx=Math.cos(a),dy=Math.sin(a),x=cx+dx*w*(.28+f*.31),y=cy+dy*h*(.25+f*.43);
+  if(x>w*.22&&x<w*.78)continue;
+  const len=(.012+f*.085)*strength*(boost?1.18:1);
+  ctx.strokeStyle='rgba('+(i%6===0?'255,199,146':'175,224,255')+','+(strength*f*(boost?.43:.26))+')';
+  ctx.lineWidth=Math.max(.55,w*(i%5===0?.0017:.0008));ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx*w*len,y+dy*h*len);ctx.stroke();
+ }
+ ctx.restore();
+}
 function drawHud(){const W=canvas.width,H=canvas.height,u=H/540,w=W/u,h=540;ctx.save();ctx.scale(u,u);drawSpeedLines(w,h);
  if(settings.hud){
  const margin=30,top=28;
@@ -60,7 +73,7 @@ function drawHud(){const W=canvas.width,H=canvas.height,u=H/540,w=W/u,h=540;ctx.
  text('NITRO / FURY',margin,top,11,accent,'left',800);text('NEON RUSH',margin,top+19,23,white,'left',850);
  text('LAP',w-margin,top,11,'#b4c2d1','right',700);text(Math.min(settings.laps,car.lap+1)+' / '+settings.laps,w-margin,top+23,24,white,'right',800);
  const progress=phase==='finished'?1:clamp(car.progress/(track.length*settings.laps),0,1);line(margin,top+43,w-margin*2,2,'rgba(255,255,255,.22)');line(margin,top+43,(w-margin*2)*progress,2,accent);
- if(phase==='running'){minimap(w-144,top+62,108,78);text(timeStr(car.time),margin,top+63,15,'#d4e3ed','left',600);}
+ if(phase==='running'){minimap(w-144,top+62,108,78);text(timeStr(car.time),margin,top+63,15,'#d4e3ed','left',600);text(sectorAt(car.s,track.length).name,margin,top+81,10,accent,'left',750);}
  // Instrument cluster stays at the edge; clear central road/car and a 22px safe margin.
  const bx=w-194,by=h-43,bw=164,x=bx+bw/2;
  const bgrad=ctx.createLinearGradient(0,h-142,0,h);bgrad.addColorStop(0,'rgba(5,9,17,0)');bgrad.addColorStop(1,'rgba(5,9,17,.76)');ctx.fillStyle=bgrad;ctx.fillRect(0,h-142,w,142);
@@ -86,4 +99,4 @@ surface.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;e
 try{register();}catch(e){console.error('SimVerse registration',e);}
 syncUI();raf=requestAnimationFrame(tick);
 // Small, read-only diagnostic surface for browser smoke tests and developers.
-window.RacingDiagnostics=Object.freeze({getState:()=>({phase,paused,error,car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,slip:car.slip},canvas:{width:canvas.width,height:canvas.height},gpu:!!renderer&&!error,registered,fps})});
+window.RacingDiagnostics=Object.freeze({getState:()=>({phase,paused,error,car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,slip:car.slip,s:car.s,height:track.at(car.s).height,sector:sectorAt(car.s,track.length).id},canvas:{width:canvas.width,height:canvas.height},gpu:!!renderer&&!error,registered,fps,world:renderer?{...renderer.worldStats}:null})});

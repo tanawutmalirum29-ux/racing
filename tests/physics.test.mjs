@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
-import {Track,Vehicle,Driver,DT,ROAD_WIDTH} from '../game/physics.mjs';
-import {buildCar,buildCity,Camera} from '../game/renderer.mjs';
+import {Track,Vehicle,Driver,DT,ROAD_WIDTH,sectorAt,SECTORS} from '../game/physics.mjs';
+import {buildCar,buildCity,Camera,splitWorld} from '../game/renderer.mjs';
 function simulate(seconds,opts={}){const track=new Track(),car=new Vehicle(track),driver=new Driver(track);let boostTime=0,maxOffset=0;for(let i=0;i<Math.round(seconds/DT);i++){car.step(driver.update(car,DT,opts),DT);boostTime+=car.boosting?DT:0;maxOffset=Math.max(maxOffset,Math.abs(track.nearest(car.x,car.z,car.index).offset));}return {track,car,boostTime,maxOffset};}
 test('closed track is finite and arc-length sampled',()=>{const t=new Track();assert.ok(t.length>2000);for(const p of t.nodes){assert.ok(Object.values(p).every(Number.isFinite));assert.ok(p.speed>0&&p.speed<=78);}const a=t.at(-.01),b=t.at(t.length-.01);assert.ok(Math.hypot(a.x-b.x,a.z-b.z)<1e-6);assert.ok(Math.abs(t.node(0).height-t.node(-1).height)<.1);});
-test('default driver completes multiple laps with drift and nitro without walls',()=>{const {car,boostTime,maxOffset}=simulate(240);assert.ok(car.lap>=3);assert.equal(car.wallHits,0);assert.ok(car.maxSpeed*3.6>215);assert.ok(car.driftTime>30);assert.ok(boostTime>2);assert.ok(maxOffset<ROAD_WIDTH/2-1);assert.ok(Object.values(car).filter(v=>typeof v==='number').every(Number.isFinite));console.log({laps:car.lap,maxKmh:car.maxSpeed*3.6,driftSeconds:car.driftTime,boostTime,maxOffset});});
+test('default driver completes multiple laps with drift and nitro without walls',()=>{const {car,boostTime,maxOffset}=simulate(240);assert.ok(car.lap>=3);assert.equal(car.wallHits,0);assert.ok(car.maxSpeed*3.6>230);assert.ok(car.driftTime>30);assert.ok(boostTime>2);assert.ok(maxOffset<ROAD_WIDTH/2-1);assert.ok(Object.values(car).filter(v=>typeof v==='number').every(Number.isFinite));console.log({laps:car.lap,maxKmh:car.maxSpeed*3.6,driftSeconds:car.driftTime,boostTime,maxOffset});});
 test('deterministic replay of input and fixed step',()=>{const a=simulate(65).car,b=simulate(65).car;for(const k of ['x','z','yaw','vx','vz','time','progress','boost','lap'])assert.equal(a[k],b[k]);});
 test('grip-only driver completes a lap',()=>{const {car}=simulate(160,{drift:false,boost:false});assert.ok(car.lap>=1);assert.equal(car.boosting,false);assert.equal(car.drift,0);});
 test('all procedural meshes have finite vertices',()=>{const car=buildCar(),city=buildCity(new Track());for(const mesh of [...Object.values(car),city]){assert.ok(mesh.a.length>0);assert.equal(mesh.a.length%33,0);assert.ok(mesh.a.every(Number.isFinite));}assert.ok(city.a.length*4<36*1024*1024);assert.ok(car.body.a.length/33>1000);});
@@ -13,3 +13,27 @@ test('all camera modes have finite matrices at speed',()=>{const t=new Track(),c
 test('manifest and local runtime source',()=>{const manifest=JSON.parse(readFileSync(new URL('../simverse.game.json',import.meta.url),'utf8'));assert.equal(manifest.source.root,'game');assert.equal(manifest.source.entry,'index.html');const files=readdirSync(new URL('../game/',import.meta.url));assert.ok(files.includes('index.html'));for(const f of files.filter(f=>f.endsWith('.mjs'))){const src=readFileSync(new URL('../game/'+f,import.meta.url),'utf8');assert.ok(!/https?:\/\//.test(src),'runtime cannot depend on external URLs');}const html=readFileSync(new URL('../game/index.html',import.meta.url),'utf8');assert.ok(html.includes('id="game"'));assert.ok(html.includes('src="./app.mjs"'));});
 
 test('landscape-only entry and SDK controls',()=>{const html=readFileSync(new URL('../game/index.html',import.meta.url),'utf8'),app=readFileSync(new URL('../game/app.mjs',import.meta.url),'utf8'),css=readFileSync(new URL('../game/style.css',import.meta.url),'utf8');assert.ok(html.includes('width="1920" height="1080"'));assert.ok(app.includes('OUTPUT_WIDTH=1920,OUTPUT_HEIGHT=1080'));assert.ok(!html.includes('id="ratio"'));assert.ok(!app.includes("control('ratio'"));assert.ok(css.includes('aspect-ratio:16/9'));});
+
+test('continuous elevated road, bridge, downhill and tunnel sectors',()=>{
+ const t=new Track(),height=s=>t.at(s).height;
+ assert.ok(height(1200)>26);assert.ok(height(0)<1);assert.ok(height(280)>12&&height(280)<16);assert.ok(height(1480)>12&&height(1480)<16);assert.ok(height(1800)<1.2);
+ assert.ok(Math.max(...t.nodes.map(p=>Math.abs(p.grade)))<.14);
+ assert.equal(sectorAt(1200,t.length).id,'bridge');assert.equal(sectorAt(1800,t.length).id,'tunnel');
+ assert.equal(sectorAt(t.length+1200,t.length).id,'bridge');assert.equal(SECTORS.length,8);
+});
+test('all intensity presets drive the elevated course without wall impacts',()=>{
+ for(const intensity of [.35,.5,.65,.8,.86,.9,.95,1]){const {car}=simulate(420,{intensity});assert.ok(car.lap>=6,'intensity '+intensity);assert.equal(car.wallHits,0,'intensity '+intensity);}
+});
+test('spatial chunks retain every city vertex and bounded geometry',()=>{
+ const city=buildCity(new Track()),chunks=splitWorld(city);assert.ok(chunks.length>40);assert.equal(chunks.reduce((sum,c)=>sum+c.a.length,0),city.a.length);for(const c of chunks){assert.ok(c.center.every(Number.isFinite));assert.ok(c.half.every(x=>Number.isFinite(x)&&x>=0));}
+});
+test('chase, side and orbit keep the whole car framed on ramps and drifts',()=>{
+ const t=new Track(),car=new Vehicle(t),driver=new Driver(t),cams=Object.fromEntries(['chase','side','orbit'].map(m=>[m,new Camera()]));
+ for(let i=0;i<120*155;i++){car.step(driver.update(car,DT),DT);if(i%2!==0)continue;const q=t.at(car.s);for(const [mode,cam] of Object.entries(cams)){
+  const {vp,eye}=cam.update(car,t,1/60,mode,16/9);const road=t.nearest(eye[0],eye[2],car.index);assert.ok(eye[1]-road.height>.8);assert.ok(eye[1]-road.height<5.0);
+  for(const x of [-1.2,1.2])for(const z of [-2.4,2.4])for(const y of [.04,1.52]){
+   const X=car.x+x*Math.cos(car.yaw)+z*Math.sin(car.yaw),Z=car.z-x*Math.sin(car.yaw)+z*Math.cos(car.yaw),Y=q.height+y+q.grade*(Math.sin(q.yaw)*(X-car.x)+Math.cos(q.yaw)*(Z-car.z));
+   const w=vp[3]*X+vp[7]*Y+vp[11]*Z+vp[15],nx=(vp[0]*X+vp[4]*Y+vp[8]*Z+vp[12])/w,ny=(vp[1]*X+vp[5]*Y+vp[9]*Z+vp[13])/w;assert.ok(w>0&&Math.abs(nx)<=1&&Math.abs(ny)<=1,mode+' at '+car.s);
+  }
+ }}
+});
