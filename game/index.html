@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101722">
+<title>Racing — Nitro Fury</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main class="shell">
+ <section class="stage" aria-label="สนามแข่ง">
+  <div class="canvas-frame"><canvas id="game" width="1080" height="1920" aria-label="Nitro Fury autonomous racing simulation"></canvas></div>
+  <div class="audio-unlock"><button id="unlock-audio" type="button">เปิดเสียงสด</button></div>
+  <audio id="live-audio" playsinline></audio>
+  <p class="error" id="error-message" hidden></p>
+ </section>
+ <aside id="controls" aria-label="ตั้งค่าเกม">
+  <header class="head">
+   <div class="eyebrow"><span class="live-dot"></span> RACING SIMULATION</div>
+   <h1>NITRO<span> FURY</span></h1>
+   <p>NEON RUSH <span>·</span> PHASE 01 <span>·</span> v0.1.0</p>
+  </header>
+  <section class="readouts">
+   <div><small>สถานะ</small><strong id="mode-status">พร้อมออกตัว</strong></div>
+   <div><small>ความเร็ว</small><strong id="speed-value">0 km/h</strong></div>
+   <div><small>เวลา</small><strong id="lap-value">00:00.000</strong></div>
+   <div><small>เฟรมเรต</small><strong id="fps-value">—</strong></div>
+  </section>
+  <div class="control-scroll">
+   <section class="group">
+    <h2>การแข่งขัน</h2>
+    <div class="actions"><button class="primary" id="start" type="button">เริ่มทดสอบ</button><button id="restart" type="button">เริ่มใหม่</button></div>
+    <div class="field"><label for="pause">หยุดเวลา</label><button class="toggle" id="pause" type="button" aria-pressed="true">เปิด</button></div>
+    <div class="field"><label for="laps">จำนวนรอบ</label><input type="number" id="laps" min="1" max="5" step="1" value="1"></div>
+    <div class="field"><label for="speed">ความเร็วเวลา</label><input type="number" id="speed" min=".25" max="2" step=".25" value="1"></div>
+   </section>
+   <section class="group">
+    <h2>รถและบอท</h2>
+    <div class="field"><label for="intensity">ความดุดัน (%)</label><input id="intensity" type="number" min="35" max="100" step="5" value="86"></div>
+    <div class="field"><label for="drift">ดริฟต์อัตโนมัติ</label><button class="toggle" id="drift" type="button" aria-pressed="true">เปิด</button></div>
+    <div class="field"><label for="nitro">ไนตรัส</label><button class="toggle" id="nitro" type="button" aria-pressed="true">เปิด</button></div>
+   </section>
+   <section class="group">
+    <h2>กล้องและภาพ</h2>
+    <div class="field"><label for="camera">มุมกล้อง</label><select id="camera"><option value="chase">ไล่ตาม</option><option value="hood">ฝากระโปรง</option><option value="side">ด้านข้าง</option><option value="orbit">โคจร</option></select></div>
+    <div class="field"><label for="ratio">อัตราส่วน</label><select id="ratio"><option value="9:16">9:16 แนวตั้ง</option><option value="16:9">16:9 แนวนอน</option><option value="1:1">1:1 สี่เหลี่ยม</option></select></div>
+    <div class="field"><label for="quality">รายละเอียดภาพ</label><select id="quality"><option value="low">ประหยัด</option><option value="medium" selected>สมดุล</option><option value="high">สูง</option></select></div>
+    <div class="field"><label for="hud">แสดง HUD</label><button class="toggle" id="hud" type="button" aria-pressed="true">เปิด</button></div>
+    <div class="field"><label for="effects">เอฟเฟกต์</label><button class="toggle" id="effects" type="button" aria-pressed="true">เปิด</button></div>
+   </section>
+   <section class="group">
+    <h2>เสียง</h2>
+    <div class="field"><label for="volume">ระดับเสียง (%)</label><input id="volume" type="number" min="0" max="100" step="5" value="80"></div>
+    <p class="hint">แตะสนามเพื่อปลดล็อกเสียงบนมือถือ · Space หยุดเวลา · C เปลี่ยนกล้อง</p>
+   </section>
+  </div>
+ </aside>
+</main>
+<script type="module" src="./app.mjs"></script>
+</body></html>

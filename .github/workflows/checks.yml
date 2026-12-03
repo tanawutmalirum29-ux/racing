@@ -1,0 +1,32 @@
+name: Racing checks
+on:
+  push:
+  pull_request:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax and physics
+        run: |
+          for f in game/*.mjs; do node --check "$f"; done
+          node --test tests/*.test.mjs
+      - name: Install browser test runner
+        run: |
+          npm install --no-save --package-lock=false playwright@1.55.0
+          npx playwright install --with-deps chromium
+      - name: Browser smoke
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-server.log 2>&1 &
+          node tests/browser.mjs
+      - name: Upload browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: racing-browser-preview
+          path: artifacts/
+          if-no-files-found: ignore
