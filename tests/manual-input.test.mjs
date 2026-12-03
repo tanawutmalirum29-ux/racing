@@ -18,3 +18,10 @@ test('manual commands actually move and brake the physics vehicle; empty boost c
  m.down('p','right');for(let i=0;i<24;i++)v.step(m.command(v),DT);assert.ok(Math.atan2(Math.sin(v.yaw-heading),Math.cos(v.yaw-heading))>.03);m.up('p');
  m.down('b','brake');m.down('w','mini');m.down('c','nitro');for(let i=0;i<120;i++)v.step(m.command(v),DT);assert.ok(v.speed<speed);assert.equal(v.nitroCount,0);assert.equal(v.miniCount,0);
 });
+
+test('quick steering, drift and brake taps between ticks are real one-step commands',()=>{
+ const m=new ManualInput();for(const [source,action] of [['p1','left'],['p2','drift'],['p3','brake']]){m.down(source,action);m.up(source);}
+ assert.equal(m.getState().left,false);const c=m.command({speed:40});assert.ok(c.steer<0&&c.drift&&c.brake>.8);const n=m.command({speed:40});assert.equal(n.steer,0);assert.equal(n.drift,false);assert.equal(n.brake,0);
+ m.down('cancel','right');m.up('cancel',true);assert.equal(m.command({speed:40}).steer,0);
+ m.down('clear','left');m.up('clear');m.clear();assert.equal(m.command({speed:40}).steer,0);
+});
