@@ -1,6 +1,6 @@
 # Racing — Nitro Fury
 
-Phase 01 / version 0.1.8: a single-car arcade racing test with autonomous and manual driving on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and an original electronic score with synthesized race audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+Phase 01 / version 0.1.9: a single-car arcade racing test with autonomous and manual driving on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and an original electronic score with synthesized race audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
 
 ## Neon Rush — Midnight Express
 
@@ -52,6 +52,12 @@ The red GT has raised wheel arches, a curved fastback windscreen, a louvered eng
 “Neon Rush” is an original 32-bar synthwave loop at 125 BPM. One Web Audio source plays through countdowns, pauses, finishes, restarts and snapshot restores. Music keeps its tempo when simulation speed changes. The music level and master volume apply to both live playback and the SimVerse recording stream.
 
 RPM, tire slip, braking and speed shape the engine, tires and wind. The shoulder has a gravel rumble and Metro Tunnel adds a short engine reflection. Race lights, gear changes, wall hits, drift rewards, mini and nitro activations, combos, laps and the finish line have distinct cues.
+
+## Faithful input feedback (v0.1.8)
+
+- No combo name, combo sequence or combo banner is rendered anywhere in the recorded game, even with the input HUD hidden. Combo physics, timing and the external Scene SDK combo status are unchanged.
+- Every finite, nonzero steering command and positive brake command is observed at 120 Hz, with no HUD dead zone. Drift and W/C attempts also light their corresponding buttons. Feedback holds for at least 120 ms of render time and two presented frames; the latch is visual only, including rapid direction changes. Ready, held/pressed and active boost remain distinct. Manual taps between physics steps queue one real step for steering, drift or brake, and cancellation clears an unconsumed continuous tap.
+- Opening-course regression: in a 12-second default simulation, 1,125 of 1,422 moving steering samples were hidden by the old 0.035 radian threshold; all are now represented. No change to AI steering or vehicle/boost dynamics.
 
 ## Launch
 
