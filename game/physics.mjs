@@ -40,15 +40,17 @@ export class Vehicle {
  }
  collide(q) {
   const side=Math.sign(q.offset), wall=q.width/2-.92;
-  if(Math.abs(q.offset)>wall) this.hitWall(q.rx*side,q.rz*side,Math.abs(q.offset)-wall);
-  if(q.roadId!=='main' || q.s<=ISLAND.start || q.s>=ISLAND.end) return;
+  const edgeContact=Math.abs(q.offset)>wall;
+  if(edgeContact) this.hitWall(q.rx*side,q.rz*side,Math.abs(q.offset)-wall);
+  if(q.roadId!=='main' || q.s<=ISLAND.start || q.s>=ISLAND.end) return edgeContact;
   const inner=islandWidth(q.s)+.92, penetration=inner-Math.abs(q.offset);
-  if(penetration<=0) return;
+  if(penetration<=0) return edgeContact;
   // The sloped nose redirects a car into the adjacent lane and costs entry speed.
   const slope=q.s<ISLAND.start+ISLAND.taper ? ISLAND.halfWidth/ISLAND.taper :
               q.s>ISLAND.end-ISLAND.taper ? -ISLAND.halfWidth/ISLAND.taper : 0;
   const sign=side||1, scale=Math.hypot(1,slope);
   this.hitWall((slope*Math.sin(q.yaw)-sign*q.rx)/scale,(slope*Math.cos(q.yaw)-sign*q.rz)/scale,penetration/scale);
+  return true;
  }
  updateRoadFeatures(previous,q,dt,cmd) {
   const forward=this.vx*Math.sin(q.yaw)+this.vz*Math.cos(q.yaw);
@@ -113,7 +115,7 @@ export class Vehicle {
   const surface=near.grip*(this.offroad?.63:1);
   const frontLimit=c.grip*surface*frontLoad,rearLimit=c.grip*surface*rearLoad*(1-.29*this.drift);
   const fFront=-frontLimit*Math.tanh(c.cf*alphaF/frontLimit);
-  let drive=this.throttle*c.maxForce*Math.max(.16,1-(Math.max(0,u)/83)**2);
+  let drive=this.throttle*c.maxForce*Math.max(.16,1-(Math.max(0,u)/83)**2)*(1+clamp(cmd.launchPower??0,0,.20));
   updateBoost(this,cmd,dt,{speed:this.speed,slip:this.slip,safe:!this.airborne&&!this.offroad&&this.wallCooldown<=0,headingError:Math.abs(wrap(near.yaw-this.yaw))});
   // Arcade boost thrust is applied separately from the rear-tire friction budget.
   let boostDrive=0;if(this.boosting){boostDrive=this.boostForce*clamp(1-this.brake*2,0,1)*clamp(((cmd.targetSpeed??90)-this.speed+1.0)/3.2,0,1)*(cmd.drift?.15:1);}
@@ -146,7 +148,7 @@ export class Vehicle {
   const oldLap=this.lap,q=this.track.locate(this,this.x,this.z);
   this.roadId=q.roadId; this.roadS=q.s; this.index=q.index;
   this.s=this.track.station(this.track.road(this.roadId),q.s);
-  this.collide(q);
+  const wallContact=this.collide(q);
   this.updateRoadFeatures(near,q,dt,cmd);
   this.track.updateProgress(this,oldX,oldZ,Math.max(this.speed,Math.hypot(this.vx,this.vz))*dt+.15);
   if(this.lap>oldLap) this.padMask=0;
@@ -156,7 +158,7 @@ export class Vehicle {
   this.maxSlip=Math.max(this.maxSlip,Math.abs(this.slip));this.maxSpeed=Math.max(this.maxSpeed,this.speed);
   this.roll=smooth(this.roll,clamp(-this.ay*.012,-.13,.13),7,dt);this.pitch=smooth(this.pitch,clamp(this.ax*.009,-.09,.09),7,dt);
   this.wheelSpin=(this.wheelSpin+u/.355*dt)%TAU;const gSpeeds=[0,15,27,39,52,65,82],gIndex=gSpeeds.findIndex((x,i)=>i>0&&this.speed<x);this.gear=gIndex<0?6:clamp(gIndex,1,6);const lo=gSpeeds[this.gear-1],hi=gSpeeds[this.gear];this.rpm=smooth(this.rpm,clamp(3300+5200*(this.speed-lo)/(hi-lo),1000,8500),12,dt);
-
+  return wallContact;
  }
 }
 export class Driver {
@@ -168,7 +170,7 @@ export class Driver {
   const alignment=Math.abs(wrap(car.yaw-this.track.at(car.s).yaw));
   const risk=(1-skill)**2 * (22/road.width+7) + (offset*.09+alignment*.8) + car.wallImpact;
   const nitroOnMain=options.boost!==false && (car.nitroStock>0 || car.nitroRemaining>.5) ? .22 : 0;
-  return road.cutTime+risk+nitroOnMain < road.mainTime;
+  return road.cutTime+risk+nitroOnMain+(options.traffic?.cutPenalty??0) < road.mainTime;
  }
  routeFor(car,options) {
   const current=this.track.road(car.roadId);
@@ -218,7 +220,8 @@ export class Driver {
   const intensity=options.intensity??.86,canDrift=options.drift!==false,curve=pre.curve;
   const offset=(car.x-p.x)*p.rx+(car.z-p.z)*p.rz;
   const drift=canDrift&&!car.airborne&&speed>14&&Math.abs(curve)>.008&&Math.abs(p.curve)>.0035&&Math.abs(car.slip)<.65&&Math.abs(offset)<p.width/2-1.6;
-  const targetOffset=this.lineOffset(car,ahead,later,look,intensity);
+  const baseOffset=this.lineOffset(car,ahead,later,look,intensity);
+  const targetOffset=options.traffic?.offset==null?baseOffset:clamp(options.traffic.offset,-ahead.width/2+1.7,ahead.width/2-1.7);
   const tx=ahead.x+ahead.rx*targetOffset,tz=ahead.z+ahead.rz*targetOffset;
   const desired=Math.atan2(tx-car.x,tz-car.z),velYaw=speed>4?Math.atan2(car.vx,car.vz):car.yaw,velError=wrap(desired-velYaw);
   const turnRate=2*speed*Math.sin(velError)/look;
@@ -240,7 +243,7 @@ export class Driver {
   const cornerPace=drift ? .87 : !canDrift && ahead.width<8 ? .88 : .94;
   const baseTarget=Math.min(p.speed,sample(6).speed)*cornerPace*(.95+.08*intensity);
   const extra=!drift&&options.boost!==false?(car.nitroRemaining>0||press.boost?(car.comboSequence==='CWW'?19:car.comboSequence==='WCW'?14:16):car.miniRemaining>0||press.mini?7:0):0;
-  const target=Math.min(baseTarget+extra*clamp((.42-Math.abs(car.slip))/.19,0,1)*clamp((5.7-Math.abs(offset))/2.8,0,1),limit);
+  const target=Math.min(baseTarget+extra*clamp((.42-Math.abs(car.slip))/.19,0,1)*clamp((5.7-Math.abs(offset))/2.8,0,1),limit,options.traffic?.maxSpeed??Infinity);
   const error=target-speed,throttle=clamp(.14+error*.22,0,1),brake=clamp(-error*.17,0,.94);
   this.command={steer,throttle,brake,drift,yawRate:rate,boost:press.boost&&!this.command.boost,mini:(press.mini || (options.boost!==false && car.airborne && !car.airUsed && Math.abs(car.vy)<2.5))&&!this.command.mini,allowBoost:options.boost!==false,targetSpeed:target};
   return this.command;

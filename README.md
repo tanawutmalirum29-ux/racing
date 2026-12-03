@@ -1,6 +1,15 @@
 # Racing — Nitro Fury
 
-Phase 01 / version 0.2.2: a single-car arcade racing test with autonomous and manual driving on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and an original electronic score with synthesized race audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+Phase 02 / version 0.3.0: multi-car arcade racing on Neon Rush. The original fixed-step vehicle, legal drift/boost rules, track, SDK capture and audio are retained. Six racers by default, configurable from one to eight.
+
+## Phase 02 race foundation
+
+- Seeded two-column grid, equal car physics, traffic-aware passing and following, shortcut congestion awareness and actual finish-time ranking. Bots and the player share launch rules.
+- Oriented-box vehicle contact with normal/tangent impulses, rotational response, capped separation and height filtering. Continuous wall contact builds scrape damage; 2.5 seconds of accumulated contact triggers a crash (a clear edge allows it to decay).
+- After a one-second crash, recover about 8 m back on the same road (try alternate nearby safe slots if occupied); preserve lap, gates and pad credit. Blink with collision immunity for 1.5 seconds, extended briefly only while overlapped.
+- Intro: three-second flyover, five-second grid countdown, 1.1-second timing ring with Enter or touch input. Perfect / Great / Good give 20% / 12% / 6% extra drive force for 1.5 seconds. Automatic timing uses seeded skill-dependent error. No free nitro.
+- Shared GPU meshes with distinct paint, rival effects, all-car minimap, rank, final times and crashes. Snapshot payload v4 saves every driver, timer and contact state; old v1–v3 payloads restore as solo runs. The SDK snapshot family string stays stable for host compatibility.
+- This is a first integrated foundation; device FPS and 100-race balance testing remain separate acceptance work.
 
 ## Chase camera continuity v0.2.2
 
