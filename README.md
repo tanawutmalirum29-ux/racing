@@ -43,6 +43,10 @@ Single-car autonomous driving remains the focus. Inspired by the input-order con
 - Multi-touch pointers are independent; touch release/cancellation, pause, focus loss, reset, restore and mode switches clear pending input. Short boost taps are queued across fixed steps and still consume legitimate drift-earned resources. No activation cooldown. Keyboard: arrows/A,D steering, Shift drift, W pulse, C/X nitro, down/S brake, Space pause, V camera.
 - The existing v2 snapshot schema has an additive autoDrive setting (older v2 snapshots default to Auto). Physical inputs are not restored as held. Both modes use the same physics and boost implementation, canvas and SDK audio/recording lifecycle.
 
+## GT bodywork (v0.1.8)
+
+The red GT has raised wheel arches, a curved fastback windscreen, a louvered engine deck and a swept carbon wing. The rear light blades brighten under braking, and twin exhaust tips line up with the boost flames. Five split spokes rotate around the fixed brake calipers.
+
 ## Race audio (v0.1.8)
 
 “Neon Rush” is an original 32-bar synthwave loop at 125 BPM. One Web Audio source plays through countdowns, pauses, finishes, restarts and snapshot restores. Music keeps its tempo when simulation speed changes. The music level and master volume apply to both live playback and the SimVerse recording stream.
