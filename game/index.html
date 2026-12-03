@@ -11,7 +11,7 @@
 <body>
 <main class="shell">
  <section class="stage" aria-label="สนามแข่ง">
-  <div class="canvas-frame"><canvas id="game" width="1920" height="1080" aria-label="Nitro Fury autonomous racing simulation"></canvas></div>
+  <div class="canvas-frame"><canvas id="game" width="1920" height="1080" tabindex="0" aria-label="Nitro Fury racing simulation, automatic and manual driving"></canvas></div>
   <div class="audio-unlock"><button id="unlock-audio" type="button">เปิดเสียงสด</button></div>
   <audio id="live-audio" playsinline></audio>
   <p class="error" id="error-message" hidden></p>
@@ -20,7 +20,7 @@
   <header class="head">
    <div class="eyebrow"><span class="live-dot"></span> RACING SIMULATION</div>
    <h1>NITRO<span> FURY</span></h1>
-   <p>NEON RUSH <span>·</span> PHASE 01 <span>·</span> 16:9 <span>·</span> v0.1.6</p>
+   <p>NEON RUSH <span>·</span> PHASE 01 <span>·</span> 16:9 <span>·</span> v0.1.7</p>
   </header>
   <section class="readouts">
    <div><small>สถานะ</small><strong id="mode-status">พร้อมออกตัว</strong></div>
@@ -38,9 +38,10 @@
    </section>
    <section class="group">
     <h2>รถและบอท</h2>
+    <div class="field"><label for="autoDrive">ขับอัตโนมัติ</label><button class="toggle" id="autoDrive" type="button" aria-pressed="true">เปิด</button></div>
     <div class="field"><label for="intensity">ความดุดัน (%)</label><input id="intensity" type="number" min="35" max="100" step="5" value="86"></div>
-    <div class="field"><label for="drift">ดริฟต์อัตโนมัติ</label><button class="toggle" id="drift" type="button" aria-pressed="true">เปิด</button></div>
-    <div class="field"><label for="nitro">บูสต์อัตโนมัติ</label><button class="toggle" id="nitro" type="button" aria-pressed="true">เปิด</button></div>
+    <div class="field"><label for="drift">อนุญาตดริฟต์</label><button class="toggle" id="drift" type="button" aria-pressed="true">เปิด</button></div>
+    <div class="field"><label for="nitro">อนุญาตบูสต์</label><button class="toggle" id="nitro" type="button" aria-pressed="true">เปิด</button></div>
     <div class="field"><label for="technique">เทคนิคบูสต์</label><select id="technique"><option value="auto">เลือกตามสนาม</option><option value="ww">เน้น WW</option><option value="cww">เน้น CWW</option><option value="wcw">เน้น WCW</option></select></div>
    </section>
    <section class="group">
@@ -54,7 +55,7 @@
    <section class="group">
     <h2>เสียง</h2>
     <div class="field"><label for="volume">ระดับเสียง (%)</label><input id="volume" type="number" min="0" max="100" step="5" value="80"></div>
-    <p class="hint">แตะสนามเพื่อปลดล็อกเสียงบนมือถือ · Space หยุดเวลา · C เปลี่ยนกล้อง</p>
+    <p class="hint">ปิดขับอัตโนมัติในแผงควบคุมเพื่อเล่นเอง · เร่งอัตโนมัติ · ลูกศร/A,D เลี้ยว · Shift ดริฟต์ · W บูสต์เล็ก · C/X ไนตรัส · ลูกศรลง/S เบรก · Space หยุดเวลา · V เปลี่ยนกล้อง</p>
    </section>
   </div>
  </aside>
