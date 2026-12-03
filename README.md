@@ -1,6 +1,6 @@
 # Racing — Nitro Fury
 
-Phase 01 / version 0.1.7: a single-car arcade racing test with autonomous and manual driving on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and synthesized engine audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+Phase 01 / version 0.1.8: a single-car arcade racing test with autonomous and manual driving on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and synthesized engine audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
 
 ## Neon Rush — Midnight Express
 
@@ -42,6 +42,12 @@ Single-car autonomous driving remains the focus. Inspired by the input-order con
 - Auto/Bot remains the default for recording. Toggle automatic driving exclusively through the Thai control panel: Scene SDK boolean control autoDrive in Game Control when hosted, or the standalone sidebar fallback. No mode-switch button or hit target is drawn into the recorded canvas. In manual mode the left/right, drift, brake, pulse (W), and nitro (C) controls are live. The car accelerates automatically unless braking; manual steering is speed-sensitive with stability assist, not track-following AI.
 - Multi-touch pointers are independent; touch release/cancellation, pause, focus loss, reset, restore and mode switches clear pending input. Short boost taps are queued across fixed steps and still consume legitimate drift-earned resources. No activation cooldown. Keyboard: arrows/A,D steering, Shift drift, W pulse, C/X nitro, down/S brake, Space pause, V camera.
 - The existing v2 snapshot schema has an additive autoDrive setting (older v2 snapshots default to Auto). Physical inputs are not restored as held. Both modes use the same physics and boost implementation, canvas and SDK audio/recording lifecycle.
+
+## Faithful input feedback (v0.1.8)
+
+- No combo name, combo sequence or combo banner is rendered anywhere in the recorded game, even with the input HUD hidden. Combo physics, timing and the external Scene SDK combo status are unchanged.
+- Every finite, nonzero steering command and positive brake command is observed at 120 Hz, with no HUD dead zone. Drift and W/C attempts also light their corresponding buttons. Feedback holds for at least 120 ms of render time and two presented frames; the latch is visual only, including rapid direction changes. Ready, held/pressed and active boost remain distinct. Manual taps between physics steps queue one real step for steering, drift or brake, and cancellation clears an unconsumed continuous tap.
+- Opening-course regression: in a 12-second default simulation, 1,125 of 1,422 moving steering samples were hidden by the old 0.035 radian threshold; all are now represented. No change to AI steering or vehicle/boost dynamics.
 
 ## Launch
 
