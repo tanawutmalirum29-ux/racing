@@ -33,28 +33,28 @@ try{
  // A separate small canvas avoids changing the running SDK scene or capture dimensions.
  const compare=await page.evaluate(async()=>{
   const {Track,Vehicle,Driver,DT}=await import('/game/physics.mjs'),{Renderer}=await import('/game/renderer.mjs');
-  const t=new Track(),v=new Vehicle(t),d=new Driver(t),positions=[];let boostPose=null;
-  for(let i=0;i<120*100;i++){v.step(d.update(v,DT),DT);if(i%2===0&&v.s>250&&v.s<345&&v.speed>56&&!v.boosting)positions.push({...v});if(v.boosting&&v.speed>43&&!boostPose)boostPose={...v};}
-  if(positions.length<20||!boostPose)throw Error('No high-speed and boost samples');
-  const segment=positions.slice(Math.floor(positions.length/2)-10,Math.floor(positions.length/2)+10);
+  const t=new Track(),v=new Vehicle(t),d=new Driver(t),runs=[];let boostPose=null,positions=[];
+  for(let i=0;i<120*100;i++){v.step(d.update(v,DT),DT);if(i%2===0){if(v.s>250&&v.s<345&&v.speed>56&&!v.boosting)positions.push({...v});else if(positions.length){runs.push(positions);positions=[];}}if(v.boosting&&v.speed>43&&!boostPose)boostPose={...v};}
+  if(positions.length)runs.push(positions);const longest=runs.sort((a,b)=>b.length-a.length)[0]||[];if(longest.length<20||!boostPose)throw Error('No high-speed and boost samples');
+  const middle=Math.floor(longest.length/2),segment=longest.slice(middle-10,middle+10);
   const c=document.createElement('canvas'),ren=new Renderer(c,t);ren.resize(640,360);
   function pixels(){const p=new Uint8Array(c.width*c.height*4);ren.gl.readPixels(0,0,c.width,c.height,ren.gl.RGBA,ren.gl.UNSIGNED_BYTE,p);return p;}
-  function renderSequence(fx){ren.reset();for(const p of segment)ren.render(p,1/60,'chase',fx,true);return {pixels:pixels(),stats:{...ren.motionStats},png:c.toDataURL('image/png').split(',')[1]};}
+  function renderSequence(fx){ren.reset();for(const p of segment)ren.render(p,1/60,'chase',fx,true);const image=pixels(),png=c.toDataURL('image/png').split(',')[1];ren.gl.bindFramebuffer(ren.gl.FRAMEBUFFER,ren.targets.scene.fbo);const mask=pixels();ren.gl.bindFramebuffer(ren.gl.FRAMEBUFFER,null);return {pixels:image,mask,stats:{...ren.motionStats},png};}
   const yes=renderSequence(true),no=renderSequence(false);
   let edgeSum=0,edgeN=0,centerSum=0,centerN=0,edgeChanged=0;
   for(let y=12;y<c.height-12;y+=2)for(let x=8;x<c.width-8;x+=2){const i=(y*c.width+x)*4,delta=(Math.abs(yes.pixels[i]-no.pixels[i])+Math.abs(yes.pixels[i+1]-no.pixels[i+1])+Math.abs(yes.pixels[i+2]-no.pixels[i+2]))/3;
    if(x<c.width*.22||x>c.width*.78){edgeSum+=delta;edgeN++;if(delta>3)edgeChanged++;}
-   else if(x>c.width*.44&&x<c.width*.56&&y>c.height*.20&&y<c.height*.38){centerSum+=delta;centerN++;}
+   else if(yes.mask[i+3]<40&&no.mask[i+3]<40){centerSum+=delta;centerN++;}
   }
   ren.reset();ren.render(segment[0],1/60,'chase',true,true);const first=ren.motionStats.active;ren.render(segment[1],1/60,'chase',true,true);const second=ren.motionStats.active;ren.render(segment[2],1/60,'side',true,true);const cut=ren.motionStats.active;ren.render(segment[3],1/60,'side',true,false);const pause=ren.motionStats.active;ren.resize(480,270);ren.render(segment[4],1/60,'chase',true,true);const resized=ren.motionStats.active;
-  ren.resize(640,360);ren.reset();const boostFrames=[];const v2=new Vehicle(t),d2=new Driver(t);for(let i=0;i<120*100;i++){v2.step(d2.update(v2,DT),DT);if(i%2===0&&v2.boosting&&v2.speed>43){boostFrames.push({...v2});if(boostFrames.length===32)break;}}
+  ren.resize(640,360);ren.reset();const boostFrames=[];const v2=new Vehicle(t),d2=new Driver(t);for(let i=0;i<120*120;i++){v2.step(d2.update(v2,DT),DT);if(i%2===0){if(v2.boosting&&v2.speed>43){boostFrames.push({...v2});if(boostFrames.length===32)break;}else if(boostFrames.length>=20)break;else if(boostFrames.length)boostFrames.length=0;}}if(boostFrames.length<20)throw Error('No continuous boost sample');
   for(const p of boostFrames)ren.render(p,1/60,'chase',true,true);
   const boostPng=c.toDataURL('image/png').split(',')[1],boostStats={...ren.motionStats},glError=ren.gl.getError();
   ren.gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return {yes:yes.png,no:no.png,boost:boostPng,yesStats:yes.stats,noStats:no.stats,boostStats,edgeMean:edgeSum/edgeN,centerMean:centerSum/centerN,edgeChanged:edgeChanged/edgeN,first,second,cut,pause,resized,glError};
+  return {yes:yes.png,no:no.png,boost:boostPng,yesStats:yes.stats,noStats:no.stats,boostStats,edgeMean:edgeSum/edgeN,centerMean:centerSum/Math.max(1,centerN),carMaskSamples:centerN,edgeChanged:edgeChanged/edgeN,first,second,cut,pause,resized,glError};
  });
  assert.equal(compare.yesStats.active,true);assert.equal(compare.noStats.active,false);assert.equal(compare.first,false);assert.equal(compare.second,true);assert.equal(compare.cut,false);assert.equal(compare.pause,false);assert.equal(compare.resized,false);assert.equal(compare.glError,0);
- assert.ok(compare.edgeChanged>.025,'peripheral motion must visibly alter pixels');assert.ok(compare.edgeMean>compare.centerMean,'car region should remain sharper than the edges');
+ assert.ok(compare.edgeChanged>.025,'peripheral motion must visibly alter pixels');assert.ok(compare.carMaskSamples>50,'car mask must contain visible geometry');assert.ok(compare.edgeMean>compare.centerMean,'car region should remain sharper than the edges');
  assert.ok(compare.boostStats.boost>.45);
  for(const [name,data] of [['speed-fx-on',compare.yes],['speed-fx-off',compare.no],['nitro-fx',compare.boost]])writeFileSync('artifacts/'+name+'.png',Buffer.from(data,'base64'));
  console.log('Motion comparison',JSON.stringify({edgeMean:compare.edgeMean,centerMean:compare.centerMean,edgeChanged:compare.edgeChanged,stats:compare.yesStats,boost:compare.boostStats}));
