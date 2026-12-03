@@ -9,7 +9,7 @@ export function driveHudLayout(w,h){
   nitro:{x:R-162,y:h-309,w:72,h:72},
   nitro2:{x:R-78,y:h-309,w:72,h:72},
   brake:{x:R-233,y:h-107,w:55,h:55},
-  charge:{x:w/2-145,y:h-54,w:290,h:17},
-  speed:{x:w/2,y:h-79}
+  charge:{x:w/2-145,y:h-18,w:290,h:9},
+  speed:{x:w/2,y:h-35}
  };
 }

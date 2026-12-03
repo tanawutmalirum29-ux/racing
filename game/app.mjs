@@ -132,7 +132,7 @@ function drawDriveHUD(w,h){
 function drawRaceMeter(l,c){
  const {x,y}=l.speed,q=l.charge,full=c.nitroStock>=BOOST_RULES.maxStock,f=full?1:clamp(c.boost,0,1);
  ctx.save();ctx.translate(x,y);ctx.transform(1,0,-.15,1,0,0);
- rounded(-80,-16,160,32,6,'rgba(5,16,29,.49)');text(Math.round(c.speed*3.6),-13,0,27,white,'center',900);text('km/h',47,3,12,'#e0edf7','center',750);ctx.restore();
+ rounded(-80,-12,160,24,5,'rgba(5,16,29,.40)');text(Math.round(c.speed*3.6),-13,0,24,white,'center',900);text('km/h',47,3,12,'#e0edf7','center',750);ctx.restore();
  ctx.save();ctx.translate(q.x,q.y);ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(q.w-12,0);ctx.lineTo(q.w,q.h);ctx.lineTo(0,q.h);ctx.closePath();ctx.fillStyle='rgba(8,20,34,.60)';ctx.fill();ctx.clip();
  const g=ctx.createLinearGradient(0,0,q.w,0);g.addColorStop(0,'#1971d4');g.addColorStop(.65,'#42c7ff');g.addColorStop(1,'#a7f5ff');ctx.fillStyle=g;ctx.fillRect(0,0,q.w*f,q.h);ctx.fillStyle='rgba(255,255,255,.21)';ctx.fillRect(0,1,q.w*f,4);ctx.restore();
 }
@@ -150,7 +150,7 @@ function drawHud(){const W=canvas.width,H=canvas.height,u=H/540,w=W/u,h=540;ctx.
  }
  if(phase==='ready'&&!prepared){const y=h*.24;text('NEON RUSH',w/2,y,35,white,'center',900);text('AUTONOMOUS TEST RUN',w/2,y+31,12,accent,'center',750);}
  if(phase==='intro'){const n=Math.ceil(3-introTime);const word=n>0?String(n):'GO';text(word,w/2,h*.32,n>0?80:58,n>0?white:accent,'center',900);}
- if(paused&&phase==='running'){panel(w/2-74,h*.16,148,35);text('PAUSED',w/2,h*.16+17,13,white,'center',800);}
+ if(paused&&phase==='running'){const y=car.comboBanner>0&&settings.hud&&settings.inputHud?138:h*.16;panel(w/2-74,y,148,35);text('PAUSED',w/2,y+17,13,white,'center',800);}
  if(phase==='finished'){const pw=450,ph=186,xx=(w-pw)/2,yy=h*.21;panel(xx,yy,pw,ph);line(xx+20,yy+13,pw-40,2,accent);text('TEST COMPLETE',w/2,yy+37,28,white,'center',850);text('NEON RUSH  /  '+settings.laps+' LAP'+(settings.laps>1?'S':''),w/2,yy+65,12,accent,'center',700);text(timeStr(finishedTime),w/2,yy+100,31,white,'center',800);text(Math.round(car.maxSpeed*3.6)+' KM/H TOP SPEED  ·  '+car.wallHits+' IMPACTS',w/2,yy+133,12,'#c4d4df','center',700);text(Math.round(car.driftTime)+'S DRIFT TIME',w/2,yy+156,11,'#c4d4df','center',700);}
  ctx.restore();}
 function render(dt){if(!renderer||error){ctx.fillStyle='#101827';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.scale(canvas.height/540,canvas.height/540);text('NITRO FURY',480,80,25,white,'center');text('WebGL 2 unavailable',480,116,17,'#ffbfad','center');ctx.restore();return;}
