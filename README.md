@@ -1,16 +1,16 @@
 # Racing — Nitro Fury
 
-Phase 01 / version 0.1.0: a fully autonomous, single-car arcade racing test on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and synthesized engine audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+Phase 01 / version 0.1.1: a fully autonomous, single-car arcade racing test on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and synthesized engine audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
 
 ## Launch
 
 The runtime is dependency-free ES modules. Serve the repository with `python3 -m http.server 8000`, then open http://localhost:8000/game/ . Opening the HTML via file:// is not supported by modern module security policies. Requires WebGL 2. No external CDN, fonts, models or network calls. The source directory is `game/`; no build step is needed. SimVerse discovers the root `simverse.game.json` and imports the directory; it does not need npm install.
 
-- Default: portrait 1080 × 1920 output, medium internal GPU resolution, one lap. Tap Start to begin the countdown and autonomous driving. Space pauses; C cycles camera.
-- Four 3D views: chase, hood, side, orbit. Landscape and square supported. Control labels in Thai; recorded HUD in English.
+- Fixed landscape-only 16:9, 1920 × 1080 capture canvas. Internal render quality: 960 × 540, 1280 × 720 or 1920 × 1080. Default: medium, one lap. Tap Start to begin the countdown and autonomous driving. Space pauses; C cycles camera.
+- Four 3D views: chase, hood, side, orbit. Portrait and square game modes are intentionally removed. Portrait devices display the whole landscape frame without cropping or stretching; rotate the device for a larger preview. Control labels in Thai; recorded HUD in English.
 - Web Audio may require a direct gesture. An audio-unlock button remains available even in Hosted Mode. Synthesized sounds use one context and a shared capture mix.
-- SimVerse SDK v9: explicit final composited Canvas registration, Hosted UI controls, recording prepareRestart/launch, versioned snapshot. Capture dimensions are locked during recording. The WebGL surface is composited into one capture canvas with HUD. A static test run is prepared before recording and launch starts the countdown.
-- Snapshots restore simulation/settings paused; transient particles, camera smoothing and tire marks are rebuilt rather than serialized.
+- SimVerse SDK v9: explicit final composited Canvas registration, Hosted UI controls, recording prepareRestart/launch, versioned snapshot. Capture dimensions never change; no aspect-ratio control is exposed. Internal quality remains locked during recording. The WebGL surface is composited into one capture canvas with HUD. A static test run is prepared before recording and launch starts the countdown.
+- Snapshots restore simulation/settings paused; legacy snapshot ratio fields are ignored, so they cannot switch the landscape-only output; transient particles, camera smoothing and tire marks are rebuilt rather than serialized.
 
 ## Architecture
 - `physics.mjs`: SI units, fixed 120 Hz integration, closed arc-length-resampled spline, curvature speed planning, 30 Hz driver, front/rear tire forces, weight transfer, stability torque, wall collisions, drift energy and nitro.

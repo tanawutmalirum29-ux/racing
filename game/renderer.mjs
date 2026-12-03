@@ -96,15 +96,15 @@ export class Camera {
  constructor(){this.reset();}
  reset(){this.eye=null;this.target=null;this.yaw=null;this.fov=1;this.orbit=0;this.lastPos=null;this.lastMode=null;}
  update(car,track,dt,mode,aspect){const p=track.at(car.s),speed=car.speed,velYaw=speed>4?Math.atan2(car.vx,car.vz):car.yaw,desired=car.yaw+wrap(velYaw-car.yaw)*.69;if(this.yaw===null)this.yaw=desired;this.yaw=wrap(this.yaw+wrap(desired-this.yaw)*(1-Math.exp(-4.8*dt)));const yaw=this.yaw,forward=[Math.sin(yaw),0,Math.cos(yaw)],right=[Math.cos(yaw),0,-Math.sin(yaw)],pos=[car.x,p.height,car.z];let eye,target;
-  if(this.lastMode!==mode){this.eye=null;this.target=null;this.lastPos=null;this.lastMode=mode;}if(this.lastPos&&this.eye){const delta=sub(pos,this.lastPos);this.eye=add(this.eye,delta);this.target=add(this.target,delta);}this.lastPos=pos;const portrait=aspect<.9,dist=(portrait?7.0:7.8)+speed*.023;
+  if(this.lastMode!==mode){this.eye=null;this.target=null;this.lastPos=null;this.lastMode=mode;}if(this.lastPos&&this.eye){const delta=sub(pos,this.lastPos);this.eye=add(this.eye,delta);this.target=add(this.target,delta);}this.lastPos=pos;const dist=7.6+speed*.024;
   if(mode==='hood'){eye=add(pos,add(mul(forward,1.35),[0,1.25,0]));target=add(pos,add(mul(forward,24),[0,1.6,0]));}
   else if(mode==='side'){eye=add(pos,add(mul(right,6.6),add(mul(forward,-5),[0,2.7,0])));target=add(pos,add(mul(forward,4),[0,1.0,0]));}
   else if(mode==='orbit'){this.orbit+=dt*.25;eye=add(pos,[Math.sin(this.orbit)*7,3.1,Math.cos(this.orbit)*7]);target=add(pos,[0,.72,0]);}
-  else{eye=add(pos,add(mul(forward,-dist),add(mul(right,clamp(car.slip*2.2,-1.2,1.2)),[0,portrait?3.5:3.0,0])));target=add(pos,add(mul(forward,portrait?7.0:9.5),[0,1.0,0]));}
+  else{eye=add(pos,add(mul(forward,-dist),add(mul(right,clamp(car.slip*2.2,-1.2,1.2)),[0,2.8,0])));target=add(pos,add(mul(forward,9.5),[0,1.0,0]));}
   // Keep the camera above the road; avoid scraping roadside walls in close chase.
   if(mode==='chase'){const q=track.nearest(eye[0],eye[2],car.index);if(Math.abs(q.offset)>7){eye[0]-=q.rx*Math.sign(q.offset)*(Math.abs(q.offset)-7);eye[2]-=q.rz*Math.sign(q.offset)*(Math.abs(q.offset)-7);}}
   if(!this.eye){this.eye=eye;this.target=target;}else{this.eye=this.eye.map((v,i)=>smooth(v,eye[i],mode==='hood'?15:7.5,dt));this.target=this.target.map((v,i)=>smooth(v,target[i],9,dt));}
-  const shake=car.wallImpact*.08+(car.boosting?.025:0);const e=add(this.eye,[Math.sin(car.time*41)*shake,Math.cos(car.time*35)*shake,0]);const degrees=(portrait?62:48)+(speed/78)*10+(car.boosting?7:0);this.fov=smooth(this.fov,degrees*Math.PI/180,4,dt);return {eye:e,vp:matrix(perspective(this.fov,aspect),lookAt(e,this.target))};
+  const shake=car.wallImpact*.08+(car.boosting?.025:0);const e=add(this.eye,[Math.sin(car.time*41)*shake,Math.cos(car.time*35)*shake,0]);const degrees=49+(speed/78)*10+(car.boosting?7:0);this.fov=smooth(this.fov,degrees*Math.PI/180,4,dt);return {eye:e,vp:matrix(perspective(this.fov,aspect),lookAt(e,this.target))};
  }
 }
 export class Renderer {

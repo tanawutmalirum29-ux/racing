@@ -11,7 +11,7 @@
 <body>
 <main class="shell">
  <section class="stage" aria-label="สนามแข่ง">
-  <div class="canvas-frame"><canvas id="game" width="1080" height="1920" aria-label="Nitro Fury autonomous racing simulation"></canvas></div>
+  <div class="canvas-frame"><canvas id="game" width="1920" height="1080" aria-label="Nitro Fury autonomous racing simulation"></canvas></div>
   <div class="audio-unlock"><button id="unlock-audio" type="button">เปิดเสียงสด</button></div>
   <audio id="live-audio" playsinline></audio>
   <p class="error" id="error-message" hidden></p>
@@ -20,7 +20,7 @@
   <header class="head">
    <div class="eyebrow"><span class="live-dot"></span> RACING SIMULATION</div>
    <h1>NITRO<span> FURY</span></h1>
-   <p>NEON RUSH <span>·</span> PHASE 01 <span>·</span> v0.1.0</p>
+   <p>NEON RUSH <span>·</span> PHASE 01 <span>·</span> 16:9 <span>·</span> v0.1.1</p>
   </header>
   <section class="readouts">
    <div><small>สถานะ</small><strong id="mode-status">พร้อมออกตัว</strong></div>
@@ -45,7 +45,6 @@
    <section class="group">
     <h2>กล้องและภาพ</h2>
     <div class="field"><label for="camera">มุมกล้อง</label><select id="camera"><option value="chase">ไล่ตาม</option><option value="hood">ฝากระโปรง</option><option value="side">ด้านข้าง</option><option value="orbit">โคจร</option></select></div>
-    <div class="field"><label for="ratio">อัตราส่วน</label><select id="ratio"><option value="9:16">9:16 แนวตั้ง</option><option value="16:9">16:9 แนวนอน</option><option value="1:1">1:1 สี่เหลี่ยม</option></select></div>
     <div class="field"><label for="quality">รายละเอียดภาพ</label><select id="quality"><option value="low">ประหยัด</option><option value="medium" selected>สมดุล</option><option value="high">สูง</option></select></div>
     <div class="field"><label for="hud">แสดง HUD</label><button class="toggle" id="hud" type="button" aria-pressed="true">เปิด</button></div>
     <div class="field"><label for="effects">เอฟเฟกต์</label><button class="toggle" id="effects" type="button" aria-pressed="true">เปิด</button></div>
