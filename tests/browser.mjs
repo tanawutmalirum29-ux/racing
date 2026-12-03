@@ -89,7 +89,7 @@ try{
  await page.evaluate(s=>window.__registered.snapshot.restore(s),hudStates.ready);
  const descriptor=await page.evaluate(()=>{const c=window.__registered.scene.controls.find(x=>x.id==='autoDrive');return {id:c.id,group:c.group,label:c.label,kind:c.kind,value:c.read(),hasApply:typeof c.apply==='function'};});
  assert.deepEqual(descriptor,{id:'autoDrive',group:'รถและบอท',label:'ขับอัตโนมัติ',kind:'boolean',value:true,hasApply:true});
- assert.equal(Object.hasOwn((await state()).hudLayout,'mode'),false);
+ assert.equal(Object.hasOwn((await state()).hudLayout,'mode'),false);assert.equal(Object.hasOwn((await state()).hudLayout,'brake'),false);assert.equal(Object.hasOwn((await state()).hudInput,'brake'),false);assert.ok(!comboText.includes('BRAKE'),'brake label must not render');
  const bounds=await canvas.boundingBox();await page.mouse.click(bounds.x+86*bounds.width/960,bounds.y+141*bounds.height/540);
  assert.equal((await state()).autoDrive,true);
  await control('autoDrive',false);assert.equal((await state()).autoDrive,false);
@@ -114,7 +114,9 @@ try{
  await page.waitForFunction(()=>{const d=window.RacingDiagnostics.getState();return !d.manualInput.left&&!d.manualInput.drift&&d.input.steer===0&&!d.input.drift;},undefined,{timeout:90000,polling:250});
  await page.keyboard.down('ArrowDown');
  await page.waitForFunction(()=>window.RacingDiagnostics.getState().input.brake>.8,undefined,{timeout:90000,polling:250});
+ assert.equal(Object.hasOwn((await state()).hudInput,'brake'),false);assert.equal(Object.hasOwn((await state()).hudLayout,'brake'),false);
  await page.keyboard.up('ArrowDown');
+ const noBrakeButton=await page.evaluate(()=>{const c=document.querySelector('#game'),r=c.getBoundingClientRect(),e=new PointerEvent('pointerdown',{pointerId:73,pointerType:'touch',clientX:r.left+755*r.width/960,clientY:r.top+479*r.height/540,bubbles:true,cancelable:true});c.dispatchEvent(e);const held=window.RacingDiagnostics.getState().manualInput.brake;c.dispatchEvent(new PointerEvent('pointerup',{pointerId:73,pointerType:'touch',bubbles:true}));return held;});assert.equal(noBrakeButton,false);
  // Separate pointer IDs mimic multi-touch; cancellation must release both without leaving stuck commands.
  await page.evaluate(()=>{const c=document.querySelector('#game'),l=window.RacingDiagnostics.getState().hudLayout,r=c.getBoundingClientRect();for(const [id,name] of [[70,'right'],[71,'drift']]){const b=l[name];c.dispatchEvent(new PointerEvent('pointerdown',{pointerId:id,pointerType:'touch',clientX:r.left+(b.x+b.w/2)*r.width/960,clientY:r.top+(b.y+b.h/2)*r.height/540,bubbles:true,cancelable:true}));}});
  let held=(await state()).manualInput;assert.equal(held.right,true);assert.equal(held.drift,true);
