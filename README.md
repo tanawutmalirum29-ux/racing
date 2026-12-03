@@ -1,6 +1,6 @@
 # Racing — Nitro Fury
 
-Phase 01 / version 0.1.8: a single-car arcade racing test with autonomous and manual driving on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and synthesized engine audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+Phase 01 / version 0.1.9: a single-car arcade racing test with autonomous and manual driving on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and an original electronic score with synthesized race audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
 
 ## Neon Rush — Midnight Express
 
@@ -43,6 +43,16 @@ Single-car autonomous driving remains the focus. Inspired by the input-order con
 - Multi-touch pointers are independent; touch release/cancellation, pause, focus loss, reset, restore and mode switches clear pending input. Short boost taps are queued across fixed steps and still consume legitimate drift-earned resources. No activation cooldown. Keyboard: arrows/A,D steering, Shift drift, W pulse, C/X nitro, down/S brake, Space pause, V camera.
 - The existing v2 snapshot schema has an additive autoDrive setting (older v2 snapshots default to Auto). Physical inputs are not restored as held. Both modes use the same physics and boost implementation, canvas and SDK audio/recording lifecycle.
 
+## GT bodywork (v0.1.8)
+
+The red GT has raised wheel arches, a curved fastback windscreen, a louvered engine deck and a swept carbon wing. The rear light blades brighten under braking, and twin exhaust tips line up with the boost flames. Five split spokes rotate around the fixed brake calipers.
+
+## Race audio (v0.1.8)
+
+“Neon Rush” is an original 32-bar synthwave loop at 125 BPM. One Web Audio source plays through countdowns, pauses, finishes, restarts and snapshot restores. Music keeps its tempo when simulation speed changes. The music level and master volume apply to both live playback and the SimVerse recording stream.
+
+RPM, tire slip, braking and speed shape the engine, tires and wind. The shoulder has a gravel rumble and Metro Tunnel adds a short engine reflection. Race lights, gear changes, wall hits, drift rewards, mini and nitro activations, combos, laps and the finish line have distinct cues.
+
 ## Faithful input feedback (v0.1.8)
 
 - No combo name, combo sequence or combo banner is rendered anywhere in the recorded game, even with the input HUD hidden. Combo physics, timing and the external Scene SDK combo status are unchanged.
@@ -63,11 +73,11 @@ The runtime is dependency-free ES modules. Serve the repository with `python3 -m
 - `physics.mjs`: SI units, fixed 120 Hz integration, closed arc-length-resampled spline, curvature speed planning, road grade and slope gravity, 30 Hz driver, front/rear tire forces, weight transfer, stability torque, wall collisions, drift energy and nitro.
 - `boost.mjs`: deterministic drift qualification, energy/stock, edge-triggered boost timers, combo classification and legal AI input planner.
 - `renderer.mjs`: dependency-free WebGL 2 renderer, procedural body loft, independent steered/spinning wheels, chunked city meshes, local lighting, fog, bloom, peripheral blur, particles, grade-aware tire marks and damped chase camera.
-- `audio.mjs`: synthesized RPM/load engine, gear changes, tires, wind, boost, impact, direct playback and recording stream.
+- `audio.mjs`: continuous soundtrack, synthesized vehicle sounds, race cues and the shared playback/recording mix.
 - `app.mjs`: scene lifecycle, 2D HUD composition, standalone and Hosted UI, recording and snapshots.
 
 ## Tests
 Run `node --test tests/*.test.mjs`. Tests cover circuit continuity, finite geometry, deterministic fixed-step state, autonomous laps, boost and speed, drift and no-drift runs, camera matrices, manifest and source syntax. Browser tests require Playwright and Chromium; see the CI workflow. GPU performance, real-device audio, and recording playback must be verified separately on physical devices.
 
 ## Scope / limitations
-This is a Phase 01 prototype: one original procedural vehicle and one city circuit. Arcade stability assist is intentional; it is not a full tire/suspension rigid-body simulator. Wheel/body pitch and roll are visual approximations. No traffic, multi-car collisions, airborne rigid bodies, replay, auto-director, music, or external licensed assets yet. Visual quality depends on GPU; choose Low if the frame rate is insufficient. The target is 60 FPS, not a measured device guarantee.
+This is a Phase 01 prototype: one original procedural vehicle and one city circuit. Arcade stability assist is intentional; it is not a full tire/suspension rigid-body simulator. Wheel/body pitch and roll are visual approximations. No traffic, multi-car collisions, airborne rigid bodies, replay, auto-director, or external licensed assets yet. Visual quality depends on GPU; choose Low if the frame rate is insufficient. The target is 60 FPS, not a measured device guarantee.
