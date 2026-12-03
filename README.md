@@ -1,6 +1,11 @@
 # Racing — Nitro Fury
 
-Phase 01 / version 0.2.1: a single-car arcade racing test with autonomous and manual driving on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and an original electronic score with synthesized race audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+Phase 01 / version 0.2.2: a single-car arcade racing test with autonomous and manual driving on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and an original electronic score with synthesized race audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+
+## Chase camera continuity v0.2.2
+
+- The chase camera uses the connected road surfaces at shortcut junctions instead of abruptly clamping to the new vehicle road. The default bot's Inside Cut exit at 42.975 s previously produced a 1.699 m camera correction in one 120 Hz sample; the fixed correction is 0.027 m. Vehicle physics and other camera modes are unchanged.
+- Regression coverage drives two laps at 70%, 86% and 100% intensity, testing rendered chase-eye continuity at 30, 60 and 120 FPS.
 
 ## HUD cleanup v0.2.1
 
