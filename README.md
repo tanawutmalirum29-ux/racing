@@ -1,6 +1,12 @@
 # Racing — Nitro Fury
 
-Phase 02 / version 0.3.0: multi-car arcade racing on Neon Rush. The original fixed-step vehicle, legal drift/boost rules, track, SDK capture and audio are retained. Six racers by default, configurable from one to eight.
+Phase 02 / version 0.3.1: multi-car arcade racing on Neon Rush. The original fixed-step vehicle, legal drift/boost rules, track, SDK capture and audio are retained. Six racers by default, configurable from one to eight.
+
+## Vehicle integrity v0.3.1
+
+- Every racer has 100 HP, with no passive healing. Only the player's HUD shows a health bar. Rivals reveal damage through paint wear and smoke, not numeric health.
+- Relative normal impact speed determines collision damage; sliding contact adds wear per second. Wall contact measures normal/tangential velocity before the collision response. Another car pressing toward the same wall increases the rate by up to 42 HP/s, even when pinned at low speed. Pair impacts are counted once per fixed step, not per solver iteration.
+- A crash requires zero HP. Normal respawn restores 100 HP, preserves route/checkpoints/pad credit and gives 1.5 s ghost immunity. Non-lethal AI jam recovery preserves HP and does not count as a crash. Snapshot payload v5 saves HP; v4 saves migrate with full HP (wrecks remain at zero), earlier solo migration remains supported.
 
 ## Phase 02 race foundation
 
