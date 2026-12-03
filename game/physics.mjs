@@ -5,6 +5,21 @@ export const lerp=(a,b,t)=>a+(b-a)*t;
 export const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 export const smooth=(a,b,k,dt)=>lerp(a,b,1-Math.exp(-k*dt));
 export function seeded(seed){let s=seed>>>0;return ()=>{s=(s+0x6d2b79f5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};}
+// Elevation is continuous and periodic. Distances refer to the horizontal centerline.
+// The elevated bridge deck spans the river on the north side of the circuit.
+export const SECTORS=[
+ {id:'downtown',name:'DOWNTOWN',start:0,end:130},
+ {id:'ramp-up',name:'SKYLINE RAMP',start:130,end:430},
+ {id:'express',name:'SKYLINE EXPRESS',start:430,end:1040},
+ {id:'bridge',name:'AURORA BRIDGE',start:1040,end:1320},
+ {id:'ramp-down',name:'DESCENT',start:1320,end:1640},
+ {id:'city',name:'HARBOR DISTRICT',start:1640,end:1740},
+ {id:'tunnel',name:'METRO TUNNEL',start:1740,end:1900},
+ {id:'city-return',name:'DOWNTOWN RETURN',start:1900,end:Infinity}
+];
+export function sectorAt(s,length){const u=((s%length+length)%length);return SECTORS.find(q=>u>=q.start&&u<q.end)||SECTORS[0];}
+const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+export function roadHeight(s,length){s=((s%length+length)%length);const up=ease((s-130)/300),down=1-ease((s-1320)/320);return .52+27*up*down+.20*Math.sin(TAU*4*s/length)+.15*Math.sin(TAU*9*s/length);}
 const points=[[-155,-188],[-10,-188],[120,-188],[205,-151],[228,-77],[200,3],[232,73],[198,144],[95,174],[12,143],[-53,180],[-145,190],[-216,140],[-222,62],[-154,0],[-206,-61],[-227,-133],[-200,-176]];
 function cat(a,b,c,d,t){return .5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);}
 export class Track {
@@ -14,16 +29,16 @@ export class Track {
   raw.push(raw[0]);let total=0;const lengths=[0];for(let i=1;i<raw.length;i++){total+=Math.hypot(raw[i].x-raw[i-1].x,raw[i].z-raw[i-1].z);lengths.push(total);}
   this.length=total;this.count=Math.ceil(total/1.8);this.step=total/this.count;this.nodes=[];let j=0;
   for(let i=0;i<this.count;i++){const s=i*this.step;while(j<raw.length-2&&lengths[j+1]<s)j++;const f=(s-lengths[j])/(lengths[j+1]-lengths[j]||1);this.nodes.push({s,x:lerp(raw[j].x,raw[j+1].x,f),z:lerp(raw[j].z,raw[j+1].z,f)});}
-  for(let i=0;i<this.count;i++){const p=this.nodes[i],a=this.node(i-2),b=this.node(i+2);p.yaw=Math.atan2(b.x-a.x,b.z-a.z);p.rx=Math.cos(p.yaw);p.rz=-Math.sin(p.yaw);p.height=.5+.38*Math.sin(TAU*4*p.s/this.length)+.24*Math.sin(TAU*11*p.s/this.length);}
-  for(let i=0;i<this.count;i++){const p=this.nodes[i];p.curve=wrap(this.node(i+5).yaw-this.node(i-5).yaw)/(10*this.step);p.speed=Math.min(78,Math.sqrt(14/Math.max(.0004,Math.abs(p.curve))));}
+  for(let i=0;i<this.count;i++){const p=this.nodes[i],a=this.node(i-2),b=this.node(i+2);p.yaw=Math.atan2(b.x-a.x,b.z-a.z);p.rx=Math.cos(p.yaw);p.rz=-Math.sin(p.yaw);p.height=roadHeight(p.s,this.length);}
+  for(let i=0;i<this.count;i++){const p=this.nodes[i];p.curve=wrap(this.node(i+5).yaw-this.node(i-5).yaw)/(10*this.step);p.grade=(this.node(i+2).height-this.node(i-2).height)/(4*this.step);p.speed=Math.min(78,Math.sqrt(14/Math.max(.0004,Math.abs(p.curve))));}
   // Backward braking / forward acceleration envelope on the closed circuit.
-  for(let k=0;k<3;k++){for(let i=this.count-1;i>=0;i--){const p=this.node(i),q=this.node(i+1);p.speed=Math.min(p.speed,Math.sqrt(q.speed*q.speed+2*9.4*this.step));}for(let i=0;i<this.count;i++){const p=this.node(i),q=this.node(i-1);p.speed=Math.min(p.speed,Math.sqrt(q.speed*q.speed+2*5.7*this.step));}}
+  for(let k=0;k<3;k++){for(let i=this.count-1;i>=0;i--){const p=this.node(i),q=this.node(i+1);p.speed=Math.min(p.speed,Math.sqrt(q.speed*q.speed+2*8.8*this.step));}for(let i=0;i<this.count;i++){const p=this.node(i),q=this.node(i-1);p.speed=Math.min(p.speed,Math.sqrt(q.speed*q.speed+2*8.3*this.step));}}
  }
  node(i){return this.nodes[(i%this.count+this.count)%this.count];}
- at(s){const f=((s%this.length+this.length)%this.length)/this.step,i=Math.floor(f),t=f-i,a=this.node(i),b=this.node(i+1),yaw=a.yaw+wrap(b.yaw-a.yaw)*t;return {s:((s%this.length+this.length)%this.length),x:lerp(a.x,b.x,t),z:lerp(a.z,b.z,t),height:lerp(a.height,b.height,t),yaw,rx:Math.cos(yaw),rz:-Math.sin(yaw),curve:lerp(a.curve,b.curve,t),speed:lerp(a.speed,b.speed,t)};}
+ at(s){const f=((s%this.length+this.length)%this.length)/this.step,i=Math.floor(f),t=f-i,a=this.node(i),b=this.node(i+1),yaw=a.yaw+wrap(b.yaw-a.yaw)*t;return {s:((s%this.length+this.length)%this.length),x:lerp(a.x,b.x,t),z:lerp(a.z,b.z,t),height:lerp(a.height,b.height,t),grade:lerp(a.grade,b.grade,t),yaw,rx:Math.cos(yaw),rz:-Math.sin(yaw),curve:lerp(a.curve,b.curve,t),speed:lerp(a.speed,b.speed,t)};}
  nearest(x,z,hint=0,global=false){let best=Infinity,index=hint;const a=global?0:hint-40,b=global?this.count:hint+41;for(let i=a;i<b;i++){const p=this.node(i),d=(p.x-x)**2+(p.z-z)**2;if(d<best){best=d;index=i;}}index=(index%this.count+this.count)%this.count;const p=this.node(index),along=(x-p.x)*Math.sin(p.yaw)+(z-p.z)*Math.cos(p.yaw),q=this.at(p.s+clamp(along,-this.step,this.step));return {...q,index,offset:(x-q.x)*q.rx+(z-q.z)*q.rz,distance:Math.sqrt(best)};}
 }
-export const CAR={mass:1320,inertia:2300,lf:1.18,lr:1.38,maxForce:17500,brakeForce:22000,maxSteer:.55,drag:.45,rolling:160,grip:1.43,cf:81000,cr:85000};
+export const CAR={mass:1320,inertia:2300,lf:1.18,lr:1.38,maxForce:21000,brakeForce:22000,maxSteer:.55,drag:.45,rolling:160,grip:1.43,cf:81000,cr:85000};
 export class Vehicle {
  constructor(track){this.track=track;this.reset();}
  reset(){const p=this.track.at(5);Object.assign(this,{x:p.x,z:p.z,yaw:p.yaw,vx:0,vz:0,yawRate:0,steer:0,throttle:0,brake:0,drift:0,slip:0,speed:0,roll:0,pitch:0,ax:0,ay:0,rpm:1000,gear:1,wheelSpin:0,s:p.s,index:Math.floor(p.s/this.track.step),progress:0,lap:0,lapTime:0,time:0,driftTime:0,maxSlip:0,maxSpeed:0,wallHits:0,wallCooldown:0,wallImpact:0,boost:0,boosting:false,offroad:false,smoke:0,driftScore:0});}
@@ -50,6 +65,8 @@ export class Vehicle {
   const rearLateralLimit=rearLimit*Math.sqrt(Math.max(.15,1-(clamp(drive/rearLimit,0,.94))**2));
   const fRear=-rearLateralLimit*Math.tanh(c.cr*alphaR/rearLateralLimit);
   let ax=(fLong-fFront*Math.sin(this.steer))/c.mass,ay=(fRear+fFront*Math.cos(this.steer))/c.mass;
+  // Gravity along the road surface, projected into the car frame (horizontal velocity model).
+  const slope=Math.atan(near.grade),fall=g*Math.sin(slope),relative=wrap(near.yaw-this.yaw);ax-=fall*Math.cos(relative);ay-=fall*Math.sin(relative);
   let yawAcc=(c.lf*fFront*Math.cos(this.steer)-c.lr*fRear)/c.inertia;
   // Arcade stability torque, limited; never changes position or heading directly.
   const intended=clamp(cmd.yawRate??0,-1.7,1.7);
