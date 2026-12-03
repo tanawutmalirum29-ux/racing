@@ -12,7 +12,7 @@ test('Nitro Fury paddles and cartridges fit landscape and share hit targets',()=
  assert.equal(l.nitro.y,l.mini.y);assert.equal(l.speed.x,w/2);assert.equal(l.charge.x+l.charge.w/2,w/2);
  assert.ok(l.speed.y+12<l.charge.y);
  for(const id of HUD_ACTIONS){const b=l[id];assert.equal(hitDriveHud(b.x+b.w/2,b.y+b.h/2),id);}
- assert.equal(hitDriveHud(480,300),null);
+ assert.equal(hitDriveHud(480,300),null);assert.equal(Object.hasOwn(l,'mode'),false);assert.equal(hitDriveHud(86,141),null);
 });
 test('CSS-scaled canvas uses the same logical hit coordinates',()=>{
  const l=driveHudLayout(960,540),b=l.drift,r={left:31,top:17,width:480,height:270};const p=canvasPoint(r.left+(b.x+b.w/2)/2,r.top+(b.y+b.h/2)/2,r);assert.equal(hitDriveHud(p.x,p.y),'drift');assert.equal(canvasPoint(0,0,r),null);

@@ -34,13 +34,20 @@ try{
  for(const [name,s] of Object.entries(hudStates)){await page.evaluate(data=>window.__registered.snapshot.restore(data),s);const d=await page.evaluate(()=>window.RacingDiagnostics.getState());assert.equal(d.inputHud,true);assert.equal(d.car.boost.stock,s.vehicle.nitroStock);assert.equal(d.car.boost.miniCharges,s.vehicle.miniCharges);assert.equal(d.input.drift,s.driver.command.drift);if(name==='ready')assert.equal(d.car.boost.miniReady,true);if(name==='combo')assert.equal(d.car.boost.combo,'BEST CWW');if(name==='charge'){assert.ok(d.input.drift);const pixels=await page.evaluate(()=>{const {hudLayout:l}=window.RacingDiagnostics.getState(),c=document.querySelector('#game'),ctx=c.getContext('2d');function sample(b){return Array.from(ctx.getImageData(Math.floor((b.x+20)*2),Math.floor((b.y+7)*2),1,1).data);}return {drift:sample(l.drift),left:sample(l.left),right:sample(l.right)};});const violet=p=>p[2]>210&&p[0]>150&&p[2]-p[1]>45;assert.ok(violet(pixels.drift),'right-side DRIFT rail must light violet: '+JSON.stringify(pixels));for(const p of [pixels.left,pixels.right])assert.ok(!violet(p),'steering must not be violet');}await canvas.screenshot({path:'artifacts/hud-'+name+'.png'});}
  await page.evaluate(()=>{const c=window.__registered.scene.controls.find(x=>x.id==='inputHud');c.apply(false);});assert.equal(await page.evaluate(()=>window.RacingDiagnostics.getState().inputHud),false);assert.equal(await page.evaluate(()=>window.RacingDiagnostics.getState().hudLayout),null);
  await page.evaluate(()=>{const c=window.__registered.scene.controls.find(x=>x.id==='inputHud');c.apply(true);const t=window.__registered.scene.controls.find(x=>x.id==='technique');t.apply('wcw');});assert.equal(await page.evaluate(()=>window.RacingDiagnostics.getState().technique),'wcw');
- // Real canvas pointer input in hosted mode, plus keyboard and independent touch sources.
+ // Hosted Game Control switches driving mode; the canvas contains only driving buttons.
  const state=()=>page.evaluate(()=>window.RacingDiagnostics.getState());
  const point=async id=>{const l=(await state()).hudLayout[id],b=await canvas.boundingBox();return {x:b.x+(l.x+l.w/2)*b.width/960,y:b.y+(l.y+l.h/2)*b.height/540};};
  const clickKey=async id=>{const p=await point(id);await page.mouse.click(p.x,p.y);};
  const control=async(id,value)=>page.evaluate(([id,value])=>window.__registered.scene.controls.find(c=>c.id===id).apply(value),[id,value]);
  await page.evaluate(s=>window.__registered.snapshot.restore(s),hudStates.ready);
- await clickKey('mode');assert.equal((await state()).autoDrive,false);
+ const descriptor=await page.evaluate(()=>{const c=window.__registered.scene.controls.find(x=>x.id==='autoDrive');return {id:c.id,group:c.group,label:c.label,kind:c.kind,value:c.read(),hasApply:typeof c.apply==='function'};});
+ assert.deepEqual(descriptor,{id:'autoDrive',group:'รถและบอท',label:'ขับอัตโนมัติ',kind:'boolean',value:true,hasApply:true});
+ assert.equal(Object.hasOwn((await state()).hudLayout,'mode'),false);
+ const bounds=await canvas.boundingBox();await page.mouse.click(bounds.x+86*bounds.width/960,bounds.y+141*bounds.height/540);
+ assert.equal((await state()).autoDrive,true);
+ await control('autoDrive',false);assert.equal((await state()).autoDrive,false);
+ assert.equal(await page.evaluate(()=>window.__registered.scene.controls.find(c=>c.id==='autoDrive').read()),false);
+ assert.equal(await page.locator('#controls').isVisible(),false);
  // Restore a legitimate drift exit without any fabricated charge/stock and keep manual mode.
  const manualSnap=async s=>page.evaluate(s=>window.__registered.snapshot.restore({...s,settings:{...s.settings,autoDrive:false,quality:'low'}}),s);
  await manualSnap(hudStates.ready);const miniBefore=(await state()).car.boost.miniCount;

@@ -57,7 +57,6 @@ canvas.addEventListener('pointerdown',e=>{
  if(!settings.hud||!settings.inputHud)return;
  const p=canvasPoint(e.clientX,e.clientY,canvas.getBoundingClientRect()),id=p&&hitDriveHud(p.x,p.y);
  if(!id)return;
- if(id==='mode'){e.preventDefault();setAutoDrive(!settings.autoDrive);return;}
  if(!acceptsManual())return;
  e.preventDefault();canvas.focus({preventScroll:true});manual.down('p:'+e.pointerId,id);
  try{canvas.setPointerCapture(e.pointerId);}catch{}
@@ -152,9 +151,6 @@ function drawDriveHUD(w,h){
  const d=l.drift;plate(d,HUD_COLOR.drift,settings.drift,dp);
  ctx.save();ctx.translate(d.x+d.w/2,d.y+35);ctx.strokeStyle=dp?'#f5eaff':HUD_COLOR.drift;ctx.lineWidth=4;ctx.lineCap='round';for(const o of [-11,11]){ctx.beginPath();ctx.moveTo(o-17,12);ctx.bezierCurveTo(o+14,6,o-16,-8,o+14,-14);ctx.stroke();}ctx.restore();
  text('DRIFT',d.x+d.w/2,d.y+69,16,dp?'#fff':'#ddd0f1','center',900);
- // Actual mode switch is part of the recorded canvas, but small and unobtrusive.
- const mode=l.mode;plate(mode,settings.autoDrive?HUD_COLOR.steer:HUD_COLOR.mini,true,false);
- text(settings.autoDrive?'AUTO  /  BOT':'MANUAL  /  ON',mode.x+mode.w/2,mode.y+14,10,settings.autoDrive?'#c9e9f5':HUD_COLOR.mini,'center',850);
  drawRaceMeter(l,c);
  // Combo banner at the top, away from the vehicle silhouette; reflects actual accepted presses.
  if(c.comboBanner>0&&running){const color=c.combo==='BEST CWW'?violet:c.combo==='NITRO'?blue:c.combo==='MINI BOOST'||c.combo==='WW'?warm:blue;
