@@ -288,6 +288,104 @@ function litRoadStrip(m,road,i,l,r,tunnel){
   m.vertex(groundPoint(p,offset),n,asphaltMaterial(p,j,offset,tunnel));
  }
 }
+// Intersect the actual polygon edges used by the road mesh, including their varying widths.
+function roadEdge(road,index,side){
+ const i=Math.floor(index),t=index-i,a=road.node(i),b=road.node(i+1);
+ const pa=groundPoint(a,side*a.width/2),pb=groundPoint(b,side*b.width/2);
+ return pa.map((v,k)=>lerp(v,pb[k],t));
+}
+function edgeCrossings(main,cut,side){
+ const hits=[],first=Math.floor(cut.entry/main.step)-8,last=Math.ceil(cut.exit/main.step)+8;
+ const cross2=(ax,az,bx,bz)=>ax*bz-az*bx;
+ for(let i=0;i<cut.count-1;i++){
+  const a=roadEdge(cut,i,side),b=roadEdge(cut,i+1,side),dx=b[0]-a[0],dz=b[2]-a[2];
+  for(let j=first;j<last;j++){
+   const c=roadEdge(main,j,cut.side),d=roadEdge(main,j+1,cut.side),ex=d[0]-c[0],ez=d[2]-c[2];
+   const den=cross2(dx,dz,ex,ez);
+   if(Math.abs(den)<1e-9)continue;
+   const x=c[0]-a[0],z=c[2]-a[2],t=cross2(x,z,ex,ez)/den,u=cross2(x,z,dx,dz)/den;
+   if(t>=0 && t<=1 && u>=0 && u<=1)hits.push({cut:i+t,main:j+u});
+  }
+ }
+ return hits;
+}
+function edgeSamples(from,to){
+ const values=[from];
+ for(let i=Math.floor(from)+1;i<to;i++)values.push(i);
+ values.push(to);
+ return values;
+}
+function addJunction(m,main,cut,under){
+ const outer=edgeCrossings(main,cut,cut.side),inner=edgeCrossings(main,cut,-cut.side);
+ const enter=outer[0],split=inner[0],join=inner.at(-1),leave=outer.at(-1);
+ const asphalt=cut.id==='cargo-alley'?M(0x36313d,-1):M(0x304759,-1);
+ function mainVertex(index,station){
+  const i=Math.floor(index),t=index-i,a=main.node(i),b=main.node(i+1);
+  const ma=asphaltMaterial(a,i,cut.side*a.width/2,false),mb=asphaltMaterial(b,i+1,cut.side*b.width/2,false);
+  return {station,pos:roadEdge(main,index,cut.side),normal:norm(roadNormal(a).map((v,k)=>lerp(v,roadNormal(b)[k],t))),
+          mat:{...ma,c:ma.c.map((v,k)=>lerp(v,mb.c[k],t))}};
+ }
+ function cutEdge(side,from,to){
+  return edgeSamples(from.cut,to.cut).map(index=>{
+   if(index===from.cut)return mainVertex(from.main,index);
+   if(index===to.cut)return mainVertex(to.main,index);
+   const p=cut.node(index),pos=roadEdge(cut,index,side);
+   const q=main.nearest(pos[0],pos[2],Math.round(p.courseS/main.step));
+   const seam=mainVertex(q.s/main.step,index),blend=clamp((q.distance-q.width/2)/8,0,1);
+   pos[1]=lerp(seam.pos[1],pos[1],blend);
+   return {station:index,pos,normal:roadNormal(p),mat:{...asphalt,c:asphalt.c.map((v,k)=>lerp(seam.mat.c[k],v,blend))}};
+  });
+ }
+ function sharedEdge(from,to){
+  return edgeSamples(from.main,to.main).map(index=>mainVertex(index,lerp(from.cut,to.cut,(index-from.main)/(to.main-from.main))));
+ }
+ // The inner boundary follows the main asphalt edge at each mouth. Reusing every
+ // main-edge vertex here makes the new pavement meet it without overlapping faces.
+ const outside=cutEdge(cut.side,enter,leave);
+ const inside=[...sharedEdge(enter,split).slice(0,-1),...cutEdge(-cut.side,split,join),...sharedEdge(join,leave).slice(1)];
+ function triangle(a,b,c){
+  if(Math.abs((b.pos[0]-a.pos[0])*(c.pos[2]-a.pos[2])-(b.pos[2]-a.pos[2])*(c.pos[0]-a.pos[0]))<1e-8)return;
+  for(const v of [a,b,c])m.vertex(v.pos,v.normal,v.mat);
+  if(a.pos[1]>1.6)m.tri(...[a,b,c].map(v=>[v.pos[0],v.pos[1]-1.25,v.pos[2]]),under,[0,-1,0]);
+ }
+ let i=0,j=0;
+ while(i+1<outside.length || j+1<inside.length){
+  if((outside[i+1]?.station??Infinity)<=(inside[j+1]?.station??Infinity)){
+   triangle(outside[i],inside[j],outside[i+1]);i++;
+  }else{
+   triangle(outside[i],inside[j],inside[j+1]);j++;
+  }
+ }
+ return {mainRoad:main,cut,enter,split,join,leave};
+}
+// Visible wall intervals share endpoints with the pavement. This also clips the
+// curb, reflectors and vertical deck faces that would otherwise span the opening.
+function exposedEdges(road,index,side,junctions){
+ let spans=[[index,index+1]];
+ for(const {cut,enter,split,join,leave} of junctions){
+  if(road===cut){
+   const [a,b]=side===cut.side?[enter.cut,leave.cut]:[split.cut,join.cut];
+   return [[Math.max(index,a),Math.min(index+1,b)]].filter(([lo,hi])=>lo<hi);
+  }
+  if(!road.closed || side!==cut.side)continue;
+  for(const [lo,hi] of [[enter.main,split.main],[join.main,leave.main]]){
+   if(index+1<=lo || index>=hi)continue;
+   spans=spans.flatMap(([a,b])=>[[a,Math.min(b,lo)],[Math.max(a,hi),b]].filter(([x,y])=>x<y));
+  }
+ }
+ return spans;
+}
+function edgeFrame(road,index,side,junctions){
+ if(Number.isInteger(index))return road.node(index);
+ const p=road.at(index*road.step),edge=roadEdge(road,index,side);
+ const junction=junctions.find(j=>j.cut===road);
+ if(junction){
+  const hit=[junction.enter,junction.split,junction.join,junction.leave].find(h=>h.cut===index);
+  if(hit)edge[1]=roadEdge(junction.mainRoad,hit.main,road.side)[1];
+ }
+ const offset=side*p.width/2;
+ return {...p,x:edge[0]-p.rx*offset,z:edge[2]-p.rz*offset,height:edge[1]};
+}
 export function buildCity(track){
  const m=new Mesh(),rng=seeded(65181),sidewalk=M(0x46515b,.05),curbA=M(0xd8e0e8,.05),curbB=M(0x8d2038,.12),lane=M(0xc1ccdb,.1,.2),edge=M(0x99deed,.1,.55),wall=M(0x556270,.18),rail=M(0x99a8b5,.55),steel=M(0x405264,.45),concrete=M(0x3a4451,.08),deck=M(0x29323e,.12),under=M(0x202934,.1),ground=M(0x222b38),asphalt=M(0x222a37,-1),cyan=M(0x39d9f8,.1,1.8),pink=M(0xf356a9,.12,1.8),gold=M(0xffb957,.1,1.65),signGreen=M(0x104358,.15,.17),signWhite=M(0xccefff,.1,1.2);
  // River cut through the ground plane. No elevated road is drawn on the ground.
@@ -304,22 +402,18 @@ export function buildCity(track){
   if(t%48===0){for(const s of [-1,1])m.box(x+(axis?0:s*4.65),-.05,z+(axis?s*4.65:0),axis?24:.32,.14,axis?.32:24,sidewalk);}
  }}}
  // Build the same variable-width ribbons and junction mouths used by the tyres.
+ const junctions=track.branches.map(cut=>addJunction(m,track,cut,under));
  for(const road of track.roads){
   const main=road===track, count=road.closed ? road.count : road.count-1;
   for(let i=0;i<count;i++){
    const a=road.node(i),b=road.node(i+1),wa=a.width/2,wb=b.width/2;
    const raised=a.height>1.6, tunnel=main && sectorAt(a.s,track.length).id==='tunnel';
    if(main){for(let j=0;j<8;j++)litRoadStrip(m,road,i,-1+j/4,-.75+j/4,tunnel);}
-   else strip(m,a,b,-wa,wa,.015,road.id==='cargo-alley'?M(0x36313d,-1):M(0x304759,-1),-wb,wb);
-   if(raised){
-    strip(m,a,b,-wa-.45,wa+.45,-1.25,under,-wb-.45,wb+.45);
-    for(const side of [-1,1]){
-     const oa=side*(wa+.45),ob=side*(wb+.45);
-     m.quad(groundPoint(a,oa,-1.25),groundPoint(b,ob,-1.25),groundPoint(b,ob,0),groundPoint(a,oa,0),deck);
-    }
-   }
-   for(const side of [-1,1]){
-    if(track.openEdge(road,i,side) || track.openEdge(road,(i+1)%road.count,side)) continue;
+   if(raised && main)strip(m,a,b,-wa,wa,-1.25,under,-wb,wb);
+   for(const side of [-1,1])for(const [start,end] of exposedEdges(road,i,side,junctions)){
+    const a=edgeFrame(road,start,side,junctions),b=edgeFrame(road,end,side,junctions),wa=a.width/2,wb=b.width/2;
+    if(raised)m.quad(groundPoint(a,side*wa,-1.25),groundPoint(b,side*wb,-1.25),
+                     groundPoint(b,side*wb,0),groundPoint(a,side*wa,0),deck);
     const edgeA=side*wa,edgeB=side*wb;
     const stripe=(inset,width,h,mat)=>strip(m,a,b,edgeA-side*inset-width/2,edgeA-side*inset+width/2,h,mat,
                                                       edgeB-side*inset-width/2,edgeB-side*inset+width/2);
@@ -334,13 +428,13 @@ export function buildCity(track){
      const o=edgeA-side*.035;
      m.quad(groundPoint(a,o,.30),groundPoint(b,edgeB-side*.035,.30),groundPoint(b,edgeB-side*.035,.48),groundPoint(a,o,.48),main?cyan:gold);
     }
-    if(i%11===0&&!tunnel){
+    if(i%11===0&&!tunnel&&start===i&&end===i+1){
      const lamp=lampAt(track,i,side,road),y=lamp.position[1]-a.height,o=edgeA+side*.55;
      beam(m,groundPoint(a,o,.2),groundPoint(a,o,y+.15),.14,.14,steel);
      beam(m,groundPoint(a,o,y+.15),groundPoint(a,edgeA-side*.65,y+.15),.13,.13,steel);
      m.box(...lamp.position,.66,.15,.62,lightPalette[Math.floor(i/11)%4===1?1:0],a.yaw);
     }
-    if(main && i%16===0 && Math.abs(a.curve)>.009 && side===-Math.sign(a.curve)){
+    if(main && start===i && end===i+1 && i%16===0 && Math.abs(a.curve)>.009 && side===-Math.sign(a.curve)){
      // Reflective chevrons on the outside point into the turn.
      const o=edgeA+side*.40;
      m.box(...groundPoint(a,o,1.52),1.08,.62,.13,trim,a.yaw);
