@@ -608,7 +608,20 @@ export class Camera {
   this.speedFx=smooth(this.speedFx,motionState(speed,boost,car.ax,mode).strength,7,dt);this.cut=this.lastMode!==mode;
   if(this.cut){this.eye=null;this.target=null;this.lastPos=null;this.lastMode=mode;}
   if(this.lastPos&&this.eye){const delta=sub(pos,this.lastPos);this.eye=add(this.eye,delta);this.target=add(this.target,delta);}this.lastPos=pos;
-  const dist=6.65+fast*.64+boost*.94+this.accelFx*.30,ground=(x,z)=>road.nearest(x,z,car.index,false,12).height;
+  const dist=6.65+fast*.64+boost*.94+this.accelFx*.30,ground=(x,z)=>cameraSurface(x,z).height;
+  // The chase eye can still be on the shortcut after the car enters the main
+  // road. At connected junctions, confine to the union of both road ribbons.
+  // Local links prevent unrelated crossing decks or the other hairpin arm
+  // from becoming camera surfaces.
+  function cameraSurface(x,z){
+   const q=road.nearest(x,z,car.index,false,12);
+   if(mode!=='chase')return q;
+   const link=road.links[q.index]??road.links[car.index];
+   if(!link)return q;
+   const p=link.road.nearest(x,z,link.index,false,12);
+   if(p.beyond)return q;
+   return p.width/2-p.distance>q.width/2-q.distance?p:q;
+  }
   let eye,target,eyeHeight=2.12;
   if(mode==='hood'){eye=add(pos,mul(forward,1.48));eyeHeight=1.18;target=add(pos,mul(forward,25));target[1]=track.ahead(car,23).height+lift+1.2;}
   else if(mode==='side'){eye=add(pos,add(mul(right,6.4),mul(forward,-4.8)));eyeHeight=2.15;target=add(pos,mul(forward,.7));target[1]=car.y+.78;}
@@ -621,7 +634,7 @@ export class Camera {
    const look=track.ahead(car,10+fast*9),ahead=[look.x,look.height+1.13,look.z],heading=add(pos,add(mul(forward,11+fast*6),[0,1.0,0]));
    target=heading.map((v,i)=>lerp(v,ahead[i],.30));target[1]=lerp(car.y+.92,look.height+lift+1.05,.45);
   }
-  function confine(v,height,fixHeight){const q=road.nearest(v[0],v[2],car.index,false,12),limit=q.width/2-1;if(Math.abs(q.offset)>limit){v[0]-=q.rx*Math.sign(q.offset)*(Math.abs(q.offset)-limit);v[2]-=q.rz*Math.sign(q.offset)*(Math.abs(q.offset)-limit);}const floor=ground(v[0],v[2]);v[1]=fixHeight?floor+height+lift:clamp(v[1],floor+.9,floor+4.6+lift);return v;}
+  function confine(v,height,fixHeight){const q=cameraSurface(v[0],v[2]),limit=q.width/2-1;if(Math.abs(q.offset)>limit){v[0]-=q.rx*Math.sign(q.offset)*(Math.abs(q.offset)-limit);v[2]-=q.rz*Math.sign(q.offset)*(Math.abs(q.offset)-limit);}const floor=ground(v[0],v[2]);v[1]=fixHeight?floor+height+lift:clamp(v[1],floor+.9,floor+4.6+lift);return v;}
   confine(eye,eyeHeight,true);
   if(mode!=='hood'&&Math.hypot(eye[0]-pos[0],eye[2]-pos[2])<5.6){const q=track.ahead(car,-6.4);eye=[q.x,q.height+eyeHeight+lift,q.z];confine(eye,eyeHeight,true);}
   if(!this.eye){this.eye=eye;this.target=target;}else{
