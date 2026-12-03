@@ -207,7 +207,7 @@ function drawSpeedLines(w,h){
  ctx.restore();
 }
 // Original Nitro Fury cockpit graphics: matte alloy, cut corners, energy rails and compact labels.
-const HUD_COLOR={steer:'#86e8ff',drift:'#c6a3ff',mini:'#c6f65d',nitro:'#55d6ff',brake:'#ff8298'};
+const HUD_COLOR={steer:'#86e8ff',drift:'#c6a3ff',mini:'#c6f65d',nitro:'#55d6ff'};
 function cutPath(x,y,w,h,k=10){ctx.beginPath();ctx.moveTo(x+k,y);ctx.lineTo(x+w,y);ctx.lineTo(x+w,y+h-k);ctx.lineTo(x+w-k,y+h);ctx.lineTo(x,y+h);ctx.lineTo(x,y+k);ctx.closePath();}
 function plate(b,color,ready,pressed,active=false){
  const {x,y,w,h}=b;
@@ -234,7 +234,7 @@ function drawDriveHUD(w,h){
  const c=car,running=phase==='running',l=driveHudLayout(w,h);
  const pressed=running?inputFeedback.getState():Object.fromEntries(Object.keys(inputFeedback.getState()).map(k=>[k,false]));lastHudInput=pressed;
  paddle(l.left,-1,pressed.left);paddle(l.right,1,pressed.right);
- const wp=pressed.mini,cp=pressed.nitro,dp=pressed.drift,bp=pressed.brake;
+ const wp=pressed.mini,cp=pressed.nitro,dp=pressed.drift;
  const readyW=settings.boost&&(c.airborne?airPulseReady(c):miniReady(c)),readyC=settings.boost&&nitroReady(c);
  const activeW=settings.boost&&(c.miniRemaining>0||c.airRemaining>0),activeC=settings.boost&&c.nitroRemaining>0;
  actionLabel(l.mini,'PULSE',HUD_COLOR.mini,readyW,wp,activeW);
@@ -244,9 +244,6 @@ function drawDriveHUD(w,h){
  actionLabel(l.nitro,'NITRO',HUD_COLOR.nitro,readyC,cp,activeC);
  for(let i=0;i<2;i++){const bx=l.nitro.x+17+i*49,by=l.nitro.y+30;hudCell(bx,by,43,22,i<c.nitroStock&&settings.boost,HUD_COLOR.nitro);ctx.fillStyle='rgba(9,27,42,.55)';ctx.fillRect(bx+10,by+4,2,14);ctx.fillRect(bx+17,by+4,2,14);}
  text('C',l.nitro.x+l.nitro.w/2,l.nitro.y+64,10,readyC||cp?HUD_COLOR.nitro:'#8391a3','center',850);
- actionLabel(l.brake,'BRAKE',HUD_COLOR.brake,true,bp);
- // Compact pedal ribs, lit by real braking.
- for(let i=0;i<4;i++){ctx.fillStyle=bp?HUD_COLOR.brake:'rgba(179,201,216,.46)';ctx.fillRect(l.brake.x+22+i*9,l.brake.y+34,4,23);}
  const d=l.drift;plate(d,HUD_COLOR.drift,settings.drift,dp);
  ctx.save();ctx.translate(d.x+d.w/2,d.y+35);ctx.strokeStyle=dp?'#f5eaff':HUD_COLOR.drift;ctx.lineWidth=4;ctx.lineCap='round';for(const o of [-11,11]){ctx.beginPath();ctx.moveTo(o-17,12);ctx.bezierCurveTo(o+14,6,o-16,-8,o+14,-14);ctx.stroke();}ctx.restore();
  text('DRIFT',d.x+d.w/2,d.y+69,16,dp?'#fff':'#ddd0f1','center',900);
