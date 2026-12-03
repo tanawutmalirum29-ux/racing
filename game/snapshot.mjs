@@ -1,5 +1,5 @@
 import {Driver, Vehicle} from './physics.mjs';
-import {SPEED_PADS, clamp, rampProfile, wrap} from './neon-rush.mjs';
+import {clamp, wrap} from './neon-rush.mjs';
 import {validateBoostSnapshot, boostInitial} from './boost.mjs';
 
 const legacyLength=2374.216909554419; // v0.1.9 closed centreline, measured in metres
@@ -11,7 +11,7 @@ export function saveVehicle(car) {
   return state;
 }
 export function saveDriver(driver) {
-  return {clock:driver.clock,command:{...driver.command},fork:driver.fork,takeCut:driver.takeCut};
+  return {clock:driver.clock,command:{exitDistance:0,...driver.command},fork:driver.fork,takeCut:driver.takeCut};
 }
 function readFields(data,template) {
   const state={};
@@ -49,7 +49,7 @@ export function readVehicle(data,version,track) {
      (!inRange(v.s,0,track.length) || v.s===track.length) || !inRange(v.progress,0,(v.lap+1)*track.length+.1) || Math.abs(track.station(road,v.roadS)-v.s)>.02) throw Error('Invalid route or checkpoint');
   const p=road.at(v.roadS),near=road.nearest(v.x,v.z,v.index);
   const delta=Math.abs(near.s-v.roadS), alongError=road.closed?Math.min(delta,road.length-delta):delta;
-  const ground=p.height+(road===track ? rampProfile(v.roadS,near.offset) : 0);
+  const ground=p.height+(road===track ? track.rampProfile(v.roadS,near.offset) : 0);
   if((v.airborne ? v.y<ground-.05 : Math.abs(v.y-ground)>.22) || (v.airRemaining>0 && !v.airUsed)) throw Error('Invalid flight height');
   if(alongError>2 || near.distance>p.width/2+.5 || Math.abs(v.y-p.height)>15 ||
      !inRange(v.vy,-25,25) || !inRange(v.padRemaining,0,.88) || !inRange(v.landingRemaining,0,.65) ||
@@ -57,15 +57,15 @@ export function readVehicle(data,version,track) {
   for(const k of ['padMask','padHits','jumps','cleanLandings','airBoosts']){
     if(!Number.isInteger(v[k]) || v[k]<0) throw Error('Invalid '+k);
   }
-  if(v.padMask>=2**SPEED_PADS.length || v.cleanLandings>v.jumps || v.airBoosts>v.jumps) throw Error('Invalid track rewards');
+  if(v.padMask>=2**track.pads.length || v.cleanLandings>v.jumps || v.airBoosts>v.jumps) throw Error('Invalid track rewards');
   return v;
 }
 export function readDriver(data,version,track,allowBoost) {
   if(!inRange(data?.clock,0,.1)) throw Error('Invalid driver clock');
   const base=new Driver(track);
-  const command=readFields(version===1 ? {mini:false,allowBoost,targetSpeed:0,...data.command} : data.command,base.command);
+  const command=readFields(version===1 ? {mini:false,allowBoost,targetSpeed:0,exitDistance:0,...data.command} : {exitDistance:0,...data.command},base.command);
   for(const [k,x] of Object.entries(command)){
-    if(typeof x==='number' && Math.abs(x)>(k==='targetSpeed'?100:2)) throw Error('Invalid driver command');
+    if(typeof x==='number' && Math.abs(x)>(k==='exitDistance'?500:k==='targetSpeed'?100:2)) throw Error('Invalid driver command');
   }
   const fork=version<3?'':data.fork,takeCut=version<3?false:data.takeCut;
   if(typeof takeCut!=='boolean' || (fork==='' ? takeCut : !track.branches.some(r=>r.id===fork))) throw Error('Invalid driver route');

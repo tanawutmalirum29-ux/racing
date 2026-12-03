@@ -1,143 +1,110 @@
-# Racing — Nitro Fury
+# Nitro Fury — ห้องผลิตรายการแข่งรถ AI
 
-Phase 02 / version 0.3.2: multi-car arcade racing on Neon Rush. The original fixed-step vehicle, legal drift/boost rules, track, SDK capture and audio are retained. Six racers by default, configurable from one to eight.
+**รุ่น 0.4.0** · เกมแข่งรถ AI สำหรับสร้างรายการ YouTube, TikTok และ Shorts ผู้ใช้เป็นผู้ผลิตรายการ รถทุกคันขับด้วย AI และใช้ฟิสิกส์ ความเสียหาย กติกาไนโตร และการกลับเข้าสนามชุดเดียวกัน
 
-## Softer contact v0.3.2
+พัฒนาต่อจาก `main` ที่ commit `66661c6d687cb83a4c4b427384201dbea5dc8a78` (0.3.2) พร้อมเก็บผลเดิมก่อนเปลี่ยน AI ไว้ใน [ข้อมูลอ้างอิง](docs/verification/baseline-66661c6.json) และเก็บ README รุ่นก่อนที่ [ประวัติการพัฒนา](docs/HISTORY.md)
 
-- Ordinary car impacts and solo wall scraping are much less damaging. A 12 m/s normal car impact costs 6.18 HP instead of 27.11; solo 20 m/s wall scraping costs about 5 HP/s instead of 35.4. Sustained compression against a wall adds up to 46 HP/s while sliding, making that the primary hazard.
-- Zero-restitution car contacts, reduced rotational/friction impulses, smoother wall deflection and less speed loss. Light wall rubbing (normal speed at most 1.8 m/s) does not cancel active boost. Real impacts still reduce tangential speed and interrupt boost, preserving clean-line and shortcut risk/reward. Collision separation and bridge-height checks remain intact.
-- HP and respawn rules and player-only HUD remain unchanged.
+## เปิดเกม
 
-## Vehicle integrity v0.3.1
+```bash
+python3 -m http.server 8000
+```
 
-- Every racer has 100 HP, with no passive healing. Only the player's HUD shows a health bar. Rivals reveal damage through paint wear and smoke, not numeric health.
-- Relative normal impact speed determines collision damage; sliding contact adds wear per second. Wall contact measures normal/tangential velocity before the collision response. Another car pressing toward the same wall increases the rate by up to 42 HP/s, even when pinned at low speed. Pair impacts are counted once per fixed step, not per solver iteration.
-- A crash requires zero HP. Normal respawn restores 100 HP, preserves route/checkpoints/pad credit and gives 1.5 s ghost immunity. Non-lethal AI jam recovery preserves HP and does not count as a crash. Snapshot payload v5 saves HP; v4 saves migrate with full HP (wrecks remain at zero), earlier solo migration remains supported.
+เปิด `http://localhost:8000/game/` ด้วยเบราว์เซอร์ที่รองรับ WebGL 2 แล้วกด **เริ่มการแข่งขัน** เกมใช้ ES modules ภายในรีโป ไม่มี CDN โมเดลภายนอกหรือขั้นตอน build ไม่ต้องติดตั้ง npm เพื่อเล่น
 
-## Phase 02 race foundation
+SimVerse อ่าน `simverse.game.json` แล้วนำเข้าโฟลเดอร์ `game/` ได้ตามเดิม มาสเตอร์ยังเป็น canvas **1920 × 1080** พร้อม shared audio stream, Hosted UI, `prepareRestart` / `launch` และตระกูล schema `racing.phase01.v3` ส่วน payload ใหม่เป็น **v6** เซฟ v1–v5 ย้ายกลับมาที่ Neon Rush ได้
 
-- Seeded two-column grid, equal car physics, traffic-aware passing and following, shortcut congestion awareness and actual finish-time ranking. Bots and the player share launch rules.
-- Oriented-box vehicle contact with normal/tangent impulses, rotational response, capped separation and height filtering. Continuous wall contact builds scrape damage; 2.5 seconds of accumulated contact triggers a crash (a clear edge allows it to decay).
-- After a one-second crash, recover about 8 m back on the same road (try alternate nearby safe slots if occupied); preserve lap, gates and pad credit. Blink with collision immunity for 1.5 seconds, extended briefly only while overlapped.
-- Intro: three-second flyover, five-second grid countdown, 1.1-second timing ring with Enter or touch input. Perfect / Great / Good give 20% / 12% / 6% extra drive force for 1.5 seconds. Automatic timing uses seeded skill-dependent error. No free nitro.
-- Shared GPU meshes with distinct paint, rival effects, all-car minimap, rank, final times and crashes. Snapshot payload v4 saves every driver, timer and contact state; old v1–v3 payloads restore as solo runs. The SDK snapshot family string stays stable for host compatibility.
-- This is a first integrated foundation; device FPS and 100-race balance testing remain separate acceptance work.
+## วิธีสร้างตอนแรก
 
-## Chase camera continuity v0.2.2
+1. ใน **จัดรายการ** เลือกเรซเดี่ยว / ดวลสองสไตล์ / ทางลัดคุ้มไหม / ชิงแชมป์สามสนาม ตั้งหมายเลขรายการ สนาม นักแข่ง กติกาและ seed
+2. กด **สร้างรายการ** แล้ว **เริ่มการแข่งขัน** การใช้ seed เดิมจะรักษากริดและการออกตัวเดิม การเลือกกล้อง คุณภาพภาพหรือเตรียมบันทึกผ่าน SimVerse ไม่เปลี่ยนผลฟิสิกส์
+3. ใน **ภาพ / เสียง** ใช้ผู้กำกับอัตโนมัติหรือล็อกรถหลักและรถคู่ เลือกชุด **เสียงแข่งล้วน** หรือ **พร้อมพากย์** ปิด HUD ถ้าต้องการภาพสะอาด
+4. เมื่อจบเรซ เปิด **ไฮไลต์ / คลิป** เลือกช็อต ระบบย้อนก่อนเหตุการณ์ประมาณ 3 วินาทีและติดตามรถที่เกี่ยวข้อง ตรวจทั้งการเลือกไลน์และผลหลังออกโค้ง
+5. กด **ถ่ายคลิปพร้อมเสียง** เพื่อบันทึกมาสเตอร์แนวนอนและแนวตั้งพร้อมกัน หรือใช้ปุ่มบันทึกของ SimVerse สำหรับมาสเตอร์แนวนอน เมื่อหยุดจะมีวิดีโอให้เปิดดูและดาวน์โหลด
+6. ส่งออกเวลา JSON, รีเพลย์หรือผลรายการเพื่อทำงานต่อ ใช้ **ไปเที่ยว / สนามถัดไป** สำหรับดวลสลับกริดหรือชิงแชมป์ ผลรายการมีคีย์รายเที่ยวจึงไม่เพิ่มคะแนนเมื่อถ่ายซ้ำหรือเปิดเซฟซ้ำ
 
-- The chase camera uses the connected road surfaces at shortcut junctions instead of abruptly clamping to the new vehicle road. The default bot's Inside Cut exit at 42.975 s previously produced a 1.699 m camera correction in one 120 Hz sample; the fixed correction is 0.027 m. Vehicle physics and other camera modes are unchanged.
-- Regression coverage drives two laps at 70%, 86% and 100% intensity, testing rendered chase-eye continuity at 30, 60 and 120 FPS.
+อ่านขั้นตอนและเครื่องมือแปลงมาสเตอร์ที่ [คู่มือผู้ผลิตภาษาไทย](docs/PRODUCER-WORKFLOW.th.md)
 
-## HUD cleanup v0.2.1
+## สนามและรูปแบบการแข่งขัน
 
-- Removed the on-canvas BRAKE button, touch hit target and visual input feedback in both automatic and manual driving. Steering, DRIFT, PULSE and NITRO retain their existing positions. The autonomous driver's cornering/braking physics is unchanged; manual keyboard Down/S is retained as an optional backup. No brake action is drawn into recordings.
+| สนาม | ระยะทางหลัก | เอกลักษณ์ / การตัดสินใจ |
+| --- | ---: | --- |
+| Neon Rush | 2.539 กม. | เมืองกลางคืน 8 ช่วง, Sky Link, Inside Cut, Cargo Alley, ทางกระโดดกับทางราบบน Aurora Bridge, Metro Tunnel |
+| Saltline Speedway | 2.600 กม. | ริมนาเกลือ แสงเช้า กองเกลือและหอสูบน้ำ ทางบริการแคบสั้นกว่า เทียบไลน์หลักกับแผ่นเร่งและความเร็วทางออก |
+| Terrace Switchback | 2.100 กม. | สันเขาและโค้งพับลงเขา ทางวงในแคบที่โค้งพับที่สอง เทียบวงนอกที่รักษาความเร็ว |
 
-## Neon Rush v0.2.0
+ข้อมูลเดียวใน `tracks.mjs` กำหนดเส้นทาง ความกว้าง ความสูง การยึดเกาะ พื้นผิว ทางแยก จุดตรวจ จุดกลับเข้าสนาม สี แสง บรรยากาศและตำแหน่งกล้อง สนามมี ID และรุ่นที่ตรวจสอบกับเซฟและรีเพลย์
 
-The night circuit has a **2.539 km main route**, 12–18 m wide. Downtown Launch opens with a gentle left–right. Two alternating pads lead up Skyline Ramp into the 90° corners and S-bends of Skyline Express. Aurora Bridge has an open nitro straight and an optional right-lane jump. The downhill hairpin and the second U-turn around the Harbor freight yard lead into Metro Tunnel, where a raised island splits the lanes. The final downtown corner opens onto the finish straight.
+- **ดวลสองสไตล์:** เลือกสองคัน แข่งสองเที่ยวสลับฝั่งกริด รวมเวลาและแสดงช่วงสนามที่ได้เปรียบ
+- **ทางลัดคุ้มไหม:** สำเนาสถานะรถก่อนแยกทั้งชุด ทดสอบทางหลักและทางลัดถึงหลังจุดรวม 35 เมตร วัดเวลาและความเร็วทางออก ซ้ำด้วยรถขวางที่มีสถานะเหมือนกัน ข้อมูลบทพากย์ส่งออกเป็น JSON
+- **ชิงแชมป์สามสนาม:** คะแนน 12 / 10 / 8 / 6 / 4 / 3 / 2 / 1 บันทึกต่อได้ และเห็นคะแนนก่อนสนามสุดท้าย การเล่นรีเพลย์ไม่มีสิทธิ์เพิ่มคะแนน
 
-| Shortcut | Where to enter | Width | Main segment | Cut |
-| --- | --- | ---: | ---: | ---: |
-| Sky Link | Right, between the expressway decks | 6.8 m | 97 m | 81.5 m |
-| Inside Cut | Left, inside the downhill U-turn | 5.8 m | 133 m | 92.2 m |
-| Cargo Alley | Right, through the container yard | 6.4 m | 121 m | 100.6 m |
+## นักแข่งและความยุติธรรม
 
-- **Driving.** Amber junction signs and minimap lines identify the cuts. Six cyan chevron pads add thrust for 0.88 s on forward contact, once per pad per validated lap. The pads have their own thrust and leave nitro stock intact. The sky connector, hairpin cut, freight alley, tunnel and road shoulders have different grip.
-- **Jump.** Follow the ramp on the right of Aurora Bridge or take the level bypass. Launch speed and ramp contact set vertical velocity. Press PULSE (W) near the apex for one air boost. Landing aligned with the road and within the edges grants 0.65 s of thrust. A poor landing costs speed.
-- **Bots.** The existing intensity control changes fork choices. The driver compares travel time, width, approach alignment, available nitro and the risk of a mistake. It looks through the selected route for braking, apex placement and exit speed. At the finish it can spend a remaining tank on the home straight.
-- **Race state.** Seven intermediate gates and the finish line require ordered forward crossings. A branch has its own road distance and projects onto the shared lap distance for the HUD. The v3 snapshot records the route, gate, pad mask, airborne state and bot decision. When the host supplies a v1/v2 save, the game maps its completed lap fraction onto the new main road, aligns the car and limits its entry speed to the local cornering envelope. Timers, completed laps and supported boost resources carry over.
-- **Presentation.** The night skyline, river crossing, bridge cables, tunnel lighting, chase/hood/side/orbit cameras and 1920 × 1080 capture use the new layout. The other crossing expressways remain part of the scenery.
+PHANTOM ยอมดริฟต์เมื่อมีพื้นที่, GOLDEN รอใช้ไนโตรบนทางออกยาว, VENOM มองช่องด้านใน และ COBALT รักษาไลน์สะอาด รถมีชื่อ สี หมายเลข สัญลักษณ์และลายที่มองเห็นได้ในคลิปขนาดเล็ก พฤติกรรมมี telemetry ของการตัดสินใจเลือกทาง ดริฟต์และจังหวะไนโตรจริง ไม่ใช้บูสต์ฟรีหรือค่ากำลังรถเฉพาะคัน
 
-### Measured balance
+AI ประเมินช่องข้างรถ ความเร็วสัมพัทธ์ การปิดช่อง การจราจรในทางลัดและจุดรวมทาง ยกเลิกการแซงหรือยอมทางได้ การชนและการออกโค้งผิดไลน์ยังเสียเวลา ไม่มีการชดเชยความเร็วให้คันที่ตามหลังเพื่อจัดผลแพ้ชนะ
 
-First laps from a standing start in the fixed 120 Hz simulation, with default drift and boost settings, took **80.92 s at 35%** (main route), **77.86 s at 70%** (Sky Link and Inside Cut) and **76.83 s at the default 86%** (all three cuts and the jump). The default bot reached **230.6 km/h**. Eight tested intensities from 35% through 100% each completed at least six laps within 510 simulated seconds with zero recorded wall impacts.
+## ภาพ เสียง กล้อง และการบันทึก
 
-The paired trials start 100 m before the fork from a copy of the same moving car and end 35 m past the merge. The nitro trial spends one stocked tank 8 m before entry. The mistake trial applies manual steering toward the outside for 1.05 s halfway through the segment. These elapsed times include recovery and exit speed.
+- ตัวถัง GT มีวัสดุสีรถ กระจก ยาง โลหะและคาร์บอนต่างกัน ไฟเบรกเห็นก่อนโค้ง ล้อและตัวถังตอบสนองตามการเบรก การเลี้ยวและการลงพื้น เงาสัมผัสบอกระยะห่างจากถนน
+- Low / Medium / High เปลี่ยนความละเอียด ภูมิทัศน์ตกแต่ง bloom motion blur และงบอนุภาค โดยคงถนน ป้ายทางแยก ขอบสนามและตัวตนรถ
+- เสียงรถแต่ละคันตามตำแหน่งผู้ฟัง มี stereo และ Doppler สำหรับกล้องข้างสนาม แยกเครื่องยนต์ สนามและเพลง ใช้ limiter กับการปรับเสียงรถ 8 คัน มีเสียงลื่น พื้นผิว รอยต่อสะพาน ลงพื้นและการครูด
+- กล้องผู้กำกับถือช็อต 5–8 วินาทีตามสถานการณ์ มีช็อตคู่ ทางแยกและเส้นชัย ติดตามได้ทั้งหัวและท้ายขบวน ชื่อ ความเร็วและอันดับบน HUD มาจากรถที่ถ่ายจริง
+- แนวตั้งมีองค์ประกอบภาพแยก: คู่ใกล้ตามทั้งคู่ ถ้าห่างกันใช้ภาพกว้างที่เห็นครบ พร้อมชื่อและคำบรรยายขนาดมือถือ กรอบ safe area เป็น DOM overlay และไม่อยู่ในวิดีโอ
+- การบันทึกในหน้าเกมใช้ MediaRecorder พร้อมเสียง ผลเป็น WebM หรือ MP4 ตามเบราว์เซอร์ เครื่องมือ `tools/export-vertical.py` แปลงมาสเตอร์ที่มีเสียงเป็น H.264/AAC 1080 × 1920 ได้
 
-| Route and input | Clean main | Clean cut | Main with mistake | Cut with mistake |
-| --- | ---: | ---: | ---: | ---: |
-| Sky Link, no nitro | 8.17 s | 7.27 s | 9.72 s | 8.95 s |
-| Sky Link, nitro | 8.12 s | 7.17 s | 9.66 s | 8.54 s |
-| Inside Cut, no nitro | 9.16 s | 8.05 s | 10.47 s | 9.42 s |
-| Inside Cut, nitro | 9.12 s | 8.02 s | 10.39 s | 9.42 s |
-| Cargo Alley, no nitro | 10.75 s | 9.96 s | 12.02 s | 11.06 s |
-| Cargo Alley, nitro | 10.65 s | 9.84 s | 11.89 s | 10.87 s |
+```bash
+python3 tools/export-vertical.py master.webm shorts.mp4 \
+  --layout wide --start 18 --end 32 \
+  --caption "ทางหลักหรือทางลัด ใครออกมาเร็วกว่า?"
+```
 
-Run `node tests/course-balance.mjs` for all 24 trials, including exit speeds and impacts.
+`--layout wide` เก็บภาพแนวนอนครบทั้งช็อต `--layout follow` ใช้ครอปกลางเฉพาะช็อตที่จัดเฟรมไว้แล้ว ถ้าระบุ `--timeline --shot` ต้องตั้ง `--race-start` ให้ตรงกับตำแหน่งเวลาเรซศูนย์ในไฟล์ (มาสเตอร์ที่เริ่มจาก flyover มีช่วงเปิดและนับถอยหลังก่อนเรซ)
 
-## Perceptual speed pass (v0.1.3)
+## การพิสูจน์ผล
 
-- Camera motion vectors are reconstructed from scene depth, the inverse current view-projection matrix and the previous camera matrix. Motion blur depends on actual camera displacement and frame interval, with stronger near-field/peripheral streaks and a bounded shutter. The car is marked in scene alpha and excluded from blur taps. No accumulated frame trails; history is invalidated on camera cuts, pause, reset, snapshot restoration and quality changes.
-- Near-field reflector panels, road studs, shoulder stripes, tunnel light ribs, clearer rear/brake emitters, longer two-stage nitro flames, dynamic boost FOV and wind audio work together. The existing Effects toggle disables motion blur, speed streaks and nitro visuals without disabling basic city illumination. The physics speed is unchanged.
-- Chromium CI includes paired on/off GPU images at identical high-speed physics poses, pixel difference checks and boost/history lifecycle verification. Real-device FPS and visual comfort still require testing.
+ผลเดิมจาก `66661c6` ถูกจำลองจริงก่อนพัฒนา:
 
-## Boost mechanics and input HUD (v0.1.4)
+| เรซเดิม | ผลที่ยืนยัน |
+| --- | --- |
+| Neon Rush, 6 คัน, 1 รอบ, seed 3, 70% | VENOM 78.466667 วินาที, PHANTOM 78.941667 วินาที, ห่าง 0.475 วินาที |
+| Neon Rush, 6 คัน, 1 รอบ, seed 307, 86% | อันดับ 5 COBALT 81.733333 วินาที, อันดับ 6 CRIMSON 81.783333 วินาที, ห่าง 0.050 วินาที |
 
-Single-car autonomous driving remains the focus. Inspired by the input-order concepts in Garena Speed Drifters (Double Boost, CWW, WCW); numeric parameters are Nitro Fury's own arcade tuning, not extracted original game constants.
+นโยบาย AI ใหม่ทำให้เวลาและอันดับเปลี่ยน ผลอ้างอิงใหม่แยกเวอร์ชันอยู่ใน [รายงานจำลอง](docs/verification/race-sweep-0.4.0.json) พร้อมการกระจายสนาม จำนวนรถ กริด ผู้ชนะ คู่สูสี telemetry และ hash ของ source ที่ใช้ ส่วน [ผลทางลัด](docs/verification/shortcut-trials-0.4.0.json) มี 20 กรณีจากทางแยกทั้งห้า
 
-- W is Mini Boost. A controlled drift earns one or two opportunities; the window is 1.95 s, each burst lasts 0.64 s, with no fixed minimum between fresh presses. Best CWW rewards W-to-W spacing 0.55–0.85 s.
-- C consumes one of at most two stored nitro tanks (3 s). The fractional charge gauge is earned only during qualifying commanded drift; passive tire slip alone cannot fill it. Holding C cannot consume another tank. A wall impact clears the current boost and mini opportunities without refund.
-- WW, CW, CWW, BEST CWW and WCW are classified from accepted input events; Best CWW gets extra overlapping thrust; WCW adds 0.42 s to the nitro duration. The AI plans braking and exit distance, chooses legal input timing and can fall back to simpler moves. The technique option is a preference, not a forced scripted award.
-- Mini is amber, nitro blue, overlap violet. Camera/wind/exhaust strength scales with the active combination. The English canvas HUD shows actual steering/drift input, gas/brake, W/C readiness, charge/stock, the accepted combo sequence. It is a read-only bot-input visualization, not manual controls. Toggle it independently from the Thai control panel or Hosted UI.
-- v2 snapshots include the new resources/timers and input state; a v1 snapshot can be accepted by the restore function with fresh boost resources. The SDK schema changes to racing.phase01.v2. Capture remains 1920×1080 landscape.
-- Boost thrust is an explicit arcade assist, applied separately from the rear-tire friction budget, constrained by the AI's planned target speed, braking and drift. No actual Speed Drifters physics constants or assets are used.
-- Initial tuning: in 420-second simulations at eight intensities and three technique preferences, the tested runs completed six laps without recorded wall impacts. Default first lap may still be slower than grip-only because the tank starts empty; further balancing is needed across tracks.
+ผลสุดท้ายของ AI `identity-3` ใช้ Neon Rush รุ่น 2, Saltline รุ่น 1 และ Terrace รุ่น 2: **126/126 เรซ และ 630/630 คันแข่งจบ**, ไม่พบ gate errors หรือรถติดตามเกณฑ์รายงาน มีการกระแทกกำแพง 87 ครั้งและคู่เข้าเส้นชัยติดกันห่างไม่เกินครึ่งวินาที 153 คู่ ยังมีการเสียเวลาจากไลน์และการแย่งพื้นที่ ดูนิยามและรายละเอียดก่อน–หลังการแก้ใน [รายงานการจำลองภาษาไทย](docs/verification/SIMULATION.th.md)
 
-## Two-thumb HUD (v0.1.5)
+ตัวค้นหาไฮไลต์ผ่านการอ่านการแข่งขันเดิมที่รันจริงทั้งสอง seed โดยพบคู่ VENOM/PHANTOM และคู่ท้ายขบวน COBALT/CRIMSON ด้วยผลต่างเวลาเดิม รายงาน [historical story detection](docs/verification/historical-story-detection.json) เป็น timeline สำหรับตรวจ detector ไม่ใช่ไฟล์ replay ที่นำฟิสิกส์คนละรุ่นมาเล่นต่อ ส่วน [stress test รีเพลย์](docs/verification/replay-stress-0.4.0.json) รถ 8 คัน 5 รอบใช้ไฟล์ประมาณ 11.4 MB และได้ state, event timeline และเวลาเข้าเส้นชัยตรงกันทุกคันหลัง export/import/seek
 
-- Left thumb: steering arrows only. Right thumb: W and C above a larger DRIFT button, with a separate charge gauge, resource pips and the speed/ pedal readouts above the cluster. All graphics remain within the 16:9 capture and outside its central driving area.
-- The HUD is read-only bot input visualization; no manual driving mode is added. The layout has automated geometry and browser pixel checks. Vehicle physics and snapshot schema are unchanged.
+```bash
+node --test tests/*.test.mjs
+node tests/race-sweep.mjs
+node tests/replay-stress.mjs
+node tools/shortcut-report.mjs
+node tests/inspect-contacts.mjs
+```
 
-## Mobile arcade HUD and no boost cooldown (v0.1.6)
+ชุด Node สุดท้ายผ่าน **99/99** (โค้ดฐานเดิมผ่าน 68/68) ตรวจฟิสิกส์ร่วม จุดตรวจทุกทาง ชั้นความสูง เซฟเก่า replay เวลาเข้าเส้นชัยในหนึ่ง tick (1/120 วินาที) สไตล์จริง เส้นทาง คะแนน กล้องและโมเดลเสียง มีผล [บันทึกเสียงจากเบราว์เซอร์จริง](docs/verification/audio-browser-0.4.0.json) รถ 8 คัน ความยาว 6.36 วินาที สเตอริโอ 44.1 kHz: ทั้ง 8 checks ผ่าน, ไม่มี clipped samples, reset แล้วไม่มีเสียงค้าง และเปิดไฟล์เล่นในหน้าเว็บได้ ยังต้องฟังจากอุปกรณ์เป้าหมายและตรวจความตรงกันของภาพกับเสียงในวิดีโอเรซจริง
 
-- Original translucent chevron steering controls, circular orange DRIFT, smaller mini-flame and brake buttons, two individual nitro stock circles, and a centered speed/charge meter. No timer, WAIT, READY or letter labels on the boost buttons; a filled icon means that a resource is available, and a flash marks the actual input. The HUD is still read-only autonomous input visualization.
-- Fresh W/C presses can spend available stock immediately, even while a boost is active. They refresh rather than stack the burst duration. No fixed activation cooldown. The drift-earned opportunity window, finite stock, and boost duration remain; Best CWW rewards timing rather than requiring a cooldown. AI intentionally waits for efficient sequences and avoids wasting stored tanks.
+ชุด Chromium ใน GitHub Actions เตรียมเปิดเกม ตรวจ workflow ผู้ผลิต สร้างวิดีโอจริงพร้อมเสียง ภาพก่อน/หลังจากสถานะรถเดียวกัน และวัดเฟรมเมื่อแข่ง 8 คัน ผลด้าน WebGL และวิดีโอยังไม่ยืนยันในสภาพแวดล้อมนี้ซึ่งไม่มี WebGL 2; การทดสอบ FFmpeg ด้วยภาพ/เสียงสังเคราะห์พิสูจน์ได้เฉพาะขั้นตอนเข้ารหัสและแปลงไฟล์
 
-## Nitro Fury cockpit and manual driving (v0.1.7)
+**ข้อจำกัดการรับรอง:** ผลจำลองไม่ได้รับรอง FPS บนมือถือ หากรัน CI ด้วย SwiftShader ผลจะมาจากตัวเรนเดอร์ซอฟต์แวร์ ต้องแยกจากอุปกรณ์จริง การตรวจระดับสัญญาณไม่ได้แทนการฟังจากหูฟัง/ลำโพงเป้าหมาย และการทดสอบสัญญา SimVerse ด้วย stub ไม่ได้แทนการเปิดเกมและบันทึกใน SimVerse รุ่นที่ติดตั้งจริง ดูสถานะยืนยันและรายการที่ยังต้องตรวจใน [รายงานส่งมอบ](docs/RELEASE-0.4.0.th.md)
 
-- Replaces the previous reference-inspired wedges and round buttons with an original dark alloy, chamfered paddle/cartridge design. Distinct cyan steering, violet DRIFT, lime PULSE and cyan NITRO, coral BRAKE, plus a segmented central energy meter. No countdown on boost controls; filled cells show actual stock.
-- Auto/Bot remains the default for recording. Toggle automatic driving exclusively through the Thai control panel: Scene SDK boolean control autoDrive in Game Control when hosted, or the standalone sidebar fallback. No mode-switch button or hit target is drawn into the recorded canvas. In manual mode the left/right, drift, brake, pulse (W), and nitro (C) controls are live. The car accelerates automatically unless braking; manual steering is speed-sensitive with stability assist, not track-following AI.
-- Multi-touch pointers are independent; touch release/cancellation, pause, focus loss, reset, restore and mode switches clear pending input. Short boost taps are queued across fixed steps and still consume legitimate drift-earned resources. No activation cooldown. Keyboard: arrows/A,D steering, Shift drift, W pulse, C/X nitro, down/S brake, Space pause, V camera.
-- The existing v2 snapshot schema has an additive autoDrive setting (older v2 snapshots default to Auto). Physical inputs are not restored as held. Both modes use the same physics and boost implementation, canvas and SDK audio/recording lifecycle.
+ดู [สถานะตรวจรับจริง](docs/verification/local-acceptance-0.4.0.json), [บันทึก 99 tests](docs/verification/node-tests-0.4.0.txt) และ [ผลเปรียบเทียบทางลัดที่ส่งออกจากหน้าเกม](docs/verification/shortcut-ui-0.4.0.json) เพื่อแยกผลที่ผ่านแล้วจากรายการที่ยังตรวจไม่ได้
 
-## GT bodywork (v0.1.8)
+## โครงสร้าง
 
-The red GT has raised wheel arches, a curved fastback windscreen, a louvered engine deck and a swept carbon wing. The rear light blades brighten under braking, and twin exhaust tips line up with the boost flames. Five split spokes rotate around the fixed brake calipers.
+| ไฟล์ | หน้าที่ |
+| --- | --- |
+| `tracks.mjs`, `road-network.mjs`, `neon-rush.mjs` | ข้อมูลและรูปทรงสนาม จุดตรวจ ทางแยกและทางรวม |
+| `physics.mjs`, `race.mjs`, `boost.mjs`, `collision.mjs`, `damage.mjs` | ฟิสิกส์ 120 Hz, AI 30 Hz, การชน ความเสียหาย บูสต์และ telemetry |
+| `replay.mjs`, `story-director.mjs` | checkpoint, ตรวจเหตุการณ์, รวมช็อต, ย้อนเล่นและเลือกเรื่อง |
+| `production.mjs` | รายการ ดวลสลับกริด ชิงแชมป์ ผลไม่ซ้ำ และการเปรียบเทียบทางลัด |
+| `renderer.mjs`, `audio.mjs`, `audio-model.mjs` | ภาพ WebGL 2, กล้องและระบบเสียงรถหลายคัน |
+| `broadcast.mjs`, `app.mjs`, `index.html`, `style.css` | HUD ผู้ชม มาสเตอร์/แนวตั้ง หน้าผู้ผลิต วิดีโอและ SimVerse lifecycle |
+| `snapshot.mjs` | เซฟ v6 และ migration ของ v1–v5 |
 
-## Race audio (v0.1.8)
+## ที่มาของเสียงและภาพ
 
-“Neon Rush” is an original 32-bar synthwave loop at 125 BPM. One Web Audio source plays through countdowns, pauses, finishes, restarts and snapshot restores. Music keeps its tempo when simulation speed changes. The music level and master volume apply to both live playback and the SimVerse recording stream.
-
-RPM, tire slip, braking and speed shape the engine, tires and wind. The shoulder has a gravel rumble and Metro Tunnel adds a short engine reflection. Race lights, gear changes, wall hits, drift rewards, mini and nitro activations, combos, laps and the finish line have distinct cues.
-
-## Faithful input feedback (v0.1.8)
-
-- No combo name, combo sequence or combo banner is rendered anywhere in the recorded game, even with the input HUD hidden. Combo physics, timing and the external Scene SDK combo status are unchanged.
-- Every finite, nonzero steering command and positive brake command is observed at 120 Hz, with no HUD dead zone. Drift and W/C attempts also light their corresponding buttons. Feedback holds for at least 120 ms of render time and two presented frames; the latch is visual only, including rapid direction changes. Ready, held/pressed and active boost remain distinct. Manual taps between physics steps queue one real step for steering, drift or brake, and cancellation clears an unconsumed continuous tap.
-- Opening-course regression: in a 12-second default simulation, 1,125 of 1,422 moving steering samples were hidden by the old 0.035 radian threshold; all are now represented. No change to AI steering or vehicle/boost dynamics.
-
-## Launch
-
-The runtime is dependency-free ES modules. Serve the repository with `python3 -m http.server 8000`, then open http://localhost:8000/game/ . Opening the HTML via file:// is not supported by modern module security policies. Requires WebGL 2. No external CDN, fonts, models or network calls. The source directory is `game/`; no build step is needed. SimVerse discovers the root `simverse.game.json` and imports the directory; it does not need npm install.
-
-- Fixed landscape-only 16:9, 1920 × 1080 capture canvas. Internal render quality: 960 × 540, 1280 × 720 or 1920 × 1080. Default: medium, one lap. Tap Start to begin the countdown. Automatic driving is the default. Space pauses; V cycles camera (C also cycles camera in automatic mode).
-- Four 3D views: chase, hood, side, orbit. Portrait and square game modes are intentionally removed. Portrait devices display the whole landscape frame without cropping or stretching; rotate the device for a larger preview. Control labels in Thai; recorded HUD in English.
-- Web Audio may require a direct gesture. An audio-unlock button remains available even in Hosted Mode. Synthesized sounds use one context and a shared capture mix.
-- SimVerse SDK v9: explicit final composited Canvas registration, Hosted UI controls, recording prepareRestart/launch, versioned snapshot. Capture dimensions never change; no aspect-ratio control is exposed. Internal quality remains locked during recording. The WebGL surface is composited into one capture canvas with HUD. A static test run is prepared before recording and launch starts the countdown.
-- Snapshots restore simulation/settings paused; legacy snapshot ratio fields are ignored, so they cannot switch the landscape-only output; transient particles, camera smoothing and tire marks are rebuilt rather than serialized.
-
-## Architecture
-- `neon-rush.mjs` defines the main corner radii, widths, elevations, shortcut spines, pads, island and jump.
-- `road-network.mjs` samples the roads by arc length, connects the fork and merge corridors, and scores physical checkpoint crossings.
-- `physics.mjs` integrates the vehicle at 120 Hz and plans steering and route choices at 30 Hz. It handles tire forces, wall and island contact, pad entry, launch and landing.
-- `snapshot.mjs` serializes and validates vehicle and driver state and migrates older single-road saves.
-- `boost.mjs`: deterministic drift qualification, energy/stock, edge-triggered boost timers, combo classification and legal AI input planner.
-- `renderer.mjs`: dependency-free WebGL 2 renderer, procedural body loft, independent steered/spinning wheels, chunked city meshes, local lighting, fog, bloom, peripheral blur, particles, grade-aware tire marks and damped chase camera.
-- `audio.mjs`: continuous soundtrack, synthesized vehicle sounds, race cues and the shared playback/recording mix.
-- `app.mjs`: scene lifecycle, 2D HUD composition, standalone and Hosted UI, recording and snapshots.
-
-## Tests
-Run `node --test tests/*.test.mjs`. Tests cover circuit continuity, finite geometry, deterministic fixed-step state, autonomous laps, boost and speed, drift and no-drift runs, camera matrices, manifest and source syntax. Browser tests require Playwright and Chromium; see the CI workflow. GPU performance, real-device audio, and recording playback must be verified separately on physical devices.
-
-## Scope / limitations
-This is a Phase 01 prototype: one original procedural vehicle and one city circuit. Arcade stability assist is intentional; it is not a full tire/suspension rigid-body simulator. Wheel/body pitch and roll are visual approximations. Airborne motion uses gravity and limited yaw control. Traffic, multi-car collisions, replay and an auto-director are outside this release. Visual quality depends on GPU; choose Low if the frame rate is insufficient. The target is 60 FPS, not a measured device guarantee.
+ภาพรถ ฉาก ลายรถและเสียงเครื่องยนต์/สนามสร้างจากโค้ดในโครงการ ไม่มีโมเดล โลโก้ยี่ห้อรถหรือเอฟเฟกต์เสียงที่ดึงจากเกมอื่น เพลง `neon-rush.mp3` เป็นเพลงต้นฉบับของโครงการตาม README เดิม ไม่มีการเพิ่มเพลงภายนอก ชุดค่าเริ่มต้น **เสียงแข่งล้วน** ปิดเพลงสำหรับตัดต่อและพากย์ ส่วนหลักฐานที่มาของเพลงเดิมยังอยู่ใน [ประวัติโครงการ](docs/HISTORY.md)

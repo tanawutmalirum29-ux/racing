@@ -1,6 +1,6 @@
 import {boostInitial,updateBoost,interruptBoost,planBoost} from './boost.mjs';
 // NITRO FURY / Phase 01. SI units, Y up, forward +Z, right +X.
-import {clamp, lerp, wrap, TAU, SPEED_PADS, JUMP, rampProfile, ISLAND, islandWidth} from './neon-rush.mjs';
+import {clamp, lerp, wrap, TAU} from './neon-rush.mjs';
 export {ROAD_WIDTH, SECTORS, sectorAt, roadHeight, clamp, lerp, wrap, TAU} from './neon-rush.mjs';
 export {Track} from './road-network.mjs';
 export const DT=1/120;
@@ -45,8 +45,9 @@ export class Vehicle {
   const side=Math.sign(q.offset), wall=q.width/2-.92;
   const edgeContact=Math.abs(q.offset)>wall;
   if(edgeContact) this.hitWall(q.rx*side,q.rz*side,Math.abs(q.offset)-wall,wallSamples);
-  if(q.roadId!=='main' || q.s<=ISLAND.start || q.s>=ISLAND.end) return edgeContact;
-  const inner=islandWidth(q.s)+.92, penetration=inner-Math.abs(q.offset);
+  const ISLAND=this.track.island;
+  if(!ISLAND || q.roadId!=='main' || q.s<=ISLAND.start || q.s>=ISLAND.end) return edgeContact;
+  const inner=this.track.islandWidth(q.s)+.92, penetration=inner-Math.abs(q.offset);
   if(penetration<=0) return edgeContact;
   // The sloped nose redirects a car into the adjacent lane and costs entry speed.
   const slope=q.s<ISLAND.start+ISLAND.taper ? ISLAND.halfWidth/ISLAND.taper :
@@ -56,8 +57,9 @@ export class Vehicle {
   return true;
  }
  updateRoadFeatures(previous,q,dt,cmd) {
+  const JUMP=this.track.jump;
   const forward=this.vx*Math.sin(q.yaw)+this.vz*Math.cos(q.yaw);
-  const onMain=q.roadId==='main', ground=q.height+(onMain ? rampProfile(q.s,q.offset) : 0);
+  const onMain=q.roadId==='main', ground=q.height+(onMain ? this.track.rampProfile(q.s,q.offset) : 0);
   if(this.airborne) {
    this.y+=this.vy*dt-.5*9.81*dt*dt;
    this.vy-=9.81*dt;
@@ -72,7 +74,7 @@ export class Vehicle {
    } else { this.vx*=.87; this.vz*=.87; }
   } else if(onMain && previous.roadId==='main' && q.s>previous.s && forward>0) {
    const crossingOffset=at=>lerp(previous.offset,q.offset,(at-previous.s)/(q.s-previous.s));
-   for(const pad of SPEED_PADS){
+   for(const pad of this.track.pads){
     if(previous.s>=pad.start+pad.length || q.s<pad.start || (this.padMask & (1<<pad.id))) continue;
     const lo=pad.offset-pad.width/2,hi=pad.offset+pad.width/2;
     const start=crossingOffset(Math.max(previous.s,pad.start)),end=crossingOffset(Math.min(q.s,pad.start+pad.length));
@@ -82,8 +84,8 @@ export class Vehicle {
     this.padHits++;
     this.padRemaining=.88;
    }
-   if(previous.s<=JUMP.end && q.s>JUMP.end){
-    const height=rampProfile(JUMP.end,crossingOffset(JUMP.end));
+   if(JUMP && previous.s<=JUMP.end && q.s>JUMP.end){
+    const height=this.track.rampProfile(JUMP.end,crossingOffset(JUMP.end));
     if(height>.08){
      this.y=q.height+height;
      this.vy=forward*(q.grade+2*height/(JUMP.end-JUMP.start));
@@ -130,8 +132,9 @@ export class Vehicle {
   const fRear=-rearLateralLimit*Math.tanh(c.cr*alphaR/rearLateralLimit);
   let ax=(fLong-fFront*Math.sin(this.steer))/c.mass,ay=(fRear+fFront*Math.cos(this.steer))/c.mass;
   // Gravity along the road surface, projected into the car frame (horizontal velocity model).
-  const kickerGrade=!this.airborne && this.roadId==='main' && near.s>JUMP.start && near.s<=JUMP.end
-   ? 2*rampProfile(near.s,near.offset)/(near.s-JUMP.start) : 0;
+  const JUMP=this.track.jump;
+  const kickerGrade=JUMP && !this.airborne && this.roadId==='main' && near.s>JUMP.start && near.s<=JUMP.end
+   ? 2*this.track.rampProfile(near.s,near.offset)/(near.s-JUMP.start) : 0;
   const slope=Math.atan(near.grade+kickerGrade),fall=g*Math.sin(slope),relative=wrap(near.yaw-this.yaw);ax-=fall*Math.cos(relative);ay-=fall*Math.sin(relative);
   let yawAcc=(c.lf*fFront*Math.cos(this.steer)-c.lr*fRear)/c.inertia;
   // Arcade stability torque, limited; never changes position or heading directly.
@@ -166,14 +169,16 @@ export class Vehicle {
 }
 export class Driver {
  constructor(track){this.track=track;this.reset();}
- reset(){this.clock=0;this.fork='';this.takeCut=false;this.command={steer:0,throttle:1,brake:0,drift:false,yawRate:0,boost:false,mini:false,allowBoost:true,targetSpeed:0};}
+ reset(){this.clock=0;this.fork='';this.takeCut=false;this.command={steer:0,throttle:1,brake:0,drift:false,yawRate:0,boost:false,mini:false,allowBoost:true,targetSpeed:0,exitDistance:0};}
  chooseCut(car,road,options) {
   const skill=options.intensity??.86;
   const offset=Math.abs(this.track.nearest(car.x,car.z,car.index).offset);
   const alignment=Math.abs(wrap(car.yaw-this.track.at(car.s).yaw));
-  const risk=(1-skill)**2 * (22/road.width+7) + (offset*.09+alignment*.8) + car.wallImpact;
+  const style=options.style??'legacy';
+  const risk=((1-skill)**2 * (22/road.width+7) + (offset*.09+alignment*.8) + car.wallImpact)*(style==='technical'?1.24:style==='aggressive'?.84:1);
   const nitroOnMain=options.boost!==false && (car.nitroStock>0 || car.nitroRemaining>.5) ? .22 : 0;
-  return road.cutTime+risk+nitroOnMain+(options.traffic?.cutPenalty??0) < road.mainTime;
+  const exitPreference=style==='strategist'&&car.nitroStock>0?.36:style==='drifter'?.18:0;
+  return road.cutTime+risk+nitroOnMain+exitPreference+(options.traffic?.cutPenalty??0) < road.mainTime;
  }
  routeFor(car,options) {
   const current=this.track.road(car.roadId);
@@ -183,6 +188,9 @@ export class Driver {
    this.takeCut=!!fork && (current===fork || (car.s<fork.entry && this.chooseCut(car,fork,options)));
   }
   if(!fork) return distance=>this.track.sample(current,car.roadS+distance);
+  // Traffic can close an approach before commitment. Once in the branch, finish
+  // its physical path and yield at the merge; never jump back to the main road.
+  if(options.style&&this.takeCut&&current!==fork&&car.s<fork.entry-18&&options.traffic?.cutPenalty>.5&&!this.chooseCut(car,fork,options))this.takeCut=false;
   // Plan across both ends before the tyres reach the fork. Commitment lasts to the merge.
   if(car.s>fork.entry && car.s<fork.exit && !current.links[car.index]){
    this.takeCut=current===fork;
@@ -196,39 +204,47 @@ export class Driver {
   }
   return distance=>this.track.sample(fork,local+distance);
  }
- lineOffset(car,ahead,later,look,intensity) {
+ lineOffset(car,ahead,later,look,intensity,style='legacy') {
   const room=Math.min(2.5,ahead.width/2-2);
   // Set up outside a tightening turn, clip the apex, then unwind the steering.
   let offset=clamp(ahead.curve*32-(later.curve-ahead.curve)*35,-room,room);
+  if(style==='technical')offset*=.65;
+  if(style==='aggressive'&&Math.abs(ahead.curve)>.004)offset=clamp(offset+Math.sign(ahead.curve)*.65,-room,room);
   if(ahead.width<8) return offset*.22;
-  const station=car.s+look;
-  for(const pad of SPEED_PADS){
+  const station=car.s+look,ISLAND=this.track.island,JUMP=this.track.jump;
+  for(const pad of this.track.pads){
    const lead=pad.start-station;
    if(lead< -pad.length-6 || lead>45) continue;
    offset=lerp(offset,pad.offset,clamp(1-lead/45,0,1)*clamp((lead+pad.length+6)/8,0,1));
   }
-  if(station>ISLAND.start-45 && station<ISLAND.end+16){
+  if(ISLAND && station>ISLAND.start-45 && station<ISLAND.end+16){
    // Either lane remains open. The right lane includes the precision pad.
    const lane=intensity>=.65 ? 4.2 : -3.9;
    offset=lerp(offset,lane,clamp((station-ISLAND.start+45)/30,0,1)*clamp((ISLAND.end+16-station)/16,0,1));
   }
-  if(station>JUMP.start-25 && station<JUMP.end+65){
+  if(JUMP && station>JUMP.start-25 && station<JUMP.end+65){
    offset=intensity>=.8 ? JUMP.offset : -2.5;
   }
   return offset;
  }
- update(car,dt=DT,options={}){this.clock+=dt;if(this.clock<1/30)return this.command;this.clock-=1/30;
+ update(car,dt=DT,options={}){
+  // New-course solo tooling uses the same balanced policy as the race roster.
+  // Preserve the original Neon single-driver policy for historical benchmarks.
+  if(options.style===undefined&&this.track.trackId!=='neon-rush')options={...options,style:'balanced'};
+  this.clock+=dt;if(this.clock<1/30)return this.command;this.clock-=1/30;
   const sample=this.routeFor(car,options),p=sample(0),speed=car.speed,look=clamp(7+speed*.47,9,40);
   const ahead=sample(look),pre=sample(Math.max(4,speed*.27)),later=sample(look+16);
-  const intensity=options.intensity??.86,canDrift=options.drift!==false,curve=pre.curve;
+  const intensity=options.intensity??.86,canDrift=options.drift!==false,curve=pre.curve,style=options.style??'legacy';
   const offset=(car.x-p.x)*p.rx+(car.z-p.z)*p.rz;
-  const drift=canDrift&&!car.airborne&&speed>14&&Math.abs(curve)>.008&&Math.abs(p.curve)>.0035&&Math.abs(car.slip)<.65&&Math.abs(offset)<p.width/2-1.6;
-  const baseOffset=this.lineOffset(car,ahead,later,look,intensity);
+  const threshold=style==='drifter'?.0065:style==='technical'?.014:style==='strategist'?.0082:.008;
+  const driftRoom=style==='legacy'||(p.width>=10&&options.traffic?.sideClear!==false);
+  const drift=canDrift&&driftRoom&&!car.airborne&&speed>14&&Math.abs(curve)>threshold&&Math.abs(p.curve)>.0035&&Math.abs(car.slip)<.65&&Math.abs(offset)<p.width/2-1.6;
+  const baseOffset=this.lineOffset(car,ahead,later,look,intensity,style);
   const targetOffset=options.traffic?.offset==null?baseOffset:clamp(options.traffic.offset,-ahead.width/2+1.7,ahead.width/2-1.7);
   const tx=ahead.x+ahead.rx*targetOffset,tz=ahead.z+ahead.rz*targetOffset;
   const desired=Math.atan2(tx-car.x,tz-car.z),velYaw=speed>4?Math.atan2(car.vx,car.vz):car.yaw,velError=wrap(desired-velYaw);
   const turnRate=2*speed*Math.sin(velError)/look;
-  const targetSlip=drift ? -Math.sign(curve)*(.12+.075*intensity) : 0;
+  const targetSlip=drift ? -Math.sign(curve)*(style==='technical'?.12:style==='drifter'?.15+.07*intensity:.12+.075*intensity) : 0;
   const headingError=wrap(desired-targetSlip-car.yaw);
   const rate=clamp(speed<8 ? headingError*2.5 : turnRate+(car.slip-targetSlip)*3.2,-1.65,1.65);
   // Steer relative to the velocity at the front axle. Countersteer grows
@@ -240,15 +256,20 @@ export class Driver {
   for(let ds=0;ds<=Math.max(190,speed*3.0);ds+=7){const q=sample(ds),turn=Math.abs(q.curve),safe=Math.sqrt(16.8*q.grip/Math.max(.0004,turn))*.96;limit=Math.min(limit,Math.sqrt(safe*safe+2*9.5*ds));if(ds===straight&&turn<.0065)straight+=7;}
   const room=straight>=Math.max(35,speed*.8)&&limit>=speed-1&&Math.abs(p.curve)<.0069,shortRoom=straight>=Math.max(12,speed*.34)&&limit>=speed-3&&Math.abs(p.curve)<.0074;
   const press=planBoost(car,{enabled:options.boost!==false,canDrift,drift,room,shortRoom,straight,headingError:Math.abs(headingError),offset},options.technique??'auto');
+  if(style==='strategist'&&straight<Math.max(car.nitroStock>=2?65:105,speed*1.4))press.boost=false;
+  if(options.traffic?.mergeRisk>.45)press.boost=false;
   const finalStraight=car.lap+1===(options.laps??1) && car.s>this.track.length-110 && shortRoom;
   if(finalStraight && options.boost!==false && options.technique!=='ww' && !drift && !car.offroad &&
      car.wallCooldown<=0 && car.nitroStock>0 && car.nitroRemaining<=0 && Math.abs(headingError)<.35) press.boost=true;
-  const cornerPace=drift ? .87 : !canDrift && ahead.width<8 ? .88 : .94;
+  // Narrow-road styles deliberately choose grip instead of drift. Use the same
+  // existing grip-only corner margin for that choice; canDrift is permission,
+  // not evidence that the car is currently generating drift rotation.
+  const cornerPace=drift ? .87 : (!canDrift||style!=='legacy') && ahead.width<8 ? .88 : .94;
   const baseTarget=Math.min(p.speed,sample(6).speed)*cornerPace*(.95+.08*intensity);
   const extra=!drift&&options.boost!==false?(car.nitroRemaining>0||press.boost?(car.comboSequence==='CWW'?19:car.comboSequence==='WCW'?14:16):car.miniRemaining>0||press.mini?7:0):0;
   const target=Math.min(baseTarget+extra*clamp((.42-Math.abs(car.slip))/.19,0,1)*clamp((5.7-Math.abs(offset))/2.8,0,1),limit,options.traffic?.maxSpeed??Infinity);
   const error=target-speed,throttle=clamp(.14+error*.22,0,1),brake=clamp(-error*.17,0,.94);
-  this.command={steer,throttle,brake,drift,yawRate:rate,boost:press.boost&&!this.command.boost,mini:(press.mini || (options.boost!==false && car.airborne && !car.airUsed && Math.abs(car.vy)<2.5))&&!this.command.mini,allowBoost:options.boost!==false,targetSpeed:target};
+  this.command={steer,throttle,brake,drift,yawRate:rate,boost:press.boost&&!this.command.boost,mini:(press.mini || (options.boost!==false && car.airborne && !car.airUsed && Math.abs(car.vy)<2.5))&&!this.command.mini,allowBoost:options.boost!==false,targetSpeed:target,exitDistance:straight};
   return this.command;
  }
 }

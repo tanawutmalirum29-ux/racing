@@ -5,29 +5,75 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Syntax and physics
+      - name: Syntax and complete regression suite
         run: |
-          for f in game/*.mjs; do node --check "$f"; done
+          for f in game/*.mjs tests/*.mjs; do node --check "$f"; done
           node --test tests/*.test.mjs
       - name: Install browser test runner
         run: |
           npm install --no-save --package-lock=false playwright@1.55.0
           npx playwright install --with-deps chromium
-      - name: Browser smoke
+      - name: Install video tools and Thai fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Build deterministic replay fixtures
+        run: node tests/build-browser-fixtures.mjs
+      - name: Producer workflow, renderer, audio and actual recordings
         run: |
           python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-server.log 2>&1 &
           for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && break; sleep 1; done
           node tests/browser.mjs
-      - name: Upload browser screenshots
+          REFERENCE_RENDER_LABEL=after node tests/capture-reference.mjs
+      - name: Inspect and convert actual recordings
+        run: |
+          NITRO_RECORDED_AUDIO=artifacts/presentation/audio-eight-cars.webm python3 tests/media-tools.test.py
+          python3 tools/verify-media.py artifacts
+      - name: Upload playable recordings, frames and measurements
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: racing-browser-preview
+          name: nitro-fury-production-evidence
           path: artifacts/
+          if-no-files-found: ignore
+  original-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install original browser test runner
+        run: |
+          npm install --no-save --package-lock=false playwright@1.55.0
+          npx playwright install --with-deps chromium
+      - name: Run unmodified 66661c6 regression suite and capture same poses
+        run: |
+          git worktree add --detach /tmp/nitro-fury-66661c6 66661c6d687cb83a4c4b427384201dbea5dc8a78
+          ln -s "$GITHUB_WORKSPACE/node_modules" /tmp/nitro-fury-66661c6/node_modules
+          python3 -m http.server 8001 --bind 127.0.0.1 --directory /tmp/nitro-fury-66661c6 > /tmp/racing-original-server.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8001/game/ >/dev/null && break; sleep 1; done
+          RACING_BASE_URL=http://127.0.0.1:8001 REFERENCE_RENDER_LABEL=before node tests/capture-reference.mjs
+          NITRO_BASELINE_DIR=/tmp/nitro-fury-66661c6 NITRO_HISTORICAL_REPORT=artifacts/historical-story-detection.json node tests/historical-stories.mjs
+          cd /tmp/nitro-fury-66661c6
+          node --test tests/*.test.mjs
+          RACING_BASE_URL=http://127.0.0.1:8001 node tests/browser.mjs
+      - name: Upload original comparisons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-original-evidence
+          path: |
+            artifacts/reference-before/
+            artifacts/historical-story-detection.json
+            /tmp/nitro-fury-66661c6/artifacts/
           if-no-files-found: ignore
