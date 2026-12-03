@@ -1,6 +1,12 @@
 # Racing — Nitro Fury
 
-Phase 02 / version 0.3.1: multi-car arcade racing on Neon Rush. The original fixed-step vehicle, legal drift/boost rules, track, SDK capture and audio are retained. Six racers by default, configurable from one to eight.
+Phase 02 / version 0.3.2: multi-car arcade racing on Neon Rush. The original fixed-step vehicle, legal drift/boost rules, track, SDK capture and audio are retained. Six racers by default, configurable from one to eight.
+
+## Softer contact v0.3.2
+
+- Ordinary car impacts and solo wall scraping are much less damaging. A 12 m/s normal car impact costs 6.18 HP instead of 27.11; solo 20 m/s wall scraping costs about 5 HP/s instead of 35.4. Sustained compression against a wall adds up to 46 HP/s while sliding, making that the primary hazard.
+- Zero-restitution car contacts, reduced rotational/friction impulses, smoother wall deflection and less speed loss. Light wall rubbing (normal speed at most 1.8 m/s) does not cancel active boost. Real impacts still reduce tangential speed and interrupt boost, preserving clean-line and shortcut risk/reward. Collision separation and bridge-height checks remain intact.
+- HP and respawn rules and player-only HUD remain unchanged.
 
 ## Vehicle integrity v0.3.1
 

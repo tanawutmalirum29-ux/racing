@@ -1,5 +1,5 @@
 import {Vehicle,Driver,DT,clamp,wrap,seeded} from './physics.mjs';
-import {ISLAND,JUMP,rampProfile} from './neon-rush.mjs';
+import {ISLAND,JUMP,rampProfile,islandWidth} from './neon-rush.mjs';
 import {interruptBoost} from './boost.mjs';
 import {carContact,solveContact} from './collision.mjs';
 import {MAX_HP,impactDamage,wallDamage,rubbingRate} from './damage.mjs';
@@ -76,9 +76,18 @@ export class Race {
  damage(e,walls,dt,auto,interaction={impact:0,rub:0,presses:[]}){
   const c=e.car;
   if(e.status!=='active'){e.scrape=0;e.stuck=0;return false;}
+  // Contact can alternate by a few centimetres at the constraint boundary.
+  // Count close, actively compressed wall contact only when a rival pushes into it.
+  if(interaction.presses.length){
+   const q=this.track.road(c.roadId).nearest(c.x,c.z,c.index,false,7),side=Math.sign(q.offset)||1;
+   const candidates=[];
+   if(Math.abs(q.offset)>=q.width/2-.92-.10)candidates.push([q.rx*side,q.rz*side]);
+   if(q.roadId==='main'&&q.s>ISLAND.start&&q.s<ISLAND.end&&Math.abs(q.offset)<=islandWidth(q.s)+1.02)candidates.push([-q.rx*side,-q.rz*side]);
+   for(const [nx,nz] of candidates)if(interaction.presses.some(p=>(p.x*nx+p.z*nz)*p.strength>.12))walls.push({nx,nz,normalSpeed:0,tangentSpeed:Math.abs(c.vx*nz-c.vz*nx)});
+  }
   const wall=wallDamage(walls,interaction.presses,dt);
   const contact=walls.length>0&&(c.speed>3.5||wall.pin>.05);
-  if(contact){e.scrape=Math.min(2.5,e.scrape+dt);c.wallImpact=Math.max(c.wallImpact,.14+wall.pin*.42);c.vx*=Math.exp(-(.32+wall.pin*.4)*dt);c.vz*=Math.exp(-(.32+wall.pin*.4)*dt);}
+  if(contact){e.scrape=Math.min(2.5,e.scrape+dt);c.wallImpact=Math.max(c.wallImpact,.08+wall.pin*.42);c.vx*=Math.exp(-(.055+wall.pin*.42)*dt);c.vz*=Math.exp(-(.055+wall.pin*.42)*dt);}
   else e.scrape=Math.max(0,e.scrape-dt*1.5);
   const lost=wall.amount+interaction.impact+interaction.rub*dt;
   if(lost>0)e.hp=Math.max(0,e.hp-lost);
@@ -155,7 +164,7 @@ export class Race {
     const strength=clamp((contact.depth-.003)*8+impact*.3,0,1);
     if(strength>hit.strength){hit.strength=strength;hit.n=hit.a===a?contact.normal:contact.normal.map(v=>-v);}
     if(!this.pairs.has(key)&&pass===0&&impact>.35){a.contacts++;b.contacts++;this.events.push({type:'contact',a:a.id,b:b.id,impact});}
-    if(impact>1){a.car.wallImpact=Math.max(a.car.wallImpact,Math.min(.45,impact*.035));b.car.wallImpact=Math.max(b.car.wallImpact,Math.min(.45,impact*.035));}
+    if(impact>1){a.car.wallImpact=Math.max(a.car.wallImpact,Math.min(.30,impact*.018));b.car.wallImpact=Math.max(b.car.wallImpact,Math.min(.30,impact*.018));}
    }
   }
   this.pairs=pairs;

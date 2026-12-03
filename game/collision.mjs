@@ -20,19 +20,20 @@ export function carContact(a,b){
  return {depth,normal,tangent,point:[normal[0]*n+tangent[0]*t,normal[1]*n+tangent[1]*t]};
 }
 const armCross=(r,n)=>r[1]*n[0]-r[0]*n[1];
+const ANGULAR_RESPONSE=.42;
 const vel=(c,r)=>[c.vx+c.yawRate*r[1],c.vz-c.yawRate*r[0]];
 export function solveContact(a,b,c=carContact(a,b)){
  if(!c)return 0;
  const {normal:n,tangent:t,point,depth}=c;
  const ra=[point[0]-a.x,point[1]-a.z],rb=[point[0]-b.x,point[1]-b.z];
  const relative=()=>{const av=vel(a,ra),bv=vel(b,rb);return [bv[0]-av[0],bv[1]-av[1]];};
- const apply=(j,dir)=>{const x=j*dir[0],z=j*dir[1];a.vx-=x/CAR.mass;a.vz-=z/CAR.mass;b.vx+=x/CAR.mass;b.vz+=z/CAR.mass;a.yawRate-=armCross(ra,[x,z])/CAR.inertia;b.yawRate+=armCross(rb,[x,z])/CAR.inertia;};
- const mass=dir=>2/CAR.mass+(armCross(ra,dir)**2+armCross(rb,dir)**2)/CAR.inertia;
+ const apply=(j,dir)=>{const x=j*dir[0],z=j*dir[1];a.vx-=x/CAR.mass;a.vz-=z/CAR.mass;b.vx+=x/CAR.mass;b.vz+=z/CAR.mass;a.yawRate-=ANGULAR_RESPONSE*armCross(ra,[x,z])/CAR.inertia;b.yawRate+=ANGULAR_RESPONSE*armCross(rb,[x,z])/CAR.inertia;};
+ const mass=dir=>2/CAR.mass+ANGULAR_RESPONSE*(armCross(ra,dir)**2+armCross(rb,dir)**2)/CAR.inertia;
  const closing=Math.max(0,-dot(relative(),n));
- if(closing>0){const j=closing*(closing>2?1.08:1)/mass(n);apply(j,n);apply(clamp(-dot(relative(),t)/mass(t),-.20*j,.20*j),t);}
+ if(closing>0){const j=closing/mass(n);apply(j,n);apply(clamp(-dot(relative(),t)/mass(t),-.08*j,.08*j),t);}
  a.yawRate=clamp(a.yawRate,-2.1,2.1);b.yawRate=clamp(b.yawRate,-2.1,2.1);
  // Small split correction instead of teleporting one of the cars.
- const push=Math.min(.24,Math.max(0,depth-.012)*.34);
+ const push=Math.min(.18,Math.max(0,depth-.012)*.30);
  a.x-=n[0]*push;a.z-=n[1]*push;b.x+=n[0]*push;b.z+=n[1]*push;
  return closing;
 }

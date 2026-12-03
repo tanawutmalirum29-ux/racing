@@ -25,10 +25,10 @@ test('grid is deterministic and all cars begin clear of one another',()=>{
   for(const e of a.entries)for(const f of a.entries)if(e!==f)assert.equal(carContact(e.car,f.car),null);
  }
 });
-test('sustained scraping wrecks, respawn preserves road, gate and pad credits',()=>{
+test('sustained wall pinning wrecks, respawn preserves road, gate and pad credits',()=>{
  const r=new Race(track).reset(1,7),e=r.player,c=e.car,road=track.road('inside-cut'),p=road.at(45);
  Object.assign(c,{x:p.x,y:p.height,z:p.z,roadId:road.id,roadS:p.s,index:Math.round(p.s/road.step),s:track.station(road,p.s),nextGate:5,lap:1,padMask:7,speed:18,vx:10,vz:12});
- for(let i=0;i<600&&e.status==='active';i++)r.damage(e,[scrapeSample],DT,true);
+ for(let i=0;i<600&&e.status==='active';i++)r.damage(e,[scrapeSample],DT,true,{impact:0,rub:0,presses:[{x:1,z:0,strength:1}]});
  assert.equal(e.hp,0);
  assert.equal(e.status,'wrecked');assert.equal(e.deaths,1);assert.equal(r.respawn(e),true);assert.equal(e.status,'ghost');assert.equal(c.roadId,'inside-cut');assert.ok(c.roadS<=37.00001);assert.equal(c.nextGate,5);assert.equal(c.lap,1);assert.equal(c.padMask,7);assert.equal(c.speed,0);assert.equal(e.hp,MAX_HP);
 });
@@ -55,10 +55,10 @@ test('multi-car races have real finish times, rank and finite motion',()=>{
  }
 });
 
-test('real wall sliding causes a crash, backward respawn and 1.5 seconds of immunity',()=>{
+test('real wall sliding depletes damaged HP, backward respawn and 1.5 seconds of immunity',()=>{
  const r=new Race(track).reset(1,27),e=r.player,c=e.car,p=track.at(140),o=p.width/2-1.08;
  Object.assign(c,{x:p.x+p.rx*o,z:p.z+p.rz*o,y:p.height,s:p.s,roadS:p.s,index:Math.round(p.s/track.step),yaw:p.yaw+.20,vx:Math.sin(p.yaw)*26,vz:Math.cos(p.yaw)*26,speed:26,nextGate:track.gates.findIndex(g=>g>140)});
- r.start(false);let crash=null,recovery=null;
+ e.hp=18;r.start(false);let crash=null,recovery=null;
  for(let i=0;i<120*8&&!recovery;i++){
   const q=track.road(c.roadId).nearest(c.x,c.z,c.index),err=wrap(q.yaw+.25-c.yaw);
   const cmd={steer:clamp(c.slip+err*.8,-.55,.55),throttle:1,brake:0,drift:false,yawRate:clamp(err*4,-1.4,1.4),boost:false,mini:false,allowBoost:true,targetSpeed:88};
@@ -68,7 +68,7 @@ test('real wall sliding causes a crash, backward respawn and 1.5 seconds of immu
   }
  }
  assert.ok(crash&&recovery);
- assert.ok(crash.t>=1.5&&crash.t<6);assert.equal(e.hp,MAX_HP);
+ assert.ok(crash.t>=1&&crash.t<6);assert.equal(e.hp,MAX_HP);
  assert.ok(recovery.t-crash.t>=.99&&recovery.t-crash.t<1.03);
  assert.ok(Math.abs(crash.s-recovery.s-8)<1e-7);
  assert.equal(recovery.gate,crash.gate);assert.equal(recovery.pads,crash.pads);
@@ -87,7 +87,7 @@ test('normal impact severity, friction and pinning are proportional; no solver-p
  const rub=wallDamage([w],[],1),pin=wallDamage([w],[{x:1,z:0,strength:1}],1);
  assert.ok(pin.amount-rub.amount>=41.99);assert.equal(wallDamage([w,w],[],1).amount,rub.amount);
  assert.equal(wallDamage([w],[{x:-1,z:0,strength:1}],1).amount,rub.amount);
- const stopped={...w,tangentSpeed:0};assert.equal(wallDamage([stopped],[],1).amount,0);assert.ok(wallDamage([stopped],[{x:1,z:0,strength:1}],1).amount>40);
+ const stopped={...w,tangentSpeed:0};assert.equal(wallDamage([stopped],[],1).amount,0);assert.ok(wallDamage([stopped],[{x:1,z:0,strength:1}],1).amount>20);
  assert.ok(rubbingRate(8,.1)>rubbingRate(2,.1));assert.equal(rubbingRate(0,.1),0);
 });
 test('HP belongs to every racer; zero HP alone wrecks; ghost is immune; HP never heals passively',()=>{
@@ -131,5 +131,31 @@ test('a real rival pressing the player into a wall increases damage beyond solo 
  }
  const solo=run(false),pinned=run(true);
  assert.equal(solo.peakPin,0);assert.ok(pinned.peakPin>.8);
- assert.ok(pinned.hp<solo.hp-3,'pinned car should take more damage');
+ assert.ok(pinned.hp<solo.hp-1,'pinned car should take more damage');
+});
+
+test('arcade balance: low ordinary collision and scrape damage; pinned scrape is dangerous',()=>{
+ const w={nx:1,nz:0,normalSpeed:.1,tangentSpeed:20};
+ const solo=wallDamage([w],[],1).amount,pin=wallDamage([w],[{x:1,z:0,strength:1}],1).amount;
+ assert.ok(impactDamage(12)<7&&impactDamage(12,true)<11);
+ assert.ok(impactDamage(100)<=28&&impactDamage(100,true)<=38);
+ assert.ok(solo>=4&&solo<=6&&pin>=50&&pin>solo*8);
+ assert.ok(rubbingRate(8,.1)<1);
+ const r=new Race(track).reset(1,7);r.player.car.speed=20;
+ for(let i=0;i<120*4;i++)r.damage(r.player,[w],DT,false);
+ assert.ok(r.player.hp>=75&&r.player.hp<=85&&r.player.deaths===0);
+});
+
+test('light tangential wall rub preserves speed and boost; real wall impact costs momentum',()=>{
+ const c=new Vehicle(track);
+ c.vx=.6;c.vz=30;c.yawRate=.2;c.nitroRemaining=1;
+ c.hitWall(1,0,.01);
+ assert.ok(c.vz>29.8&&Math.abs(c.vx)<.1);
+ assert.equal(c.nitroRemaining,1);assert.equal(c.wallHits,0);
+ c.vx=12;c.vz=30;c.yawRate=.4;c.nitroRemaining=1;
+ c.hitWall(1,0,.01);
+ assert.ok(c.vz<20&&Math.abs(c.vx)<1);
+ assert.ok(c.yawRate>.2&&c.yawRate<.4);
+ assert.equal(c.nitroRemaining,0);assert.equal(c.wallHits,1);
+ assert.ok(impactDamage(12,true)<10);
 });
