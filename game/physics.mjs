@@ -21,10 +21,11 @@ export class Vehicle {
    wallImpact:0,offroad:false,smoke:0,driftScore:0,...boostInitial()
   });
  }
- hitWall(nx,nz,penetration) {
+ hitWall(nx,nz,penetration,wallSamples=null) {
   this.x-=nx*penetration;
   this.z-=nz*penetration;
   const vn=this.vx*nx+this.vz*nz;
+  if(wallSamples)wallSamples.push({nx,nz,normalSpeed:Math.max(0,vn),tangentSpeed:Math.abs(this.vx*nz-this.vz*nx)});
   if(vn<=0) return;
   const retain=vn>1.8 ? clamp(.82-vn*.038,.36,.78) : Math.exp(-.014*vn);
   this.vx=(this.vx-nx*vn*1.22)*retain;
@@ -38,10 +39,10 @@ export class Vehicle {
    interruptBoost(this);
   }
  }
- collide(q) {
+ collide(q,wallSamples=null) {
   const side=Math.sign(q.offset), wall=q.width/2-.92;
   const edgeContact=Math.abs(q.offset)>wall;
-  if(edgeContact) this.hitWall(q.rx*side,q.rz*side,Math.abs(q.offset)-wall);
+  if(edgeContact) this.hitWall(q.rx*side,q.rz*side,Math.abs(q.offset)-wall,wallSamples);
   if(q.roadId!=='main' || q.s<=ISLAND.start || q.s>=ISLAND.end) return edgeContact;
   const inner=islandWidth(q.s)+.92, penetration=inner-Math.abs(q.offset);
   if(penetration<=0) return edgeContact;
@@ -49,7 +50,7 @@ export class Vehicle {
   const slope=q.s<ISLAND.start+ISLAND.taper ? ISLAND.halfWidth/ISLAND.taper :
               q.s>ISLAND.end-ISLAND.taper ? -ISLAND.halfWidth/ISLAND.taper : 0;
   const sign=side||1, scale=Math.hypot(1,slope);
-  this.hitWall((slope*Math.sin(q.yaw)-sign*q.rx)/scale,(slope*Math.cos(q.yaw)-sign*q.rz)/scale,penetration/scale);
+  this.hitWall((slope*Math.sin(q.yaw)-sign*q.rx)/scale,(slope*Math.cos(q.yaw)-sign*q.rz)/scale,penetration/scale,wallSamples);
   return true;
  }
  updateRoadFeatures(previous,q,dt,cmd) {
@@ -94,7 +95,7 @@ export class Vehicle {
   this.y=ground;
   this.vy=0;
  }
- step(cmd,dt=DT){const c=CAR;this.time+=dt;this.lapTime+=dt;this.wallCooldown=Math.max(0,this.wallCooldown-dt);this.wallImpact*=Math.exp(-8*dt);
+ step(cmd,dt=DT,wallSamples=null){const c=CAR;this.time+=dt;this.lapTime+=dt;this.wallCooldown=Math.max(0,this.wallCooldown-dt);this.wallImpact*=Math.exp(-8*dt);
   const sx=Math.sin(this.yaw),cz=Math.cos(this.yaw),fx=sx,fz=cz,rx=cz,rz=-sx;
   const u=this.vx*fx+this.vz*fz,v=this.vx*rx+this.vz*rz;
   this.speed=Math.hypot(this.vx,this.vz);this.slip=Math.atan2(v,Math.max(2,u));
@@ -148,7 +149,7 @@ export class Vehicle {
   const oldLap=this.lap,q=this.track.locate(this,this.x,this.z);
   this.roadId=q.roadId; this.roadS=q.s; this.index=q.index;
   this.s=this.track.station(this.track.road(this.roadId),q.s);
-  const wallContact=this.collide(q);
+  const wallContact=this.collide(q,wallSamples);
   this.updateRoadFeatures(near,q,dt,cmd);
   this.track.updateProgress(this,oldX,oldZ,Math.max(this.speed,Math.hypot(this.vx,this.vz))*dt+.15);
   if(this.lap>oldLap) this.padMask=0;

@@ -12,8 +12,16 @@ try{
  await page.waitForFunction(()=>window.RacingDiagnostics?.getState().gpu,undefined,{timeout:90000,polling:250});
  const initial=await page.evaluate(()=>window.RacingDiagnostics.getState());assert.equal(initial.canvas.width,1920);assert.equal(initial.canvas.height,1080);assert.equal(initial.registered,true);const L=initial.hudLayout;assert.ok(L.left.x<180&&L.right.x<180&&L.drift.x>720&&L.mini.x>700&&L.nitro.x>720&&L.nitro.w===130&&L.speed.x===480);assert.equal(initial.autoDrive,true);
  const canvas=page.locator('#game');mkdirSync('artifacts',{recursive:true});
- assert.equal(initial.race.count,6);assert.equal(initial.race.rendered,6);assert.equal(new Set(initial.race.entries.map(e=>e.color)).size,6);
+ assert.equal(initial.race.count,6);assert.equal(initial.race.rendered,6);assert.equal(initial.race.playerHp,100);assert.ok(initial.race.entries.every(e=>!Object.hasOwn(e,'hp')));assert.equal(new Set(initial.race.entries.map(e=>e.color)).size,6);
  await canvas.screenshot({path:'artifacts/multi-grid.png'});
+ const health=await page.evaluate(()=>{
+  const reg=window.__registered,s=reg.snapshot.save(),ctx=document.querySelector('#game').getContext('2d'),orig=ctx.fillText,labels=[];
+  try{ctx.fillText=function(t,...args){labels.push(String(t));return orig.call(this,t,...args);};s.phase='running';s.race.entries[0].hp=37;s.race.entries[1].hp=12;reg.snapshot.restore(s);return {labels,playerHp:window.RacingDiagnostics.getState().race.playerHp,saved:reg.snapshot.save().race.entries.map(e=>e.hp)};}
+  finally{ctx.fillText=orig;}
+ });
+ assert.equal(health.playerHp,37);assert.equal(health.saved[1],12);assert.equal(health.labels.filter(t=>t==='HP').length,1);assert.ok(health.labels.includes('37 / 100'));assert.ok(!health.labels.includes('12 / 100'));
+ await canvas.screenshot({path:'artifacts/player-hp-only.png'});
+ await page.evaluate(()=>window.__registered.scene.controls.find(c=>c.id==='restart').apply());
  // Exercise the real multi-car grid/launch drawing, then keep legacy solo checks intact.
  await page.evaluate(()=>{const s=window.__registered.snapshot.save();s.phase='intro';s.introTime=4.1;window.__registered.snapshot.restore(s);});
  assert.equal((await page.evaluate(()=>window.RacingDiagnostics.getState())).race.count,6);
