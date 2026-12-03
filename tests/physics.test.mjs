@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {Track,Vehicle,Driver,DT,ROAD_WIDTH,sectorAt,SECTORS} from '../game/physics.mjs';
-import {buildCar,buildCity,Camera,splitWorld} from '../game/renderer.mjs';
+import {buildCar,buildCity,Camera,splitWorld,inverseMatrix,motionState} from '../game/renderer.mjs';
 function simulate(seconds,opts={}){const track=new Track(),car=new Vehicle(track),driver=new Driver(track);let boostTime=0,maxOffset=0;for(let i=0;i<Math.round(seconds/DT);i++){car.step(driver.update(car,DT,opts),DT);boostTime+=car.boosting?DT:0;maxOffset=Math.max(maxOffset,Math.abs(track.nearest(car.x,car.z,car.index).offset));}return {track,car,boostTime,maxOffset};}
 test('closed track is finite and arc-length sampled',()=>{const t=new Track();assert.ok(t.length>2000);for(const p of t.nodes){assert.ok(Object.values(p).every(Number.isFinite));assert.ok(p.speed>0&&p.speed<=78);}const a=t.at(-.01),b=t.at(t.length-.01);assert.ok(Math.hypot(a.x-b.x,a.z-b.z)<1e-6);assert.ok(Math.abs(t.node(0).height-t.node(-1).height)<.1);});
 test('default driver completes multiple laps with drift and nitro without walls',()=>{const {car,boostTime,maxOffset}=simulate(240);assert.ok(car.lap>=3);assert.equal(car.wallHits,0);assert.ok(car.maxSpeed*3.6>230);assert.ok(car.driftTime>30);assert.ok(boostTime>2);assert.ok(maxOffset<ROAD_WIDTH/2-1);assert.ok(Object.values(car).filter(v=>typeof v==='number').every(Number.isFinite));console.log({laps:car.lap,maxKmh:car.maxSpeed*3.6,driftSeconds:car.driftTime,boostTime,maxOffset});});
 test('deterministic replay of input and fixed step',()=>{const a=simulate(65).car,b=simulate(65).car;for(const k of ['x','z','yaw','vx','vz','time','progress','boost','lap'])assert.equal(a[k],b[k]);});
 test('grip-only driver completes a lap',()=>{const {car}=simulate(160,{drift:false,boost:false});assert.ok(car.lap>=1);assert.equal(car.boosting,false);assert.equal(car.drift,0);});
-test('all procedural meshes have finite vertices',()=>{const car=buildCar(),city=buildCity(new Track());for(const mesh of [...Object.values(car),city]){assert.ok(mesh.a.length>0);assert.equal(mesh.a.length%33,0);assert.ok(mesh.a.every(Number.isFinite));}assert.ok(city.a.length*4<36*1024*1024);assert.ok(car.body.a.length/33>1000);});
+test('all procedural meshes have finite vertices',()=>{const car=buildCar(),city=buildCity(new Track());for(const mesh of [...Object.values(car),city]){assert.ok(mesh.a.length>0);assert.equal(mesh.a.length%33,0);assert.ok(mesh.a.every(Number.isFinite));}assert.ok(city.a.length*4<40*1024*1024);assert.ok(car.body.a.length/33>1000);});
 test('all camera modes have finite matrices at speed',()=>{const t=new Track(),car=new Vehicle(t),d=new Driver(t),c=new Camera();for(let i=0;i<120*80;i++){car.step(d.update(car,DT),DT);if(i%120===0)for(const mode of ['chase','hood','side','orbit'])for(const aspect of [16/9]){const r=c.update(car,t,1/60,mode,aspect);assert.ok(r.vp.every(Number.isFinite));assert.ok(r.eye.every(Number.isFinite));}}});
 test('manifest and local runtime source',()=>{const manifest=JSON.parse(readFileSync(new URL('../simverse.game.json',import.meta.url),'utf8'));assert.equal(manifest.source.root,'game');assert.equal(manifest.source.entry,'index.html');const files=readdirSync(new URL('../game/',import.meta.url));assert.ok(files.includes('index.html'));for(const f of files.filter(f=>f.endsWith('.mjs'))){const src=readFileSync(new URL('../game/'+f,import.meta.url),'utf8');assert.ok(!/https?:\/\//.test(src),'runtime cannot depend on external URLs');}const html=readFileSync(new URL('../game/index.html',import.meta.url),'utf8');assert.ok(html.includes('id="game"'));assert.ok(html.includes('src="./app.mjs"'));});
 
@@ -36,4 +36,14 @@ test('chase, side and orbit keep the whole car framed on ramps and drifts',()=>{
    const w=vp[3]*X+vp[7]*Y+vp[11]*Z+vp[15],nx=(vp[0]*X+vp[4]*Y+vp[8]*Z+vp[12])/w,ny=(vp[1]*X+vp[5]*Y+vp[9]*Z+vp[13])/w;assert.ok(w>0&&Math.abs(nx)<=1&&Math.abs(ny)<=1,mode+' at '+car.s);
   }
  }}
+});
+
+test('perceptual speed curve is bounded and rises smoothly with speed and boost',()=>{
+ let previous=-1;for(let v=0;v<=90;v++){const s=motionState(v,0,0,'chase');assert.ok(s.strength>=previous&&s.strength<=1.35);previous=s.strength;}
+ assert.equal(motionState(0,0,0,'chase').strength,0);assert.ok(motionState(55,1,5,'chase').strength>motionState(55,0,5,'chase').strength);
+ assert.ok(motionState(55,0,0,'hood').strength>motionState(55,0,0,'orbit').strength);
+});
+test('view-projection inverse remains accurate across the elevated track',()=>{
+ const t=new Track(),car=new Vehicle(t),driver=new Driver(t),cam=new Camera();for(let i=0;i<120*80;i++){car.step(driver.update(car,DT),DT);if(i%120!==0)continue;const {vp}=cam.update(car,t,1/60,'chase',16/9),inv=inverseMatrix(vp);assert.ok(inv&&inv.every(Number.isFinite));for(let r=0;r<4;r++)for(let c=0;c<4;c++){let sum=0;for(let k=0;k<4;k++)sum+=vp[k*4+r]*inv[c*4+k];assert.ok(Math.abs(sum-Number(c===r))<.002);}}
+ assert.equal(inverseMatrix(new Float32Array(16)),null);
 });

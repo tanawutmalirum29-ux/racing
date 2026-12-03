@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync,writeFileSync} from 'node:fs';
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const page=await browser.newPage({viewport:{width:1440,height:900}});
 const errors=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
@@ -27,7 +27,36 @@ try{
  for(const scene of scenes){await page.evaluate(s=>window.__registered.snapshot.restore(s),scene.snapshot);const state=await page.evaluate(()=>window.RacingDiagnostics.getState());assert.ok(state.gpu&&state.world.visibleTriangles>0&&state.world.visibleTriangles<=state.world.totalTriangles);if(scene.name==='bridge')assert.ok(state.car.height>26);if(scene.name==='tunnel')assert.equal(state.car.sector,'tunnel');await canvas.screenshot({path:'artifacts/sector-'+scene.name+'.png'});}
  await page.evaluate(()=>window.__registered.recording.prepareRestart());assert.equal(await page.evaluate(()=>window.RacingDiagnostics.getState().car.time),0);
  await page.evaluate(()=>window.__registered.recording.launch());assert.equal(await page.evaluate(()=>window.RacingDiagnostics.getState().phase),'intro');
- const snap=await page.evaluate(()=>window.__registered.snapshot.save());snap.settings.ratio='9:16';await page.evaluate(s=>window.__registered.snapshot.restore(s),snap);await checkLandscape();assert.equal(await page.evaluate(()=>window.RacingDiagnostics.getState().paused),true);
+ const snap=await page.evaluate(()=>window.__registered.snapshot.save());snap.settings.ratio='9:16';await page.evaluate(s=>window.__registered.snapshot.restore(s),snap);await checkLandscape();assert.equal(await page.evaluate(()=>window.RacingDiagnostics.getState().paused),true);assert.equal(await page.evaluate(()=>window.RacingDiagnostics.getState().motion.active),false);
  await page.evaluate(()=>window.__registered.scene.setHostedUI(false));assert.equal(await page.locator('#controls').isVisible(),true);
+ // Deterministic GPU comparison at identical simulation poses, with and without speed FX.
+ // A separate small canvas avoids changing the running SDK scene or capture dimensions.
+ const compare=await page.evaluate(async()=>{
+  const {Track,Vehicle,Driver,DT}=await import('/game/physics.mjs'),{Renderer}=await import('/game/renderer.mjs');
+  const t=new Track(),v=new Vehicle(t),d=new Driver(t),runs=[];let boostPose=null,positions=[];
+  for(let i=0;i<120*100;i++){v.step(d.update(v,DT),DT);if(i%2===0){if(v.s>250&&v.s<345&&v.speed>56&&!v.boosting)positions.push({...v});else if(positions.length){runs.push(positions);positions=[];}}if(v.boosting&&v.speed>43&&!boostPose)boostPose={...v};}
+  if(positions.length)runs.push(positions);const longest=runs.sort((a,b)=>b.length-a.length)[0]||[];if(longest.length<20||!boostPose)throw Error('No high-speed and boost samples');
+  const middle=Math.floor(longest.length/2),segment=longest.slice(middle-10,middle+10);
+  const c=document.createElement('canvas'),ren=new Renderer(c,t);ren.resize(640,360);
+  function pixels(){const p=new Uint8Array(c.width*c.height*4);ren.gl.readPixels(0,0,c.width,c.height,ren.gl.RGBA,ren.gl.UNSIGNED_BYTE,p);return p;}
+  function renderSequence(fx){ren.reset();for(const p of segment)ren.render(p,1/60,'chase',fx,true);const image=pixels(),png=c.toDataURL('image/png').split(',')[1];ren.gl.bindFramebuffer(ren.gl.FRAMEBUFFER,ren.targets.scene.fbo);const mask=pixels();ren.gl.bindFramebuffer(ren.gl.FRAMEBUFFER,null);return {pixels:image,mask,stats:{...ren.motionStats},png};}
+  const yes=renderSequence(true),no=renderSequence(false);
+  let edgeSum=0,edgeN=0,centerSum=0,centerN=0,edgeChanged=0;
+  for(let y=12;y<c.height-12;y+=2)for(let x=8;x<c.width-8;x+=2){const i=(y*c.width+x)*4,delta=(Math.abs(yes.pixels[i]-no.pixels[i])+Math.abs(yes.pixels[i+1]-no.pixels[i+1])+Math.abs(yes.pixels[i+2]-no.pixels[i+2]))/3;
+   if(x<c.width*.22||x>c.width*.78){edgeSum+=delta;edgeN++;if(delta>3)edgeChanged++;}
+   else if(yes.mask[i+3]<40&&no.mask[i+3]<40){centerSum+=delta;centerN++;}
+  }
+  ren.reset();ren.render(segment[0],1/60,'chase',true,true);const first=ren.motionStats.active;ren.render(segment[1],1/60,'chase',true,true);const second=ren.motionStats.active;ren.render(segment[2],1/60,'side',true,true);const cut=ren.motionStats.active;ren.render(segment[3],1/60,'side',true,false);const pause=ren.motionStats.active;ren.resize(480,270);ren.render(segment[4],1/60,'chase',true,true);const resized=ren.motionStats.active;
+  ren.resize(640,360);ren.reset();const boostFrames=[];const v2=new Vehicle(t),d2=new Driver(t);for(let i=0;i<120*120;i++){v2.step(d2.update(v2,DT),DT);if(i%2===0){if(v2.boosting&&v2.speed>43){boostFrames.push({...v2});if(boostFrames.length===32)break;}else if(boostFrames.length>=20)break;else if(boostFrames.length)boostFrames.length=0;}}if(boostFrames.length<20)throw Error('No continuous boost sample');
+  for(const p of boostFrames)ren.render(p,1/60,'chase',true,true);
+  const boostPng=c.toDataURL('image/png').split(',')[1],boostStats={...ren.motionStats},glError=ren.gl.getError();
+  ren.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return {yes:yes.png,no:no.png,boost:boostPng,yesStats:yes.stats,noStats:no.stats,boostStats,edgeMean:edgeSum/edgeN,centerMean:centerSum/Math.max(1,centerN),carMaskSamples:centerN,edgeChanged:edgeChanged/edgeN,first,second,cut,pause,resized,glError};
+ });
+ assert.equal(compare.yesStats.active,true);assert.equal(compare.noStats.active,false);assert.equal(compare.first,false);assert.equal(compare.second,true);assert.equal(compare.cut,false);assert.equal(compare.pause,false);assert.equal(compare.resized,false);assert.equal(compare.glError,0);
+ assert.ok(compare.edgeChanged>.025,'peripheral motion must visibly alter pixels');assert.ok(compare.carMaskSamples>50,'car mask must contain visible geometry');assert.ok(compare.edgeMean>compare.centerMean,'car region should remain sharper than the edges');
+ assert.ok(compare.boostStats.boost>.45);
+ for(const [name,data] of [['speed-fx-on',compare.yes],['speed-fx-off',compare.no],['nitro-fx',compare.boost]])writeFileSync('artifacts/'+name+'.png',Buffer.from(data,'base64'));
+ console.log('Motion comparison',JSON.stringify({edgeMean:compare.edgeMean,centerMean:compare.centerMean,edgeChanged:compare.edgeChanged,stats:compare.yesStats,boost:compare.boostStats}));
  assert.deepEqual(errors,[]);console.log('Browser smoke passed; GPU, hosted controls, lifecycle and snapshots exercised.');
 }finally{await browser.close();}

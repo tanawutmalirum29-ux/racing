@@ -53,16 +53,24 @@ function rounded(x,y,w,h,r,col){ctx.fillStyle=col;ctx.beginPath();ctx.roundRect(
 function panel(x,y,w,h){rounded(x,y,w,h,12,'rgba(6,13,26,.64)');}
 function minimap(x,y,w,h){const ns=track.nodes;let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;for(const p of ns){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);}const s=Math.min(w/(maxX-minX),h/(maxZ-minZ)),ox=x+(w-(maxX-minX)*s)/2,oy=y+(h-(maxZ-minZ)*s)/2;const px=p=>ox+(p.x-minX)*s,py=p=>oy+(p.z-minZ)*s;ctx.beginPath();for(let i=0;i<=ns.length;i+=5){const p=ns[i%ns.length];i?ctx.lineTo(px(p),py(p)):ctx.moveTo(px(p),py(p));}ctx.closePath();ctx.lineWidth=3;ctx.strokeStyle='rgba(235,245,255,.60)';ctx.stroke();ctx.fillStyle=accent;ctx.beginPath();ctx.arc(px(car),py(car),4.5,0,Math.PI*2);ctx.fill();}
 function drawSpeedLines(w,h){
+ // Periphery only; world-space camera motion supplies the principal speed cue.
  if(!settings.effects||phase!=='running'||paused)return;
- const fast=clamp((car.speed-27)/42,0,1),boost=car.boosting?1:0,strength=clamp(fast*.68+boost*.45,0,1);if(strength<.025)return;
- const cx=w*.5,cy=h*.44;ctx.save();ctx.lineCap='round';
- for(let i=0;i<38;i++){
-  const a=i*2.399963+(i%4)*.13,f=(i*.173+car.progress*.0085)%1;
-  const dx=Math.cos(a),dy=Math.sin(a),x=cx+dx*w*(.28+f*.31),y=cy+dy*h*(.25+f*.43);
-  if(x>w*.22&&x<w*.78)continue;
-  const len=(.012+f*.085)*strength*(boost?1.18:1);
-  ctx.strokeStyle='rgba('+(i%6===0?'255,199,146':'175,224,255')+','+(strength*f*(boost?.43:.26))+')';
-  ctx.lineWidth=Math.max(.55,w*(i%5===0?.0017:.0008));ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx*w*len,y+dy*h*len);ctx.stroke();
+ const motion=renderer?.motionStats;if(!motion?.active)return;
+ const boost=motion.boost,strength=clamp(motion.strength,0,1.2),fast=clamp((car.speed-20)/45,0,1);
+ if(strength<.04)return;
+ const cx=w*(.5-clamp(car.slip,-.6,.6)*.065),cy=h*.44;
+ ctx.save();ctx.lineCap='round';
+ for(let i=0;i<42;i++){
+  const a=i*2.399963+(i%5)*.061,dx=Math.cos(a),dy=Math.sin(a);
+  if(Math.abs(dx)<.53)continue;
+  const f=((i*.173+car.progress*(.009+(i%3)*.002))%1+1)%1;
+  const x=cx+dx*w*(.24+f*.37),y=cy+dy*h*(.23+f*.44);
+  if(x>w*.18&&x<w*.82||x<0||x>w||y<0||y>h)continue;
+  const len=(.018+f*.125)*strength*(.7+boost*.42),fade=Math.sin(Math.PI*f)*(.24+boost*.14);
+  const tint=i%7===0?'255,199,146':i%5===0?'113,165,255':'197,237,255';
+  const x1=x+dx*w*len,y1=y+dy*h*len;
+  const g=ctx.createLinearGradient(x,y,x1,y1);g.addColorStop(0,'rgba('+tint+',0)');g.addColorStop(.75,'rgba('+tint+','+(fade*strength*fast)+')');g.addColorStop(1,'rgba('+tint+',0)');
+  ctx.strokeStyle=g;ctx.lineWidth=i%6===0?1.65:.80;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x1,y1);ctx.stroke();
  }
  ctx.restore();
 }
@@ -88,7 +96,7 @@ function drawHud(){const W=canvas.width,H=canvas.height,u=H/540,w=W/u,h=540;ctx.
  if(phase==='finished'){const pw=450,ph=186,xx=(w-pw)/2,yy=h*.21;panel(xx,yy,pw,ph);line(xx+20,yy+13,pw-40,2,accent);text('TEST COMPLETE',w/2,yy+37,28,white,'center',850);text('NEON RUSH  /  '+settings.laps+' LAP'+(settings.laps>1?'S':''),w/2,yy+65,12,accent,'center',700);text(timeStr(finishedTime),w/2,yy+100,31,white,'center',800);text(Math.round(car.maxSpeed*3.6)+' KM/H TOP SPEED  ·  '+car.wallHits+' IMPACTS',w/2,yy+133,12,'#c4d4df','center',700);text(Math.round(car.driftTime)+'S DRIFT TIME',w/2,yy+156,11,'#c4d4df','center',700);}
  ctx.restore();}
 function render(dt){if(!renderer||error){ctx.fillStyle='#101827';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.scale(canvas.height/540,canvas.height/540);text('NITRO FURY',480,80,25,white,'center');text('WebGL 2 unavailable',480,116,17,'#ffbfad','center');ctx.restore();return;}
- const mode=phase==='ready'&&!prepared?'orbit':phase==='intro'&&introTime<1.25?'orbit':settings.camera;renderer.render(car,dt,mode,settings.effects);ctx.drawImage(surface,0,0,canvas.width,canvas.height);drawHud();}
+ const mode=phase==='ready'&&!prepared?'orbit':phase==='intro'&&introTime<1.25?'orbit':settings.camera;renderer.render(car,dt,mode,settings.effects,!paused&&phase==='running');ctx.drawImage(surface,0,0,canvas.width,canvas.height);drawHud();}
 function tick(now){raf=requestAnimationFrame(tick);const dt=last?clamp((now-last)/1000,0,.05):1/60;last=now;frames++;fpsT+=dt;if(fpsT>=.75){fps=frames/fpsT;fpsT=0;frames=0;}
  if(!paused&&!error){if(phase==='intro'){introTime+=dt;if(introTime>=3.45){phase='running';accumulator=0;syncUI();}}else if(phase==='running'){accumulator+=dt*settings.timeScale;let steps=0;while(accumulator>=DT&&steps<16){const cmd=driver.update(car,DT,{intensity:settings.intensity,drift:settings.drift,boost:settings.boost});car.step(cmd,DT);renderer.effects(car,DT,settings.effects);accumulator-=DT;steps++;if(car.lap>=settings.laps){finishedTime=car.time;phase='finished';paused=true;accumulator=0;syncUI();break;}}}}
  render(dt);audio.update(car,(!paused&&(phase==='running'||phase==='intro')),settings.volume);
@@ -99,4 +107,4 @@ surface.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;e
 try{register();}catch(e){console.error('SimVerse registration',e);}
 syncUI();raf=requestAnimationFrame(tick);
 // Small, read-only diagnostic surface for browser smoke tests and developers.
-window.RacingDiagnostics=Object.freeze({getState:()=>({phase,paused,error,car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,slip:car.slip,s:car.s,height:track.at(car.s).height,sector:sectorAt(car.s,track.length).id},canvas:{width:canvas.width,height:canvas.height},gpu:!!renderer&&!error,registered,fps,world:renderer?{...renderer.worldStats}:null})});
+window.RacingDiagnostics=Object.freeze({getState:()=>({phase,paused,error,car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,slip:car.slip,s:car.s,height:track.at(car.s).height,sector:sectorAt(car.s,track.length).id},canvas:{width:canvas.width,height:canvas.height},gpu:!!renderer&&!error,registered,fps,world:renderer?{...renderer.worldStats}:null,motion:renderer?{...renderer.motionStats}:null})});
