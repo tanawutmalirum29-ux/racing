@@ -1,12 +1,18 @@
 # Racing — Nitro Fury
 
-Phase 01 / version 0.1.2: a fully autonomous, single-car arcade racing test on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and synthesized engine audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+Phase 01 / version 0.1.3: a fully autonomous, single-car arcade racing test on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and synthesized engine audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
 
 ## Neon Rush — Midnight Express
 
 - 2.374 km horizontal centerline, grade-aware physics, continuous 27.8 m elevation profile, skyline ramp, elevated expressway, cable-stayed Aurora Bridge, river, descent ramp, secondary crossing roads and Metro Tunnel. Auxiliary roads are scenic, not alternate AI routes.
-- Procedural night city with architectural silhouettes, emissive facade windows, readable world-space signs, close guardrails/reflectors, wet-road lighting, local vehicle lighting, quarter-resolution bloom and speed-dependent peripheral blur. Geometry is spatially partitioned and frustum-culled. This is stylized lighting, not ray tracing or physically accurate reflections.
+- Procedural night city with architectural silhouettes, emissive facade windows, readable world-space signs, close guardrails/reflectors, wet-road lighting, local vehicle lighting, quarter-resolution bloom and depth-reprojected camera motion blur. Geometry is spatially partitioned and frustum-culled. This is stylized lighting, not ray tracing or physically accurate reflections.
 - Lower, road-aware chase camera with dynamic FOV; side/orbit framing avoids camera clipping in tested trajectories. Faster acceleration preserves the horizontal racing line and adds gravity along grade. Capture remains landscape-only.
+
+## Perceptual speed pass (v0.1.3)
+
+- Camera motion vectors are reconstructed from scene depth, the inverse current view-projection matrix and the previous camera matrix. Motion blur depends on actual camera displacement and frame interval, with stronger near-field/peripheral streaks and a bounded shutter. The car is marked in scene alpha and excluded from blur taps. No accumulated frame trails; history is invalidated on camera cuts, pause, reset, snapshot restoration and quality changes.
+- Near-field reflector panels, road studs, shoulder stripes, tunnel light ribs, clearer rear/brake emitters, longer two-stage nitro flames, dynamic boost FOV and wind audio work together. The existing Effects toggle disables motion blur, speed streaks and nitro visuals without disabling basic city illumination. The physics speed is unchanged.
+- Chromium CI includes paired on/off GPU images at identical high-speed physics poses, pixel difference checks and boost/history lifecycle verification. Real-device FPS and visual comfort still require testing.
 
 ## Launch
 
