@@ -2,6 +2,7 @@ import {Track,Vehicle,Driver,DT,clamp,sectorAt} from './physics.mjs';
 import {Renderer} from './renderer.mjs';
 import {RaceAudio} from './audio.mjs';
 import {BOOST_RULES,BOOST_STATE_KEYS,boostInitial,miniReady,nitroReady,validateBoostSnapshot} from './boost.mjs';
+import {driveHudLayout} from './hud-layout.mjs';
 const $=id=>document.getElementById(id);
 const canvas=$('game'),surface=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false});
 const track=new Track(),car=new Vehicle(track),driver=new Driver(track);
@@ -82,37 +83,40 @@ function drawSpeedLines(w,h){
 }
 // Game-style input monitor. These are read-only representations of actual driver commands.
 function keyFrame(x,y,w,h,color,pressed,available=true){const fill=pressed?color:available?'rgba(14,26,44,.83)':'rgba(13,19,29,.63)';rounded(x,y,w,h,12,fill);ctx.beginPath();ctx.roundRect(x+.6,y+.6,w-1.2,h-1.2,11.4);ctx.strokeStyle=pressed?'#f2fbff':available?color:'rgba(145,164,187,.24)';ctx.lineWidth=pressed?2:1.35;ctx.stroke();}
-function arrowKey(x,y,dir,pressed){keyFrame(x,y,60,54,'#61d9ff',pressed);ctx.save();ctx.translate(x+30,y+27);ctx.fillStyle=pressed?'#0a263b':'#e0f4ff';ctx.beginPath();ctx.moveTo(dir*13,0);ctx.lineTo(-dir*5,-13);ctx.lineTo(-dir*5,-6);ctx.lineTo(-dir*14,-6);ctx.lineTo(-dir*14,6);ctx.lineTo(-dir*5,6);ctx.lineTo(-dir*5,13);ctx.closePath();ctx.fill();ctx.restore();}
+function arrowKey(box,dir,pressed){const {x,y,w,h}=box;keyFrame(x,y,w,h,'#61d9ff',pressed);ctx.save();ctx.translate(x+w/2,y+h/2);ctx.fillStyle=pressed?'#0a263b':'#e0f4ff';ctx.beginPath();ctx.moveTo(dir*16,0);ctx.lineTo(-dir*5,-15);ctx.lineTo(-dir*5,-7);ctx.lineTo(-dir*17,-7);ctx.lineTo(-dir*17,7);ctx.lineTo(-dir*5,7);ctx.lineTo(-dir*5,15);ctx.closePath();ctx.fill();ctx.restore();}
 function smallPip(x,y,filled,color){rounded(x,y,15,5,2,filled?color:'rgba(160,177,193,.25)');}
 function drawDriveHUD(w,h){
  const c=car,cmd=driver.command,running=phase==='running',steer=running?cmd.steer:0;
- const x=26,y=h-85,miniX=w-208,nitroX=w-111,readyW=settings.boost&&miniReady(c),readyC=settings.boost&&nitroReady(c);
- const warm='#ffbf65',blue='#68d7ff',violet='#d4adff';
- text('AUTO INPUT',x,y-24,10,'#a4b7cb','left',750);
- text(c.driftStage==='ENTRY'?'DRIFT ENTRY':c.driftStage==='DRIFT'?'CHARGING':c.driftStage==='RECOVER'?'COUNTERSTEER':c.driftStage==='EXIT'?'DRIFT EXIT':'GRIP',x+218,y-24,10,c.driftStage==='DRIFT'?warm:blue,'right',750);
- arrowKey(x,y,-1,steer<-.035);arrowKey(x+68,y,1,steer>.035);
- keyFrame(x+136,y,80,54,warm,running&&cmd.drift,settings.drift);
- // Drift glyph: tire marks and a directional sweep.
- ctx.save();ctx.translate(x+176,y+18);ctx.strokeStyle=running&&cmd.drift?'#30200e':warm;ctx.lineWidth=2.4;ctx.lineCap='round';for(const o of [-5,5]){ctx.beginPath();ctx.moveTo(o-8,7);ctx.quadraticCurveTo(o-11,-2,o+8,-7);ctx.stroke();}ctx.restore();
- text('DRIFT',x+176,y+40,10,running&&cmd.drift?'#30200e':white,'center',850);
- const gas=running?clamp(c.throttle,0,1):0,brake=running?clamp(c.brake,0,1):0;
- text('GAS',x,y+66,9,'#aec3d6','left',750);rounded(x+28,y+62,73,5,2,'rgba(160,177,193,.20)');if(gas>0)rounded(x+28,y+62,73*gas,5,2,blue);
- text('BRAKE',x+116,y+66,9,'#aec3d6','left',750);rounded(x+157,y+62,59,5,2,'rgba(160,177,193,.20)');if(brake>0)rounded(x+157,y+62,59*brake,5,2,'#ff788a');
- const wp=c.miniPulse>0&&settings.boost,cp=c.nitroPulse>0&&settings.boost,activeW=c.miniRemaining>0,activeC=c.nitroRemaining>0;
- keyFrame(miniX,y-8,81,61,warm,wp,readyW||activeW);
- text('W',miniX+40.5,y+10,23,wp?'#30200e':readyW||activeW?warm:'#8291a4','center',900);
- text(activeW?c.miniRemaining.toFixed(1)+'s':readyW?'READY':c.miniCharges?'WAIT':'MINI',miniX+40.5,y+32,10,wp?'#30200e':readyW||activeW?white:'#8191a3','center',800);
- for(let j=0;j<2;j++)smallPip(miniX+23+j*19,y+43,j<c.miniCharges,wp?'#4c3418':warm);
- keyFrame(nitroX,y-15,85,68,blue,cp,readyC||activeC);
- text('C',nitroX+42.5,y+5,28,cp?'#082d46':readyC||activeC?blue:'#8291a4','center',900);
- text(activeC?c.nitroRemaining.toFixed(1)+'s':readyC?'READY':'NITRO',nitroX+42.5,y+30,11,cp?'#082d46':readyC||activeC?white:'#8191a3','center',800);
- for(let j=0;j<2;j++)smallPip(nitroX+25+j*19,y+43,j<c.nitroStock,cp?'#124b69':blue);
- const bx=miniX,by=y+64,bw=182,charge=c.nitroStock>=BOOST_RULES.maxStock?1:clamp(c.boost,0,1);
- text('CHARGE',bx,by-3,9,c.chargePulse>0?white:'#a4b7cb','left',750);
- text(c.nitroStock>=BOOST_RULES.maxStock?'FULL':Math.round(charge*100)+'%',bx+bw,by-3,9,blue,'right',800);
- rounded(bx,by+4,bw,6,3,'rgba(160,177,193,.24)');
- if(charge>.001){const g=ctx.createLinearGradient(bx,0,bx+bw,0);g.addColorStop(0,'#2475e5');g.addColorStop(1,blue);rounded(bx,by+4,bw*charge,6,3,g);}
- if(c.miniWindow>0&&c.miniCharges>0){const f=clamp(c.miniWindow/BOOST_RULES.miniWindow,0,1);rounded(miniX,y-13,81,3,1.5,'rgba(255,191,101,.20)');rounded(miniX,y-13,81*f,3,1.5,warm);}
+ const l=driveHudLayout(w,h),{left,right,mini,nitro,drift,stage,charge,pedals}=l;
+ const readyW=settings.boost&&miniReady(c),readyC=settings.boost&&nitroReady(c),warm='#ffbf65',blue='#68d7ff',violet='#d4adff';
+ // Left thumb: steering only. No drift or throttle buttons on this side.
+ text('AUTO STEER',left.x,left.y-15,10,'#a4b7cb','left',750);
+ arrowKey(left,-1,steer<-.035);arrowKey(right,1,steer>.035);
+ // Right thumb: W and C are separated above a larger drift button.
+ const wp=c.miniPulse>0&&settings.boost,cp=c.nitroPulse>0&&settings.boost,activeW=c.miniRemaining>0,activeC=c.nitroRemaining>0,dp=running&&cmd.drift;
+ const mc=mini.x+mini.w/2,nc=nitro.x+nitro.w/2,dc=drift.x+drift.w/2;
+ keyFrame(mini.x,mini.y,mini.w,mini.h,warm,wp,readyW||activeW);
+ text('W',mc,mini.y+16,24,wp?'#30200e':readyW||activeW?warm:'#8291a4','center',900);
+ text(activeW?c.miniRemaining.toFixed(1)+'s':readyW?'READY':c.miniCharges?'WAIT':'MINI',mc,mini.y+36,10,wp?'#30200e':readyW||activeW?white:'#8191a3','center',800);
+ for(let j=0;j<2;j++)smallPip(mc-17+j*19,mini.y+48,j<c.miniCharges,wp?'#4c3418':warm);
+ keyFrame(nitro.x,nitro.y,nitro.w,nitro.h,blue,cp,readyC||activeC);
+ text('C',nc,nitro.y+17,27,cp?'#082d46':readyC||activeC?blue:'#8291a4','center',900);
+ text(activeC?c.nitroRemaining.toFixed(1)+'s':readyC?'READY':'NITRO',nc,nitro.y+39,11,cp?'#082d46':readyC||activeC?white:'#8191a3','center',800);
+ for(let j=0;j<2;j++)smallPip(nc-17+j*19,nitro.y+52,j<c.nitroStock,cp?'#124b69':blue);
+ if(c.miniWindow>0&&c.miniCharges>0){const f=clamp(c.miniWindow/BOOST_RULES.miniWindow,0,1);rounded(mini.x,mini.y-5,mini.w,3,1.5,'rgba(255,191,101,.20)');rounded(mini.x,mini.y-5,mini.w*f,3,1.5,warm);}
+ keyFrame(drift.x,drift.y,drift.w,drift.h,warm,dp,settings.drift);
+ ctx.save();ctx.translate(dc-35,drift.y+30);ctx.strokeStyle=dp?'#30200e':settings.drift?warm:'#8191a3';ctx.lineWidth=2.7;ctx.lineCap='round';for(const o of [-5,5]){ctx.beginPath();ctx.moveTo(o-8,8);ctx.quadraticCurveTo(o-11,-2,o+8,-8);ctx.stroke();}ctx.restore();
+ text('DRIFT',dc+12,drift.y+30,15,dp?'#30200e':settings.drift?white:'#8191a3','center',850);
+ const st=c.driftStage==='ENTRY'?'ENTRY':c.driftStage==='DRIFT'?'DRIFT':c.driftStage==='RECOVER'?'RECOVER':c.driftStage==='EXIT'?'EXIT':'GRIP';
+ text('DRIVE',stage.x,stage.y+18,9,'#a4b7cb','left',750);text(st,stage.x,stage.y+34,10,dp?warm:blue,'left',850);
+ const gas=running?clamp(c.throttle,0,1):0,brake=running?clamp(c.brake,0,1):0,px=pedals.x,py=pedals.y;
+ text('GAS',px,py,9,'#aec3d6','left',750);rounded(px+26,py-2.5,56,5,2,'rgba(160,177,193,.20)');if(gas>0)rounded(px+26,py-2.5,56*gas,5,2,blue);
+ text('BRAKE',px+94,py,9,'#aec3d6','left',750);rounded(px+133,py-2.5,51,5,2,'rgba(160,177,193,.20)');if(brake>0)rounded(px+133,py-2.5,51*brake,5,2,'#ff788a');
+ const full=c.nitroStock>=BOOST_RULES.maxStock,fraction=full?1:clamp(c.boost,0,1);
+ text('CHARGE',charge.x,charge.y-8,10,c.chargePulse>0?white:'#a4b7cb','left',750);
+ text(full?'FULL':Math.round(fraction*100)+'%',charge.x+charge.w,charge.y-8,10,blue,'right',800);
+ rounded(charge.x,charge.y,charge.w,charge.h,3,'rgba(160,177,193,.24)');
+ if(fraction>.001){const g=ctx.createLinearGradient(charge.x,0,charge.x+charge.w,0);g.addColorStop(0,'#2475e5');g.addColorStop(1,blue);rounded(charge.x,charge.y,charge.w*fraction,charge.h,3,g);}
  // Combo banner at the top, away from the vehicle silhouette; reflects actual accepted presses.
  if(c.comboBanner>0&&running){const color=c.combo==='BEST CWW'?violet:c.combo==='NITRO'?blue:c.combo==='MINI BOOST'||c.combo==='WW'?warm:blue;
   const fade=clamp(c.comboBanner/.30,0,1);ctx.save();ctx.globalAlpha=fade;const cx=w*.5;
@@ -132,9 +136,10 @@ function drawHud(){const W=canvas.width,H=canvas.height,u=H/540,w=W/u,h=540;ctx.
  if(phase==='running'){minimap(w-144,top+62,108,78);text(timeStr(car.time),margin,top+63,15,'#d4e3ed','left',600);text(sectorAt(car.s,track.length).name,margin,top+81,10,accent,'left',750);}
  // Preserve the central road and car. Instruments and input monitor stay at the corners.
  const bx=w-208,bw=182,x=bx+bw/2;
- const bgrad=ctx.createLinearGradient(0,h-192,0,h);bgrad.addColorStop(0,'rgba(5,9,17,0)');bgrad.addColorStop(1,'rgba(5,9,17,.58)');ctx.fillStyle=bgrad;ctx.fillRect(0,h-192,w,192);
- const speedY=settings.inputHud?h-153:h-93;
- text(Math.round(car.speed*3.6),x,speedY,45,white,'center',850);text('KM/H  ·  G'+car.gear,x,speedY+30,12,'#c6d7e7','center',700);
+ const bgrad=ctx.createLinearGradient(0,h-115,0,h);bgrad.addColorStop(0,'rgba(5,9,17,0)');bgrad.addColorStop(1,'rgba(5,9,17,.48)');ctx.fillStyle=bgrad;ctx.fillRect(0,h-115,w,115);
+ if(settings.inputHud){const side=ctx.createLinearGradient(w-245,0,w,0);side.addColorStop(0,'rgba(5,9,17,0)');side.addColorStop(1,'rgba(5,9,17,.42)');ctx.fillStyle=side;ctx.fillRect(w-245,h-260,245,260);}
+ const speedPos=settings.inputHud?driveHudLayout(w,h).speed:{x,y:h-93};
+ text(Math.round(car.speed*3.6),speedPos.x,speedPos.y,settings.inputHud?39:45,white,'center',850);text('KM/H  ·  G'+car.gear,speedPos.x,speedPos.y+27,12,'#c6d7e7','center',700);
  if(settings.inputHud)drawDriveHUD(w,h);else{
   const by=h-43;rounded(bx,by,bw,6,3,'rgba(180,215,238,.23)');if(car.boost>.002)rounded(bx,by,bw*car.boost,6,3,accent);text('NITRO ×'+car.nitroStock+'  ·  W ×'+car.miniCharges,x,by+16,10,accent,'center',800);
   if(car.comboBanner>0)text(car.combo,margin,h-40,18,accent,'left',850);
@@ -158,4 +163,4 @@ surface.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;e
 try{register();}catch(e){console.error('SimVerse registration',e);}
 syncUI();raf=requestAnimationFrame(tick);
 // Small, read-only diagnostic surface for browser smoke tests and developers.
-window.RacingDiagnostics=Object.freeze({getState:()=>({phase,paused,error,car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,slip:car.slip,s:car.s,height:track.at(car.s).height,sector:sectorAt(car.s,track.length).id,boost:{charge:car.boost,stock:car.nitroStock,nitroRemaining:car.nitroRemaining,miniRemaining:car.miniRemaining,miniCharges:car.miniCharges,miniWindow:car.miniWindow,miniReady:miniReady(car),nitroReady:nitroReady(car),power:car.boostPower,stage:car.driftStage,sequence:car.comboSequence,combo:car.combo,miniPulse:car.miniPulse,nitroPulse:car.nitroPulse,miniCount:car.miniCount,nitroCount:car.nitroCount,comboWW:car.comboWW,comboCWW:car.comboCWW,comboWCW:car.comboWCW}},input:{...driver.command},inputHud:settings.inputHud,technique:settings.technique,canvas:{width:canvas.width,height:canvas.height},gpu:!!renderer&&!error,registered,fps,world:renderer?{...renderer.worldStats}:null,motion:renderer?{...renderer.motionStats}:null})});
+window.RacingDiagnostics=Object.freeze({getState:()=>({phase,paused,error,car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,slip:car.slip,s:car.s,height:track.at(car.s).height,sector:sectorAt(car.s,track.length).id,boost:{charge:car.boost,stock:car.nitroStock,nitroRemaining:car.nitroRemaining,miniRemaining:car.miniRemaining,miniCharges:car.miniCharges,miniWindow:car.miniWindow,miniReady:miniReady(car),nitroReady:nitroReady(car),power:car.boostPower,stage:car.driftStage,sequence:car.comboSequence,combo:car.combo,miniPulse:car.miniPulse,nitroPulse:car.nitroPulse,miniCount:car.miniCount,nitroCount:car.nitroCount,comboWW:car.comboWW,comboCWW:car.comboCWW,comboWCW:car.comboWCW}},input:{...driver.command},inputHud:settings.inputHud,hudLayout:settings.hud&&settings.inputHud?driveHudLayout(960,540):null,technique:settings.technique,canvas:{width:canvas.width,height:canvas.height},gpu:!!renderer&&!error,registered,fps,world:renderer?{...renderer.worldStats}:null,motion:renderer?{...renderer.motionStats}:null})});
