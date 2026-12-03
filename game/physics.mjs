@@ -27,15 +27,18 @@ export class Vehicle {
   const vn=this.vx*nx+this.vz*nz;
   if(wallSamples)wallSamples.push({nx,nz,normalSpeed:Math.max(0,vn),tangentSpeed:Math.abs(this.vx*nz-this.vz*nx)});
   if(vn<=0) return;
-  const retain=vn>1.8 ? clamp(.95-vn*.018,.62,.92) : Math.exp(-.004*vn);
+  // Gentle tangential rubbing is cheap. A real impact still costs momentum,
+  // so deliberately hitting a barrier cannot be faster than a clean line.
+  const retain=vn>1.8 ? clamp(.84-vn*.036,.40,.82) : Math.exp(-.004*vn);
   this.vx=(this.vx-nx*vn*1.06)*retain;
   this.vz=(this.vz-nz*vn*1.06)*retain;
-  if(vn>1.8) this.yawRate*=.80;
+  if(vn>1.8) this.yawRate*=.70;
   if(vn>1.8 && this.wallCooldown===0){
    this.wallHits++;
    this.wallCooldown=.7;
    this.wallImpact=clamp(vn/16,0,.8);
-   if(vn>4.5){this.padRemaining=this.landingRemaining=this.airRemaining=0;interruptBoost(this);}
+   this.padRemaining=this.landingRemaining=this.airRemaining=0;
+   interruptBoost(this);
   }
  }
  collide(q,wallSamples=null) {

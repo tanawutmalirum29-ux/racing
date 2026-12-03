@@ -145,3 +145,17 @@ test('arcade balance: low ordinary collision and scrape damage; pinned scrape is
  for(let i=0;i<120*4;i++)r.damage(r.player,[w],DT,false);
  assert.ok(r.player.hp>=75&&r.player.hp<=85&&r.player.deaths===0);
 });
+
+test('light tangential wall rub preserves speed and boost; real wall impact costs momentum',()=>{
+ const c=new Vehicle(track);
+ c.vx=.6;c.vz=30;c.yawRate=.2;c.nitroRemaining=1;
+ c.hitWall(1,0,.01);
+ assert.ok(c.vz>29.8&&Math.abs(c.vx)<.1);
+ assert.equal(c.nitroRemaining,1);assert.equal(c.wallHits,0);
+ c.vx=12;c.vz=30;c.yawRate=.4;c.nitroRemaining=1;
+ c.hitWall(1,0,.01);
+ assert.ok(c.vz<20&&Math.abs(c.vx)<1);
+ assert.ok(c.yawRate>.2&&c.yawRate<.4);
+ assert.equal(c.nitroRemaining,0);assert.equal(c.wallHits,1);
+ assert.ok(impactDamage(12,true)<10);
+});
