@@ -1,6 +1,6 @@
 # Racing — Nitro Fury
 
-Phase 01 / version 0.1.3: a fully autonomous, single-car arcade racing test on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and synthesized engine audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+Phase 01 / version 0.1.4: a fully autonomous, single-car arcade racing test on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and synthesized engine audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
 
 ## Neon Rush — Midnight Express
 
@@ -14,6 +14,18 @@ Phase 01 / version 0.1.3: a fully autonomous, single-car arcade racing test on N
 - Near-field reflector panels, road studs, shoulder stripes, tunnel light ribs, clearer rear/brake emitters, longer two-stage nitro flames, dynamic boost FOV and wind audio work together. The existing Effects toggle disables motion blur, speed streaks and nitro visuals without disabling basic city illumination. The physics speed is unchanged.
 - Chromium CI includes paired on/off GPU images at identical high-speed physics poses, pixel difference checks and boost/history lifecycle verification. Real-device FPS and visual comfort still require testing.
 
+## Boost mechanics and input HUD (v0.1.4)
+
+Single-car autonomous driving remains the focus. Inspired by the input-order concepts in Garena Speed Drifters (Double Boost, CWW, WCW); numeric parameters are Nitro Fury's own arcade tuning, not extracted original game constants.
+
+- W is Mini Boost. A controlled drift earns one or two opportunities; the window is 1.95 s, each burst lasts 0.64 s, and repeat presses must be separated by at least 0.38 s. Best CWW requires W-to-W spacing 0.55–0.85 s.
+- C consumes one of at most two stored nitro tanks (3 s). The fractional charge gauge is earned only during qualifying commanded drift; passive tire slip alone cannot fill it. Holding C cannot consume another tank. A wall impact clears the current boost and mini opportunities without refund.
+- WW, CW, CWW, BEST CWW and WCW are classified from accepted input events; Best CWW gets extra overlapping thrust; WCW adds 0.42 s to the nitro duration. The AI plans braking and exit distance, chooses legal input timing and can fall back to simpler moves. The technique option is a preference, not a forced scripted award.
+- Mini is amber, nitro blue, overlap violet. Camera/wind/exhaust strength scales with the active combination. The English canvas HUD shows actual steering/drift input, gas/brake, W/C readiness, charge/stock, active timers and the accepted combo sequence. It is a read-only bot-input visualization, not manual controls. Toggle it independently from the Thai control panel or Hosted UI.
+- v2 snapshots include the new resources/timers and input state; a v1 snapshot can be accepted by the restore function with fresh boost resources. The SDK schema changes to racing.phase01.v2. Capture remains 1920×1080 landscape.
+- Boost thrust is an explicit arcade assist, applied separately from the rear-tire friction budget, constrained by the AI's planned target speed, braking and drift. No actual Speed Drifters physics constants or assets are used.
+- Initial tuning: in 420-second simulations at eight intensities and three technique preferences, the tested runs completed six laps without recorded wall impacts. Default first lap may still be slower than grip-only because the tank starts empty; further balancing is needed across tracks.
+
 ## Launch
 
 The runtime is dependency-free ES modules. Serve the repository with `python3 -m http.server 8000`, then open http://localhost:8000/game/ . Opening the HTML via file:// is not supported by modern module security policies. Requires WebGL 2. No external CDN, fonts, models or network calls. The source directory is `game/`; no build step is needed. SimVerse discovers the root `simverse.game.json` and imports the directory; it does not need npm install.
@@ -26,6 +38,7 @@ The runtime is dependency-free ES modules. Serve the repository with `python3 -m
 
 ## Architecture
 - `physics.mjs`: SI units, fixed 120 Hz integration, closed arc-length-resampled spline, curvature speed planning, road grade and slope gravity, 30 Hz driver, front/rear tire forces, weight transfer, stability torque, wall collisions, drift energy and nitro.
+- `boost.mjs`: deterministic drift qualification, energy/stock, edge-triggered boost timers, combo classification and legal AI input planner.
 - `renderer.mjs`: dependency-free WebGL 2 renderer, procedural body loft, independent steered/spinning wheels, chunked city meshes, local lighting, fog, bloom, peripheral blur, particles, grade-aware tire marks and damped chase camera.
 - `audio.mjs`: synthesized RPM/load engine, gear changes, tires, wind, boost, impact, direct playback and recording stream.
 - `app.mjs`: scene lifecycle, 2D HUD composition, standalone and Hosted UI, recording and snapshots.
