@@ -8,12 +8,11 @@ export function driveHudLayout(w,h){
   drift:{x:R-130,y:h-114,w:130,h:90},
   mini:{x:R-220,y:h-197,w:78,h:77},
   nitro:{x:R-130,y:h-197,w:130,h:77},
-  brake:{x:R-220,y:h-98,w:78,h:74},
   charge:{x:w/2-130,y:h-20,w:260,h:9},
   speed:{x:w/2,y:h-38}
  };
 }
-export const HUD_ACTIONS=Object.freeze(['left','right','drift','mini','nitro','brake']);
+export const HUD_ACTIONS=Object.freeze(['left','right','drift','mini','nitro']);
 export function hitDriveHud(x,y,w=960,h=540){
  const l=driveHudLayout(w,h);
  for(const id of HUD_ACTIONS){const b=l[id];if(x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)return id;}

@@ -1,6 +1,10 @@
 # Racing — Nitro Fury
 
-Phase 01 / version 0.2.0: a single-car arcade racing test with autonomous and manual driving on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and an original electronic score with synthesized race audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+Phase 01 / version 0.2.1: a single-car arcade racing test with autonomous and manual driving on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and an original electronic score with synthesized race audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+
+## HUD cleanup v0.2.1
+
+- Removed the on-canvas BRAKE button, touch hit target and visual input feedback in both automatic and manual driving. Steering, DRIFT, PULSE and NITRO retain their existing positions. The autonomous driver's cornering/braking physics is unchanged; manual keyboard Down/S is retained as an optional backup. No brake action is drawn into recordings.
 
 ## Neon Rush v0.2.0
 

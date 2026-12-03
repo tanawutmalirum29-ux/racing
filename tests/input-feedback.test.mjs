@@ -2,15 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {InputFeedback,FEEDBACK_FRAMES} from '../game/input-feedback.mjs';
 import {Track,Vehicle,Driver,DT} from '../game/physics.mjs';
-test('every nonzero steering and braking command lights the matching button',()=>{
- const f=new InputFeedback();f.observe({steer:-1e-9,brake:.00001});assert.equal(f.isPressed('left'),true);assert.equal(f.isPressed('right'),false);assert.equal(f.isPressed('brake'),true);
+test('every nonzero steering command lights the matching button; internal braking stays hidden',()=>{
+ const f=new InputFeedback();f.observe({steer:-1e-9,brake:.00001});assert.equal(f.isPressed('left'),true);assert.equal(f.isPressed('right'),false);assert.equal(f.isPressed('brake'),false);assert.equal(Object.hasOwn(f.getState(),'brake'),false);
  f.clear();f.observe({steer:1e-9,brake:0});assert.equal(f.isPressed('right'),true);assert.equal(f.isPressed('left'),false);assert.equal(f.isPressed('brake'),false);
  f.clear();f.observe({steer:0,brake:0});assert.ok(Object.values(f.getState()).every(x=>!x));
 });
 test('single-step commands survive until at least two displayed frames, even with low FPS',()=>{
  const f=new InputFeedback();f.observe({mini:true,boost:true,drift:true,steer:.002});f.observe({steer:0});
  assert.equal(FEEDBACK_FRAMES,2);assert.equal(f.isPressed('mini'),true);f.presented(.3);assert.equal(f.isPressed('mini'),true);f.presented(.3);assert.equal(f.isPressed('mini'),false);assert.equal(f.isPressed('right'),false);
- f.mark('brake');f.presented(.016);f.presented(.016);assert.equal(f.isPressed('brake'),true);for(let i=0;i<12;i++)f.presented(.016);assert.equal(f.isPressed('brake'),false);
+ f.mark('nitro');f.presented(.016);f.presented(.016);assert.equal(f.isPressed('nitro'),true);for(let i=0;i<12;i++)f.presented(.016);assert.equal(f.isPressed('nitro'),false);
+ f.clear();f.observe({brake:1});f.mark('brake');assert.ok(Object.values(f.getState()).every(x=>!x));
  f.mark('drift');f.clear();assert.ok(Object.values(f.getState()).every(x=>!x));
 });
 test('real opening track corrections are visible without changing simulation',()=>{
