@@ -23,11 +23,11 @@ export const QUALITY=Object.freeze({
 const region=(track,s)=>track.sectorAt?.(s)??sectorAt(s,track.length);
 const trackRamp=(track,s,o)=>track.rampProfile?.(s,o)??rampProfile(s,o);
 class Mesh {
- constructor(){this.a=[];}
+ constructor(){this.a=[];this.cameraOccluders=[];}
  vertex(p,n,m){this.a.push(...p,...n,...m.c,m.metal,m.em);}
  tri(a,b,c,m,n=null){n=n||norm(cross(sub(b,a),sub(c,a)));if(Math.hypot(...n)<.1)return;this.vertex(a,n,m);this.vertex(b,n,m);this.vertex(c,n,m);}
  quad(a,b,c,d,m,n=null){this.tri(a,b,c,m,n);this.tri(a,c,d,m,n);}
- box(x,y,z,w,h,d,m,yaw=0){const P=(a,b,c)=>[x+a*Math.cos(yaw)+c*Math.sin(yaw),y+b,z-a*Math.sin(yaw)+c*Math.cos(yaw)];const a=P(-w/2,-h/2,-d/2),b=P(w/2,-h/2,-d/2),c=P(w/2,-h/2,d/2),e=P(-w/2,-h/2,d/2),f=P(-w/2,h/2,-d/2),g=P(w/2,h/2,-d/2),i=P(w/2,h/2,d/2),j=P(-w/2,h/2,d/2);this.quad(f,j,i,g,m);this.quad(a,b,c,e,m);this.quad(a,f,g,b,m);this.quad(e,c,i,j,m);this.quad(a,e,j,f,m);this.quad(b,g,i,c,m);}
+ box(x,y,z,w,h,d,m,yaw=0){const P=(a,b,c)=>[x+a*Math.cos(yaw)+c*Math.sin(yaw),y+b,z-a*Math.sin(yaw)+c*Math.cos(yaw)];const a=P(-w/2,-h/2,-d/2),b=P(w/2,-h/2,-d/2),c=P(w/2,-h/2,d/2),e=P(-w/2,-h/2,d/2),f=P(-w/2,h/2,-d/2),g=P(w/2,h/2,-d/2),i=P(w/2,h/2,d/2),j=P(-w/2,h/2,d/2);this.quad(f,j,i,g,m);this.quad(a,b,c,e,m);this.quad(a,f,g,b,m);this.quad(e,c,i,j,m);this.quad(a,e,j,f,m);this.quad(b,g,i,c,m);if(h>1.3&&Math.max(w,d)>.5)this.cameraOccluders.push({center:[x,y,z],half:[w/2,h/2,d/2],yaw});}
  // Tube along X, with continuous smooth normals. The profile gives x and radius.
  lathe(profile,m,steps=32){for(let k=0;k<profile.length-1;k++){const [x0,r0]=profile[k],[x1,r1]=profile[k+1];const dn=norm([r0-r1,x1-x0,0]);for(let j=0;j<steps;j++){const a=j*TAU/steps,b=(j+1)*TAU/steps;const p=(x,r,t)=>[x,Math.cos(t)*r,Math.sin(t)*r],n=t=>[dn[0],dn[1]*Math.cos(t),dn[1]*Math.sin(t)];const p0=p(x0,r0,a),p1=p(x1,r1,a),p2=p(x1,r1,b),p3=p(x0,r0,b);for(const [v,t] of [[p0,a],[p1,a],[p2,b],[p0,a],[p2,b],[p3,b]])this.vertex(v,n(t),m);}}}
  disk(x,r,m,sign=1,steps=32){for(let j=0;j<steps;j++){const a=j*TAU/steps,b=(j+1)*TAU/steps;this.tri([x,0,0],[x,r*Math.cos(a),r*Math.sin(a)],[x,r*Math.cos(b),r*Math.sin(b)],m,[sign,0,0]);}}
@@ -90,13 +90,24 @@ function buildShell(body) {
   for(let j=0;j<outline.length;j++)body.tri([0,.38,z],outline[j],outline[(j+1)%outline.length],paintDark,n);
  }
 }
-function buildCanopy(body) {
- // Narrow roof rails separate the raked screens from the side glazing.
- const sections=[
+const canopySections=[
   [-1.49,.60,.45,.777,.807],[-1.15,.71,.49,.767,.945],[-.79,.748,.53,.751,1.146],
   [-.52,.754,.548,.735,1.268],[-.28,.748,.553,.727,1.304],[.24,.736,.546,.721,1.294],
   [.44,.725,.54,.724,1.249],[.80,.696,.545,.735,1.045],[1.12,.625,.53,.753,.798]
- ];
+];
+// The lettering follows the crowned roof, instead of sitting inside its highest 4 cm.
+export function roofPoint(x,z,lift=0){
+ let station=z,width=.55,height=1.3,crown=0;
+ for(let iteration=0;iteration<4;iteration++){
+  let i=0;while(i<canopySections.length-2&&station>canopySections[i+1][0])i++;
+  const a=canopySections[i],b=canopySections[i+1],t=clamp((station-a[0])/(b[0]-a[0]),0,1);
+  width=lerp(a[2],b[2],t);height=lerp(a[4],b[4],t);crown=.041*(1-(x/width)**2);station=z-Math.sign(z)*crown*.77;
+ }
+ return [x,height+crown+lift,z];
+}
+function buildCanopy(body) {
+ // Narrow roof rails separate the raked screens from the side glazing.
+ const sections=canopySections;
  const roofFractions=[-1,-.72,-.38,0,.38,.72,1];
  const roofPoint=(i,u)=>{
   const [z,,r,,h]=sections[i],crown=.041*(1-u*u);
@@ -267,11 +278,11 @@ export function buildCar(){
 // Mesh lettering and broad contrasting panels survive mobile downsampling; no font/CDN assets.
 export function buildLivery(number=11,style='balanced'){
  const m=new Mesh(),ink=M(0x0a1019,.10),paper=M(0xf5f4e8,.08,.12),accent=M(0xe2f7ff,.18,.08);
- const lettering=(text,origin,right,up,scale,material,normal)=>{
+ const lettering=(text,origin,right,up,scale,material,normal,project=p=>p)=>{
   const width=(text.length*6-1)*scale;
   for(let k=0;k<text.length;k++)for(let y=0;y<7;y++)for(let x=0;x<5;x++)if(glyphs[text[k]]?.[y][x]==='1'){
    const X=-width/2+(k*6+x)*scale,Y=(6-y)*scale;
-   const p=(a,b)=>add(origin,add(mul(right,a),mul(up,b)));
+   const p=(a,b)=>project(add(origin,add(mul(right,a),mul(up,b))));
    m.quad(p(X,Y),p(X+scale*.92,Y),p(X+scale*.92,Y+scale*.92),p(X,Y+scale*.92),material,normal);
   }
  };
@@ -287,8 +298,11 @@ export function buildLivery(number=11,style='balanced'){
    m.quad([x,.38,zz],[x,.38,zz-.09],[x,.76,zz-.09+slant],[x,.76,zz+slant],accent,n);
   }
  }
- m.quad([-.59,1.309,-.26],[.59,1.309,-.26],[.59,1.309,.40],[-.59,1.309,.40],ink,[0,1,0]);
- lettering(label,[0,1.312,-.21],[1,0,0],[0,0,1],.076,paper,[0,1,0]);
+ for(let i=0;i<8;i++)for(let j=0;j<6;j++){
+  const x=-.48+i*.12,z=-.24+j*.10,p=(x,z)=>roofPoint(x,z,.006);
+  m.quad(p(x,z),p(x+.12,z),p(x+.12,z+.10),p(x,z+.10),ink,[0,1,0]);
+ }
+ lettering(label,[0,0,-.21],[1,0,0],[0,0,1],.076,paper,[0,1,0],p=>roofPoint(p[0],p[2],.010));
  const hoodStripe=(a,b)=>{
   for(let z=.93;z<2.02;z+=.12)m.quad(skin(a,z,.015),skin(a,Math.min(2.02,z+.12),.015),skin(b,Math.min(2.02,z+.12),.015),skin(b,z,.015),accent,[0,1,0]);
  };
@@ -763,14 +777,14 @@ const skyVS='#version 300 es\nout vec2 vUV;void main(){vec2 p=vec2(float((gl_Ver
 const skyFS=`#version 300 es
 precision highp float;uniform vec2 uSize;uniform vec3 uSkyTop,uSkyHorizon;uniform float uDay;out vec4 col;
 void main(){vec2 uv=gl_FragCoord.xy/uSize;vec3 c=mix(uSkyHorizon,uSkyTop,smoothstep(.04,.95,uv.y));float glow=exp(-pow((uv.x-.66)*3.,2.)-pow((uv.y-.48)*6.,2.));c+=mix(vec3(.055,.020,.055),vec3(.25,.19,.07),uDay)*glow;float cloud=sin(uv.x*8.+sin(uv.y*14.))*sin(uv.y*23.+uv.x*6.);c+=mix(vec3(.018,.024,.045),vec3(.06),uDay)*max(0.,cloud)*smoothstep(.38,.65,uv.y);col=vec4(c,1.);}`;
-const extractFS='#version 300 es\nprecision mediump float;in vec2 vUV;uniform sampler2D uTex;uniform vec2 uPixel;out vec4 col;void main(){vec3 c=(texture(uTex,vUV+uPixel*vec2(-1.,-1.)).rgb+texture(uTex,vUV+uPixel*vec2(1.,-1.)).rgb+texture(uTex,vUV+uPixel*vec2(-1.,1.)).rgb+texture(uTex,vUV+uPixel*vec2(1.,1.)).rgb)*.25;float b=max(c.r,max(c.g,c.b));col=vec4(c*smoothstep(.47,.83,b)*.90,1.);}';
+const extractFS='#version 300 es\nprecision mediump float;in vec2 vUV;uniform sampler2D uTex,uDepth;uniform vec2 uPixel;uniform float uDay;out vec4 col;void main(){vec3 c=(texture(uTex,vUV+uPixel*vec2(-1.,-1.)).rgb+texture(uTex,vUV+uPixel*vec2(1.,-1.)).rgb+texture(uTex,vUV+uPixel*vec2(-1.,1.)).rgb+texture(uTex,vUV+uPixel*vec2(1.,1.)).rgb)*.25;float b=max(c.r,max(c.g,c.b));float sky=uDay>.5&&texture(uDepth,vUV).r>.99997?0.:1.;col=vec4(c*smoothstep(mix(.47,.86,uDay),mix(.83,.99,uDay),b)*mix(.90,.16,uDay)*sky,1.);}';
 const blurFS='#version 300 es\nprecision mediump float;in vec2 vUV;uniform sampler2D uTex;uniform vec2 uStep;out vec4 col;void main(){vec3 c=texture(uTex,vUV).rgb*.227027;c+=(texture(uTex,vUV+uStep*1.384615).rgb+texture(uTex,vUV-uStep*1.384615).rgb)*.316216;c+=(texture(uTex,vUV+uStep*3.230769).rgb+texture(uTex,vUV-uStep*3.230769).rgb)*.070270;col=vec4(c,1.);}';
 // Depth-reprojected camera motion blur. It uses actual previous/current camera matrices.
 // Scene alpha marks the player car (0.06); reject car pixels and taps so it stays sharp.
-const compositeFS='#version 300 es\nprecision highp float;in vec2 vUV;uniform sampler2D uScene,uGlow,uDepth;uniform mat4 uInvVP,uPrevVP;uniform float uMotion,uBoost,uShutter,uHistory,uBloom;uniform int uSamples;out vec4 col;'+
+const compositeFS='#version 300 es\nprecision highp float;in vec2 vUV;uniform sampler2D uScene,uGlow,uDepth;uniform mat4 uInvVP,uPrevVP;uniform float uMotion,uBoost,uShutter,uHistory,uBloom,uDay;uniform int uSamples;out vec4 col;'+
  'void main(){vec4 base=texture(uScene,vUV);vec2 d=vUV-vec2(.5,.55);float edge=smoothstep(.11,.50,abs(d.x)+.11*abs(d.y));float depth=texture(uDepth,vUV).r;vec2 vel=vec2(0.);if(uHistory>.5&&uMotion>.005&&depth<.99997&&base.a>.55){vec4 world=uInvVP*vec4(vUV*2.-1.,depth*2.-1.,1.);if(abs(world.w)>.000001){vec4 old=uPrevVP*vec4(world.xyz/world.w,1.);if(old.w>.06)vel=vUV-(old.xy/old.w*.5+.5);}}'+
  'vec2 direction=vel*uShutter*(.30+.70*edge)*uMotion;float len=length(direction);float maxLen=.022+.10*edge+.03*uBoost;if(len>maxLen)direction*=maxLen/max(len,.00001);vec3 c=base.rgb;float weight=1.;if(base.a>.55&&length(direction)>.00065){for(int i=1;i<=7;i++){if(i>uSamples)break;float t=float(i)/float(max(1,uSamples));vec2 uv=clamp(vUV-direction*t,vec2(.001),vec2(.999));vec4 q=texture(uScene,uv);float w=(1.-t*.65)*smoothstep(.48,.92,q.a);c+=q.rgb*w;weight+=w;}c/=weight;}'+
- 'vec3 glow=uBloom>.5?texture(uGlow,vUV).rgb:vec3(0.);float fringe=uBoost*uMotion*edge*.0023;vec2 delta=normalize(d+vec2(.00001))*fringe;if(uBloom>.5){glow.r=mix(glow.r,texture(uGlow,clamp(vUV+delta,0.,1.)).r,.65*uBoost);glow.b=mix(glow.b,texture(uGlow,clamp(vUV-delta,0.,1.)).b,.65*uBoost);}float vignette=1.-(.095+.10*uBoost*uMotion)*pow(length((vUV-.5)*vec2(1.1,.85)),1.7);c=(c+glow*(.70+.35*uBoost))*vignette;col=vec4(clamp(c,0.,1.),1.);}';
+ 'vec3 glow=uBloom>.5?texture(uGlow,vUV).rgb:vec3(0.);float fringe=uBoost*uMotion*edge*.0023;vec2 delta=normalize(d+vec2(.00001))*fringe;if(uBloom>.5){glow.r=mix(glow.r,texture(uGlow,clamp(vUV+delta,0.,1.)).r,.65*uBoost);glow.b=mix(glow.b,texture(uGlow,clamp(vUV-delta,0.,1.)).b,.65*uBoost);}float vignette=1.-(.095+.10*uBoost*uMotion)*pow(length((vUV-.5)*vec2(1.1,.85)),1.7);vec3 headroom=mix(vec3(1.),max(vec3(0.),vec3(1.)-c),uDay);c=(c+glow*(.70+.35*uBoost)*headroom)*vignette;col=vec4(clamp(c,0.,1.),1.);}';
 const particleVS='#version 300 es\nlayout(location=0) in vec3 aPos;layout(location=1) in vec4 aData;uniform mat4 uVP;uniform float uH;out vec4 vData;void main(){gl_Position=uVP*vec4(aPos,1.);gl_PointSize=clamp(aData.x*uH/max(gl_Position.w,1.),1.,110.);vData=aData;}';
 const particleFS='#version 300 es\nprecision mediump float;in vec4 vData;out vec4 col;void main(){vec2 p=gl_PointCoord-.5;float d=length(p)*2.;float a=pow(max(0.,1.-d*d),1.9)*vData.y;if(a<.004)discard;vec3 c=mix(vec3(.67,.73,.83),vec3(1.,.47,.10),vData.z);if(vData.w>.05){vec3 tint=vData.w<.5?vec3(1.,.50,.14):vData.w<.9?vec3(.38,.78,1.):vec3(.73,.46,1.);c=mix(c,tint,.92);}col=vec4(c,a);}';
 function program(gl,vs,fs){const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;};const p=gl.createProgram(),v=compile(gl.VERTEX_SHADER,vs),f=compile(gl.FRAGMENT_SHADER,fs);gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);gl.deleteShader(v);gl.deleteShader(f);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}
@@ -803,25 +817,73 @@ export function selectBroadcastAnchor(track,entries,shot={}){
  const distance=c=>Math.min(Math.abs(c.station-s),track.length-Math.abs(c.station-s));
  return [...list].sort((a,b)=>distance(a)-distance(b))[0]??{id:'fallback',station:s,offset:-20,height:8,lookAhead:0};
 }
-export function broadcastCamera(track,entries,shot={},aspect=16/9){
+// Broad solid geometry is enough to reject a camera looking through a city block.
+// Keep this render-only; neither camera quality nor visibility affects the race.
+export function cameraObstructed(eye,target,obstacles=[]){
+ for(const box of obstacles){
+  const c=Math.cos(box.yaw??0),s=Math.sin(box.yaw??0),local=p=>{const x=p[0]-box.center[0],z=p[2]-box.center[2];return [x*c-z*s,p[1]-box.center[1],x*s+z*c];};
+  const a=local(eye),b=local(target);let near=.005,far=.995;
+  for(let axis=0;axis<3&&near<=far;axis++){
+   const delta=b[axis]-a[axis],h=box.half[axis]+.12;
+   if(Math.abs(delta)<1e-7){if(a[axis]<-h||a[axis]>h)near=2;continue;}
+   const t0=(-h-a[axis])/delta,t1=(h-a[axis])/delta;
+   near=Math.max(near,Math.min(t0,t1));far=Math.min(far,Math.max(t0,t1));
+  }
+  if(near<=far)return true;
+ }
+ return false;
+}
+export function broadcastCamera(track,entries,shot={},aspect=16/9,obstacles=[]){
  const selected=(shot.ids??[]).map(id=>entries.find(e=>e.id===id)).filter(Boolean);
  if(!selected.length&&entries[0])selected.push(entries[0]);
  if(!selected.length)throw Error('Broadcast camera needs a racer');
- const center=selected.reduce((a,e)=>add(a,[e.car.x,e.car.y+.85,e.car.z]),[0,0,0]).map(x=>x/selected.length);
- const focus=selected[0].car,p=track.road(focus.roadId).at(focus.roadS),tunnel=region(track,focus.s).id==='tunnel';
- let eye,mode=shot.mode??'pair';
+ let center=selected.reduce((a,e)=>add(a,[e.car.x,e.car.y+.85,e.car.z]),[0,0,0]).map(x=>x/selected.length);
+ const focus=selected[0].car,road=track.road(focus.roadId),p=road.at(focus.roadS),tunnel=region(track,focus.s).id==='tunnel';
+ const anchor=selectBroadcastAnchor(track,entries,shot),anchorPoint=track.at(anchor.station);
+ let eye,mode=shot.mode??'pair',corridor=false,obstructionAvoided=false;
+ const framedPoints=selected.map(e=>[e.car.x,e.car.y+.85,e.car.z]);
  const dynamic=mode==='pair';
  if(dynamic){
   const spread=Math.max(...selected.map(e=>Math.hypot(e.car.x-center[0],e.car.z-center[2]))),distance=14+spread*.9;
-  eye=[center[0]-Math.sin(p.yaw)*distance+p.rx*(tunnel?0:7),center[1]+(tunnel?2:7+spread*.22),center[2]-Math.cos(p.yaw)*distance+p.rz*(tunnel?0:7)];
+  const station=road.nearest(center[0],center[2],Math.round(focus.roadS/road.step),false,Math.ceil((spread+30)/road.step)).s,back=road.at(station-distance);
+  // Stay within the road corridor. Outside cable anchors must not pass through the pair.
+  eye=groundPoint(back,tunnel?0:Math.min(2.4,back.width*.16),0);eye[1]=Math.max(back.height,center[1])+(tunnel?2:7+spread*.22);
+ }else if(mode==='junction'&&track.environment?.theme==='neon'){
+  // A fixed long lens from the far side of a block hid the entire Sky Link approach.
+  // Travel over the current ribbon and include the alternative ribbon as it comes into view.
+  const branch=track.branches.find(b=>b.id===focus.roadId)??track.branches.reduce((best,b)=>Math.abs((b.entry+b.exit)/2-anchor.station)<Math.abs((best.entry+best.exit)/2-anchor.station)?b:best,track.branches[0]);
+  if(branch&&focus.s>=branch.entry-45&&focus.s<=branch.exit+45){
+   const s=clamp(focus.s,branch.entry,branch.exit),a=track.at(s),b=branch.at(branch.length*(s-branch.entry)/(branch.exit-branch.entry));
+   framedPoints.push([a.x,a.height+.7,a.z],[b.x,b.height+.7,b.z]);
+   center=framedPoints.reduce((sum,p)=>add(sum,p),[0,0,0]).map(v=>v/framedPoints.length);
+  }
+  const back=road.at(focus.roadS-22),spread=Math.max(...framedPoints.map(p=>Math.hypot(p[0]-center[0],p[2]-center[2])));
+  eye=groundPoint(back,-Math.sign(branch?.side??1)*Math.min(2.4,back.width*.2),0);eye[1]=Math.max(back.height,center[1])+13+spread*.24;corridor=true;
  }else{
-  const anchor=selectBroadcastAnchor(track,entries,shot),a=track.at(anchor.station);
-  eye=groundPoint(a,anchor.offset,anchor.height);
+  const offset=mode==='finish'?Math.sign(anchor.offset)*Math.min(Math.abs(anchor.offset),anchorPoint.width/2+1.5):anchor.offset;
+  eye=groundPoint(anchorPoint,offset,mode==='finish'?Math.max(6,anchor.height):anchor.height);
+ }
+ const visibilityPoints=selected.flatMap(e=>{const c=e.car;return [[c.x,c.y+.8,c.z],[c.x+Math.sin(c.yaw)*1.8,c.y+.8,c.z+Math.cos(c.yaw)*1.8],[c.x-Math.sin(c.yaw)*1.8,c.y+.8,c.z-Math.cos(c.yaw)*1.8]];});
+ const blocked=candidate=>visibilityPoints.some(target=>cameraObstructed(candidate,target,obstacles));
+ if(shot.clearCorridor||blocked(eye)){
+  // Hold the fallback for the shot once selected; pan with the racers instead of cutting
+  // back and forth when a building edge crosses the optical axis.
+  corridor=true;obstructionAvoided=true;const candidates=[];
+  for(const behind of [24,15,-12,0])for(const height of [12,20,32]){
+   const a=road.at(focus.roadS-behind),e=groundPoint(a,0,0);e[1]=Math.max(a.height,center[1])+height;candidates.push(e);
+  }
+  eye=candidates.find(e=>!blocked(e))??[focus.x,Math.max(focus.y,center[1])+36,focus.z];
  }
  const nearest=track.nearestRoad(eye[0],eye[2]);
  eye[1]=Math.max(eye[1],nearest.height+(tunnel?1.5:2.2));
  if(tunnel)eye[1]=Math.min(eye[1],p.height+5.4);
  let fov=(tunnel?68:54)*Math.PI/180;
+ if(mode==='finish'&&!corridor){
+  const distance=Math.hypot(...sub(eye,center)),spread=Math.max(...selected.map(e=>Math.hypot(e.car.x-center[0],e.car.z-center[2])));
+  // Trackside zoom keeps the protagonists identifiable during the run-in, then opens
+  // continuously for the actual line. The optical position remains fixed.
+  fov=clamp(2*Math.atan((11+spread*.6)/Math.max(1,distance)),14*Math.PI/180,54*Math.PI/180);
+ }
  // Fit car extents, not just their centers. A wide pair never loses the outside car.
  let vp;
  for(let iteration=0;iteration<14;iteration++){
@@ -831,12 +893,13 @@ export function broadcastCamera(track,entries,shot={},aspect=16/9){
    const c=e.car,X=c.x+x*Math.cos(c.yaw)+z*Math.sin(c.yaw),Y=c.y+y,Z=c.z-x*Math.sin(c.yaw)+z*Math.cos(c.yaw),w=vp[3]*X+vp[7]*Y+vp[11]*Z+vp[15];
    overflow=Math.max(overflow,w<=.1?5:Math.abs((vp[0]*X+vp[4]*Y+vp[8]*Z+vp[12])/w)/.82,w<=.1?5:Math.abs((vp[1]*X+vp[5]*Y+vp[9]*Z+vp[13])/w)/.78);
   }
+  for(const [X,Y,Z] of framedPoints){const w=vp[3]*X+vp[7]*Y+vp[11]*Z+vp[15];overflow=Math.max(overflow,w<=.1?5:Math.abs((vp[0]*X+vp[4]*Y+vp[8]*Z+vp[12])/w)/.80,w<=.1?5:Math.abs((vp[1]*X+vp[5]*Y+vp[9]*Z+vp[13])/w)/.74);}
   if(overflow<=1)break;
   if(fov<78*Math.PI/180)fov=Math.min(78*Math.PI/180,fov*1.08);
   else{const away=norm(sub(eye,center));eye=add(eye,mul(away,Math.max(2,Math.hypot(...sub(eye,center))*.13)));if(tunnel)eye[1]=Math.min(eye[1],p.height+5.4);}
  }
  vp=matrix(perspective(fov,aspect,.10,1500),lookAt(eye,center));
- return {eye,target:center,fov,vp,mode,ids:selected.map(e=>e.id),cameraId:shot.cameraId??null};
+ return {eye,target:center,fov,vp,mode,ids:selected.map(e=>e.id),cameraId:anchor.id,clearCorridor:corridor,obstructionAvoided,obstructed:blocked(eye)};
 }
 export class Camera {
  constructor(){this.reset();}
@@ -936,8 +999,8 @@ export class Renderer {
   const debug=gl.getExtension('WEBGL_debug_renderer_info');
   this.gpuInfo={vendor:gl.getParameter(debug?.UNMASKED_VENDOR_WEBGL??gl.VENDOR),renderer:gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL??gl.RENDERER),version:gl.getParameter(gl.VERSION),shadingLanguage:gl.getParameter(gl.SHADING_LANGUAGE_VERSION)};
   this.extract=program(gl,skyVS,extractFS);this.blur=program(gl,skyVS,blurFS);this.composite=program(gl,skyVS,compositeFS);
-  this.exU=uniformMap(gl,this.extract,['uTex','uPixel']);this.blurU=uniformMap(gl,this.blur,['uTex','uStep']);
-  this.compU=uniformMap(gl,this.composite,['uScene','uGlow','uDepth','uInvVP','uPrevVP','uMotion','uBoost','uShutter','uHistory','uBloom','uSamples']);
+  this.exU=uniformMap(gl,this.extract,['uTex','uPixel','uDepth','uDay']);this.blurU=uniformMap(gl,this.blur,['uTex','uStep']);
+  this.compU=uniformMap(gl,this.composite,['uScene','uGlow','uDepth','uInvVP','uPrevVP','uMotion','uBoost','uShutter','uHistory','uBloom','uSamples','uDay']);
   this.u=uniformMap(gl,this.p,['uVP','uModel','uEye','uAlpha','uLocal','uFlameMode','uCarTint','uDamage','uSun','uFog','uKey','uDay','uAmbient','uLights[0]','uTints[0]']);
   this.targets=null;this.history=null;this.motionStats={active:false,history:false,strength:0,boost:0,shutter:0};
   this.skyU=uniformMap(gl,this.sky,['uSize','uSkyTop','uSkyHorizon','uDay']);this.su=this.skyU.uSize;
@@ -954,7 +1017,8 @@ export class Renderer {
  }
  rebuildWorld(){
   const gl=this.gl;for(const mesh of this.world){gl.deleteBuffer(mesh.buf);gl.deleteVertexArray(mesh.vao);}
-  this.world=splitWorld(buildCity(this.track,this.quality)).map(chunk=>({...upload(gl,chunk),center:chunk.center,half:chunk.half}));
+  const city=buildCity(this.track,this.quality);this.cameraOccluders=city.cameraOccluders;
+  this.world=splitWorld(city).map(chunk=>({...upload(gl,chunk),center:chunk.center,half:chunk.half}));
   this.worldStats={chunks:this.world.length,totalTriangles:this.world.reduce((n,c)=>n+c.count/3,0),visibleChunks:0,visibleTriangles:0,quality:this.quality};
  }
  setTrack(track){this.track=track;this.rebuildWorld();this.reset();}
@@ -967,17 +1031,17 @@ export class Renderer {
   for(const q of this.gpuQueries)gl.deleteQuery(q);this.gpuQueries=[];
  }
 
- reset(){this.camera.reset();this.history=null;this.particles=[];this.skids=[];this.skidDirty=true;this.lastSkid=null;this.spawn=0;this.rng=seeded(9283);this.suspension=new WeakMap();this.shotKey=null;this.shotAnchor=null;}
+ reset(){this.camera.reset();this.history=null;this.particles=[];this.skids=[];this.skidDirty=true;this.lastSkid=null;this.spawn=0;this.rng=seeded(9283);this.suspension=new WeakMap();this.shotKey=null;this.shotAnchor=null;this.shotClearCorridor=false;}
  resize(w,h){if(this.canvas.width!==w)this.canvas.width=w;if(this.canvas.height!==h)this.canvas.height=h;if(this.targets?.scene.w===w&&this.targets?.scene.h===h)return;this.history=null;const gl=this.gl;if(this.targets)for(const t of Object.values(this.targets))freeTarget(gl,t);const gw=Math.max(1,Math.floor(w/4)),gh=Math.max(1,Math.floor(h/4));this.targets={scene:renderTarget(gl,w,h,true),a:renderTarget(gl,gw,gh),b:renderTarget(gl,gw,gh)};}
- post(car,effects,active,view,dt,mode){const gl=this.gl,{scene,a,b}=this.targets;gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.depthMask(false);gl.bindVertexArray(this.empty);gl.activeTexture(gl.TEXTURE0);
-  if(QUALITY[this.quality].bloom){gl.bindFramebuffer(gl.FRAMEBUFFER,a.fbo);gl.viewport(0,0,a.w,a.h);gl.useProgram(this.extract);gl.bindTexture(gl.TEXTURE_2D,scene.tex);gl.uniform1i(this.exU.uTex,0);gl.uniform2f(this.exU.uPixel,1.4/scene.w,1.4/scene.h);gl.drawArrays(gl.TRIANGLES,0,3);
+ post(car,effects,active,view,dt,mode){const gl=this.gl,{scene,a,b}=this.targets,day=this.track.environment?.theme!=='neon'&&this.track.environment?.theme?1:0;gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.depthMask(false);gl.bindVertexArray(this.empty);gl.activeTexture(gl.TEXTURE0);
+  if(QUALITY[this.quality].bloom){gl.bindFramebuffer(gl.FRAMEBUFFER,a.fbo);gl.viewport(0,0,a.w,a.h);gl.useProgram(this.extract);gl.bindTexture(gl.TEXTURE_2D,scene.tex);gl.uniform1i(this.exU.uTex,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,scene.db);gl.uniform1i(this.exU.uDepth,1);gl.activeTexture(gl.TEXTURE0);gl.uniform1f(this.exU.uDay,day);gl.uniform2f(this.exU.uPixel,1.4/scene.w,1.4/scene.h);gl.drawArrays(gl.TRIANGLES,0,3);
   gl.useProgram(this.blur);gl.uniform1i(this.blurU.uTex,0);gl.bindFramebuffer(gl.FRAMEBUFFER,b.fbo);gl.bindTexture(gl.TEXTURE_2D,a.tex);gl.uniform2f(this.blurU.uStep,1.35/a.w,0);gl.drawArrays(gl.TRIANGLES,0,3);gl.bindFramebuffer(gl.FRAMEBUFFER,a.fbo);gl.bindTexture(gl.TEXTURE_2D,b.tex);gl.uniform2f(this.blurU.uStep,0,1.35/a.h);gl.drawArrays(gl.TRIANGLES,0,3);}
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,scene.w,scene.h);gl.useProgram(this.composite);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,scene.tex);gl.uniform1i(this.compU.uScene,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,a.tex);gl.uniform1i(this.compU.uGlow,1);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,scene.db);gl.uniform1i(this.compU.uDepth,2);
   const inv=inverseMatrix(view.vp),last=this.history,delta=last?Math.hypot(...sub(view.eye,last.eye)):Infinity;
   const valid=!!(active&&effects&&this.quality!=='low'&&inv&&last&&last.mode===mode&&!this.camera.cut&&delta<12&&car.time>last.time&&dt>0);
   const strength=valid?this.camera.speedFx:0,boost=active&&effects?this.camera.boostFx:0,shutter=valid?clamp((1/38)/Math.max(dt,1/240),.34,3.2):0;
   gl.uniformMatrix4fv(this.compU.uInvVP,false,inv||I());gl.uniformMatrix4fv(this.compU.uPrevVP,false,valid?last.vp:view.vp);
-  gl.uniform1f(this.compU.uBloom,QUALITY[this.quality].bloom?1:0);gl.uniform1i(this.compU.uSamples,this.quality==='high'?7:5);gl.uniform1f(this.compU.uHistory,valid?1:0);gl.uniform1f(this.compU.uShutter,shutter);gl.uniform1f(this.compU.uMotion,strength);gl.uniform1f(this.compU.uBoost,boost);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.uniform1f(this.compU.uBloom,QUALITY[this.quality].bloom?1:0);gl.uniform1f(this.compU.uDay,day);gl.uniform1i(this.compU.uSamples,this.quality==='high'?7:5);gl.uniform1f(this.compU.uHistory,valid?1:0);gl.uniform1f(this.compU.uShutter,shutter);gl.uniform1f(this.compU.uMotion,strength);gl.uniform1f(this.compU.uBoost,boost);gl.drawArrays(gl.TRIANGLES,0,3);
   this.history=active&&effects?{vp:view.vp,eye:view.eye.slice(),mode,time:car.time}:null;this.motionStats={active:valid&&strength>.005,history:valid,strength,boost,shutter,fov:view.fov*180/Math.PI};
   gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);
  }
@@ -1054,11 +1118,12 @@ export class Renderer {
   const broadcast=['pair','junction','finish','trackside'].includes(shot?.mode??mode)&&introTime===null;
   const effectiveShot=shot??{mode,ids:[roster.find(e=>e.car===car)?.id??0]};
   const modeKey=broadcast?(effectiveShot.mode+':'+(effectiveShot.ids??[]).join(',')+':'+(effectiveShot.reason??'')):(mode+':'+(effectiveShot.ids??[roster.find(e=>e.car===car)?.id??0]).join(','));
-  if(this.shotKey!==modeKey){this.shotKey=modeKey;this.shotAnchor=broadcast?selectBroadcastAnchor(this.track,roster,effectiveShot):null;this.camera.reset();this.history=null;}
+  if(this.shotKey!==modeKey){this.shotKey=modeKey;this.shotAnchor=broadcast?selectBroadcastAnchor(this.track,roster,effectiveShot):null;this.shotClearCorridor=false;this.camera.reset();this.history=null;}
   const baseMode=['chase','hood','side','orbit'].includes(mode)?mode:'chase';
   const follow=this.camera.update(car,this.track,dt,baseMode,w/h);
   const view=introTime!==null?introCamera(this.track,car,introTime,w/h,follow):broadcast?
-   broadcastCamera(this.track,roster,{...effectiveShot,cameraId:this.shotAnchor?.id},w/h):{...follow,mode:baseMode,ids:effectiveShot.ids??[roster.find(e=>e.car===car)?.id??0]};
+   broadcastCamera(this.track,roster,{...effectiveShot,cameraId:this.shotAnchor?.id,clearCorridor:this.shotClearCorridor},w/h,this.cameraOccluders):{...follow,mode:baseMode,ids:effectiveShot.ids??[roster.find(e=>e.car===car)?.id??0]};
+  if(view.obstructionAvoided)this.shotClearCorridor=true;
   this.lastView=view;this.racerDrawCount=0;
   if(this.timerExt){
    while(this.gpuQueries.length&&gl.getQueryParameter(this.gpuQueries[0],gl.QUERY_RESULT_AVAILABLE)){

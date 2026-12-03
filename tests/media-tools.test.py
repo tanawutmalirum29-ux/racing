@@ -2,6 +2,7 @@
 """Exercise real FFmpeg output and the MediaRecorder-style missing-header path."""
 import json
 import os
+from copy import deepcopy
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,6 +13,68 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from media_probe import duration_info, probe
+from recording_map import MAP_SCHEMA, PHYSICS_TICK, map_shot, validate_recording_map
+
+METADATA = {"gameVersion": "0.4.0", "aiPolicyVersion": "identity-3", "trackId": "neon-rush", "trackVersion": 2, "seed": 3}
+
+
+def recording(frames, duration, filename="streaming-master.webm"):
+    return {"schema": MAP_SCHEMA, "file": filename, **METADATA, "mediaDuration": duration,
+            "frames": [{"mediaTime": media, "raceTime": race, "phase": phase} for media, race, phase in frames]}
+
+
+class RecordingMapBoundaries(unittest.TestCase):
+    def test_intro_start_and_finish_tail_use_the_correct_sides_of_plateaus(self):
+        data = recording([(0, 0, "ready"), (8.9, 0, "intro"), (9.1, 0, "running"),
+                          (10.1, 1, "running"), (10.5, 1, "finished")], 10.6)
+        result = map_shot(data, 0, 1, media_duration=10.58)
+        self.assertAlmostEqual(result["start"], 9.1)
+        self.assertAlmostEqual(result["end"], 10.58)
+        self.assertAlmostEqual(result["endHoldSeconds"], .48)
+        self.assertAlmostEqual(result["startPlateauSkippedSeconds"], 9.1)
+
+    def test_an_interior_pause_is_skipped_at_a_start_but_not_added_to_an_end(self):
+        data = recording([(0, 10, "running"), (1, 11, "running"), (2, 11, "running"),
+                          (3, 12, "running"), (4, 13, "running")], 4.1)
+        self.assertEqual(map_shot(data, 11, 12)["start"], 2)
+        self.assertEqual(map_shot(data, 10, 11)["end"], 1)
+
+    def test_unrecorded_ranges_are_rejected_even_inside_the_wall_clock_tolerance(self):
+        data = recording([(0, 10, "running"), (1, 11, "running"), (2, 12, "running")], 2)
+        for start, end in [(9.5, 11), (10, 12.1)]:
+            with self.subTest(start=start, end=end), self.assertRaisesRegex(ValueError, "not fully covered"):
+                map_shot(data, start, end)
+        # The .6 s duration difference passes the 1.25 s audit, but the frame at
+        # mediaTime 2 does not exist in a 1.4 s encoded file and cannot be claimed.
+        with self.assertRaisesRegex(ValueError, "not fully covered"):
+            map_shot(data, 10, 12, media_duration=1.4)
+        bounded = map_shot(data, 10 - PHYSICS_TICK / 2, 12 + PHYSICS_TICK / 2)
+        self.assertEqual((bounded["raceStart"], bounded["raceEnd"]), (10, 12))
+
+    def test_malformed_clocks_identity_and_file_duration_are_rejected(self):
+        base = recording([(0, 10, "running"), (.5, 11, "running"), (1, 12, "finished")], 1.1)
+        mutations = [
+            lambda d: d["frames"][1].update(mediaTime=-1),
+            lambda d: d["frames"][2].update(mediaTime=.4),
+            lambda d: d["frames"][1].update(raceTime=9),
+            lambda d: d["frames"][1].update(raceTime=float("nan")),
+            lambda d: d["frames"][1].update(mediaTime=float("inf")),
+            lambda d: d["frames"][0].update(mediaTime=.01),
+            lambda d: d["frames"][1].update(mediaTime=0),
+            lambda d: d.update(mediaDuration=float("inf")),
+            lambda d: d.update(frames=[]),
+        ]
+        for mutate in mutations:
+            bad = deepcopy(base)
+            mutate(bad)
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                validate_recording_map(bad)
+        with self.assertRaisesRegex(ValueError, "filename"):
+            validate_recording_map(base, filename="different.webm")
+        with self.assertRaisesRegex(ValueError, "seed"):
+            validate_recording_map(base, metadata={**METADATA, "seed": 307})
+        with self.assertRaisesRegex(ValueError, "1.25"):
+            validate_recording_map(base, media_duration=3)
 
 
 def decoded_audio_seconds(path):
@@ -76,6 +139,73 @@ class RecordedMediaTools(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("positive duration within the master", result.stderr)
         self.assertFalse(target.exists())
+
+    def write_timeline(self, name, start, end):
+        path = self.root / name
+        path.write_text(json.dumps({"schema": "nitro-fury.timeline.v1", "metadata": METADATA,
+                                    "shots": [{"id": "test-shot", "start": start, "end": end, "title": "ทดสอบเวลา"}]}), encoding="utf-8")
+        return path
+
+    def test_negative_race_offset_exports_a_mid_replay_clip(self):
+        timeline = self.write_timeline("offset-timeline.json", 10.2, 11.2)
+        target = self.root / "negative-offset.mp4"
+        result = subprocess.run([
+            sys.executable, str(ROOT / "tools/export-vertical.py"), str(self.streaming), str(target),
+            "--timeline", str(timeline), "--shot", "test-shot", "--race-start", "-10", "--crf", "30",
+        ], check=True, capture_output=True, text=True)
+        report = json.loads(result.stdout)
+        self.assertAlmostEqual(report["sourceStart"], .2)
+        self.assertAlmostEqual(report["sourceEnd"], 1.2)
+        self.assertEqual(report["timeMapping"]["method"], "explicit-1:1-offset")
+        self.assertLess(abs(report["duration"] - 1), .1)
+
+    def test_non_realtime_recording_map_interpolates_the_actual_file_interval(self):
+        timeline = self.write_timeline("mapped-timeline.json", 10.75, 11.5)
+        mapping = self.root / "recording-map.json"
+        mapping.write_text(json.dumps(recording([(0, 10, "running"), (.3, 10.5, "running"),
+                                                (1, 11, "running"), (1.3, 12, "running"),
+                                                (1.5, 12, "finished")], 1.5)), encoding="utf-8")
+        target = self.root / "mapped.mp4"
+        result = subprocess.run([
+            sys.executable, str(ROOT / "tools/export-vertical.py"), str(self.streaming), str(target),
+            "--timeline", str(timeline), "--shot", "test-shot", "--recording-map", str(mapping), "--crf", "30",
+        ], check=True, capture_output=True, text=True)
+        report = json.loads(result.stdout)
+        self.assertAlmostEqual(report["sourceStart"], .65)
+        self.assertAlmostEqual(report["sourceEnd"], 1.15)
+        self.assertEqual(report["timeMapping"]["method"], "recorded-frame-interpolation")
+        self.assertLess(abs(report["duration"] - .5), .1)
+        self.assertLess(abs(decoded_audio_seconds(target) - .5), .1)
+
+    def test_explicit_start_and_end_remain_file_times_when_a_map_is_supplied(self):
+        mapping = self.root / "absolute-map.json"
+        mapping.write_text(json.dumps(recording([(0, 100, "running"), (1.5, 102, "running")], 1.5)), encoding="utf-8")
+        target = self.root / "absolute-times.mp4"
+        result = subprocess.run([
+            sys.executable, str(ROOT / "tools/export-vertical.py"), str(self.streaming), str(target),
+            "--start", ".2", "--end", "1.2", "--recording-map", str(mapping), "--crf", "30",
+        ], check=True, capture_output=True, text=True)
+        report = json.loads(result.stdout)
+        self.assertEqual((report["sourceStart"], report["sourceEnd"]), (.2, 1.2))
+        self.assertIsNone(report["timeMapping"])
+
+    def test_cli_rejects_missing_mapping_nonfinite_offsets_and_uncovered_shots(self):
+        timeline = self.write_timeline("invalid-timeline.json", 10.2, 11.2)
+        mapping = self.root / "incomplete-map.json"
+        mapping.write_text(json.dumps(recording([(0, 10, "running"), (1.5, 11, "running")], 1.5)), encoding="utf-8")
+        cases = [([], "--recording-map or explicit --race-start"),
+                 (["--race-start", "nan"], "must be finite"),
+                 (["--recording-map", str(mapping)], "not fully covered")]
+        for i, (arguments, error) in enumerate(cases):
+            target = self.root / f"invalid-{i}.mp4"
+            result = subprocess.run([
+                sys.executable, str(ROOT / "tools/export-vertical.py"), str(self.streaming), str(target),
+                "--timeline", str(timeline), "--shot", "test-shot", *arguments,
+            ], capture_output=True, text=True)
+            with self.subTest(arguments=arguments):
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+                self.assertFalse(target.exists())
 
     @unittest.skipUnless(os.environ.get("NITRO_RECORDED_AUDIO"), "set NITRO_RECORDED_AUDIO for the actual browser audio file")
     def test_actual_browser_audio_duration_matches_decoded_samples(self):

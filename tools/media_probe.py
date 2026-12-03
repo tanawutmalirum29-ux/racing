@@ -20,7 +20,7 @@ def _number(value):
     return result if math.isfinite(result) else None
 
 
-def duration_info(path, info=None):
+def duration_info(path, info=None, *, force_packets=False):
     """Return a measured duration and its source, never inventing a frame rate.
 
     MediaRecorder commonly emits an unseekable WebM whose header has no duration.
@@ -30,7 +30,7 @@ def duration_info(path, info=None):
     """
     info = probe(path) if info is None else info
     duration = _number(info.get("format", {}).get("duration"))
-    if duration is not None and duration > 0:
+    if not force_packets and duration is not None and duration > 0:
         return {"seconds": duration, "source": "container-header"}
     result = subprocess.run(
         ["ffprobe", "-v", "error", "-show_packets", "-show_entries",

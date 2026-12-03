@@ -17,6 +17,16 @@ const clickHighlight=async shot=>{
  while(await item.count()===0){const more=page.getByRole('button',{name:/แสดงช็อตเพิ่ม/});assert.equal(await more.count(),1,'the requested real highlight must be reachable');await more.click();}
  await item.click();
 };
+const downloadRecording=async (index,base,{seed,start,end}={})=>{
+ const promise=page.waitForEvent('download');await page.locator('#downloads .video-download').nth(index).click();const download=await promise,name=base+'.webm';await download.saveAs('artifacts/'+name);
+ const mapPromise=page.waitForEvent('download');await page.locator('#downloads .recording-map-download').nth(index).click();const mapDownload=await mapPromise,mapName=base+'-recording-map.json',mapPath='artifacts/'+mapName;await mapDownload.saveAs(mapPath);
+ const mapping=JSON.parse(readFileSync(mapPath,'utf8'));assert.equal(mapping.schema,'nitro-fury.recording-map.v1');assert.equal(mapping.seed,seed);assert.equal(mapping.frames[0].mediaTime,0);assert.ok(mapping.frames.length>2);assert.ok(mapping.mediaDuration>0);
+ assert.ok(Math.abs(mapping.frames[0].raceTime-start)<=1/120+.001);assert.ok(mapping.frames.at(-1).raceTime>=end-1/120-.001);
+ for(let frame=1;frame<mapping.frames.length;frame++){assert.ok(mapping.frames[frame].mediaTime>mapping.frames[frame-1].mediaTime);assert.ok(mapping.frames[frame].raceTime>=mapping.frames[frame-1].raceTime);}
+ mapping.sourceFile=mapping.file;mapping.file=name;writeFileSync(mapPath,JSON.stringify(mapping,null,2));
+ const video=page.locator('#downloads video').nth(index);await video.evaluate(v=>v.play());await page.waitForTimeout(250);const decoded=await video.evaluate(v=>({width:v.videoWidth,height:v.videoHeight,ready:v.readyState,time:v.currentTime,error:v.error?.message??null}));assert.ok(decoded.ready>=2);assert.equal(decoded.error,null);assert.ok(decoded.width>0&&decoded.height>0);await video.evaluate(v=>v.pause());
+ return [name,mapName];
+};
 mkdirSync('artifacts',{recursive:true});
 try{
  await page.addInitScript(()=>{window.SimVerse={register(r){window.__registered=r;}};});
@@ -31,10 +41,31 @@ try{
  for(const size of [{width:390,height:844},{width:844,height:390},{width:1024,height:768}]){await page.setViewportSize(size);const b=await page.locator('#game').boundingBox();assert.ok(b&&b.width>0&&b.height>0);assert.ok(Math.abs(b.width/b.height-16/9)<.025);assert.deepEqual((await state()).canvas,{width:1920,height:1080});}
  await page.setViewportSize({width:1600,height:1000});check('Portrait and landscape devices keep a fixed 1920x1080 SimVerse master');
  await page.locator('#format').selectOption('duel');assert.equal((await state()).race.count,2);await page.locator('#create-episode').click();assert.equal((await state()).episode.format,'duel');assert.equal((await state()).episode.results,0);check('Duel UI selects exactly two styles and creates an episode');
- await page.locator('#format').selectOption('race');await control('racers',6);await control('seed',307);await page.locator('#start').click();
+ await page.locator('#format').selectOption('race');await control('racers',6);
+ // Restore the standard roster order using the real producer choices after the duel selection.
+ for(const id of [3,4,5])await page.locator('#roster .racer-choice').nth(id).click();
+ for(const id of [3,4,5])await page.locator('#roster .racer-choice').nth(id).click();
+ await control('seed',3);await control('quality','low');await control('camera','director');
+ assert.deepEqual((await state()).race.entries.map(e=>e.racerId).sort((a,b)=>a-b),[0,1,2,3,4,5]);
+ await page.getByRole('tab',{name:'ไฮไลต์ / คลิป'}).click();await page.locator('#record-start').click();
+ assert.equal((await state()).recording,true,'recording a new episode must survive its initial setup');
  await page.waitForFunction(()=>window.RacingDiagnostics.getState().phase==='running',undefined,{timeout:150000,polling:250});
  await page.waitForFunction(()=>window.RacingDiagnostics.getState().car.speed>8,undefined,{timeout:150000,polling:250});
- await control('pause',true);const paused=(await state()).race.time;await page.waitForTimeout(300);assert.equal((await state()).race.time,paused);await capture('actual-start');check('Live UI start, countdown, all-AI launch, driving and pause');
+ await control('pause',true);const paused=(await state()).race.time;await page.waitForTimeout(300);assert.equal((await state()).race.time,paused);assert.equal((await state()).recording,true);
+ await capture('actual-start');check('Live recording survives new episode setup, countdown, all-AI launch, driving and pause');
+ await page.locator('#start').click();
+ await page.waitForFunction(()=>window.RacingDiagnostics.getState().race.done&&!window.RacingDiagnostics.getState().recording,undefined,{timeout:240000,polling:250});
+ await page.waitForFunction(()=>window.RacingDiagnostics.getState().downloads.length===2,undefined,{timeout:30000});
+ const liveFinished=await page.evaluate(()=>window.__registered.snapshot.save()),liveState=await state(),referenceFinished=JSON.parse(readFileSync('artifacts/fixtures/neon-rush-3.json','utf8'));
+ for(const expected of referenceFinished.race.entries){const actual=liveState.race.entries.find(e=>e.racerId===expected.racerId);assert.ok(Math.abs(actual.finishTime-expected.finishTime)<=1/120,'live UI finish tick must equal the deterministic reference');}
+ assert.equal(liveState.episode.results,1);writeFileSync('artifacts/live-seed3-save.json',JSON.stringify(liveFinished));
+ const replayDownload=page.waitForEvent('download');await page.locator('#replay-export').click();await (await replayDownload).saveAs('artifacts/live-seed3-replay.json');
+ const liveFiles=[];
+ for(const [label,orientation] of [['master-1920x1080','landscape'],['portrait-1080x1920','portrait']]){
+  const index=liveState.downloads.findIndex(item=>item.label===label);assert.ok(index>=0);liveFiles.push(...await downloadRecording(index,`live-seed3-${orientation}`,{seed:3,start:0,end:liveFinished.race.time}));
+ }
+ report.liveRace={seed:3,files:liveFiles,finishTimes:liveState.race.entries.map(e=>({name:e.name,time:e.finishTime})),performance:liveState.performance};
+ check('Complete live producer race records both orientations and matches every reference finish tick',{files:liveFiles});
  // Old v5 payload restores into Neon Rush, even when the current selection is another course.
  const baseline=JSON.parse(readFileSync(new URL('../docs/verification/baseline-66661c6.json',import.meta.url),'utf8')).runs[1],pose=baseline.poses[3];
  await page.evaluate(({pose})=>{const base=window.__registered.snapshot.save();window.__registered.snapshot.restore({...base,version:5,phase:'running',introTime:9.1,finishedTime:0,vehicle:pose.vehicle,driver:pose.driver,race:pose.race,replay:null,producer:undefined,settings:{...base.settings,quality:'low',racers:6,camera:'chase',intensity:.86}});},{pose});
@@ -46,20 +77,28 @@ try{
  s=await state();assert.ok(s.highlights.length>5);assert.ok(s.events>20);check('Open completed save and discover events from every racer',{events:s.events,highlights:s.highlights.length});
  const snapshot=await page.evaluate(()=>window.__registered.snapshot.save());
  await page.evaluate(s=>window.__registered.snapshot.restore(s),snapshot);assert.equal((await state()).episode,null);check('Reopening a completed replay does not add episode points');
- const shot=s.highlights.find(h=>h.cars.length===2)??s.highlights[0];await clickHighlight(shot);
+ const shot=s.highlights.find(h=>h.cars.length===2&&h.start<snapshot.replay.duration-10)??s.highlights[0];await clickHighlight(shot);
  s=await state();assert.equal(s.replaying,true);assert.ok(Math.abs(s.race.time-shot.start)<=1/120+.001);assert.deepEqual(s.shot.ids,shot.cars.slice(0,2));check('Highlight starts before the event and locks its actual pair',{shot:shot.title,cars:shot.cars,start:shot.start});
  const lockedSnapshot=await page.evaluate(()=>window.__registered.snapshot.save());await page.evaluate(s=>window.__registered.snapshot.restore(s),lockedSnapshot);assert.deepEqual((await state()).shot.ids,shot.cars.slice(0,2));check('Saved replay restores the selected camera pair');
+ const beforeReturnDownloads=(await state()).downloads.length;await page.locator('#record-start').click();
+ await page.waitForFunction(start=>window.RacingDiagnostics.getState().race.time>start+.05,shot.start,{timeout:60000});
+ await page.locator('#return-result').click();assert.equal((await state()).recording,false,'leaving a replay must close its recording before changing race state');
+ await page.waitForFunction(n=>window.RacingDiagnostics.getState().downloads.length>=n+2,beforeReturnDownloads,{timeout:30000});
+ const stoppedMap=await page.locator('#downloads .recording-map-download').nth(beforeReturnDownloads).evaluate(async a=>await (await fetch(a.href)).json());
+ assert.ok(stoppedMap.frames.at(-1).raceTime<snapshot.replay.duration-1,'returning to results must not fabricate a race-time jump in the recording map');
+ check('Returning to results closes recording and preserves its actual time coverage');
  await page.locator('#replay-time').evaluate((el,value)=>{el.value=String(value);el.dispatchEvent(new Event('input',{bubbles:true}));},snapshot.replay.duration);
  s=await state();for(const e of snapshot.race.entries){const actual=s.race.entries.find(r=>r.id===e.id);assert.ok(Math.abs(actual.finishTime-e.finishTime)<=1/120);}
  check('Browser replay seek reproduces all finish times within one 120Hz tick');
  // Actual recorded landscape and portrait clips. Each is played from a persisted deterministic race.
  const fixtureIndex=JSON.parse(readFileSync('artifacts/fixtures/index.json','utf8'));
  const pickFixture=fixtureIndex.find(x=>x.file==='neon-rush-3.json');
- const finished=JSON.parse(readFileSync('artifacts/fixtures/'+pickFixture.file,'utf8'));
+ const finished=liveFinished;assert.equal(finished.race.seed,pickFixture.seed);
  const selections=[['junction',h=>h.types.includes('shortcut_enter')&&h.types.includes('shortcut_exit')],['overtake',h=>h.types.includes('overtake')],['finish',h=>h.types.includes('close_finish')||h.types.includes('finish')]];
  for(const [kind,find] of selections){
   await page.evaluate(s=>window.__registered.snapshot.restore(s),finished);
   await control('quality','low');await control('camera','director');await control('audioPreset','race');await control('portraitPreview',true);
+  if(kind==='junction'){const promise=page.waitForEvent('download');await page.locator('#timeline-export').click();await (await promise).saveAs('artifacts/sample-timeline.json');}
   let hs=(await state()).highlights;const chosen=hs.find(find);assert.ok(chosen,'required real highlight '+kind);
   await clickHighlight(chosen);
   const expectedMode=chosen.types.some(t=>t==='close_finish'||t==='finish')?'finish':chosen.types.some(t=>t.startsWith('shortcut')||t==='route-decision')?'junction':chosen.types.includes('jump')?'side':chosen.cars.length>1?'pair':'chase';assert.equal((await state()).shot.mode,expectedMode,'locking the pair must retain the highlight camera');
@@ -67,23 +106,21 @@ try{
   const oldCount=(await state()).downloads.length;
   await page.locator('#record-start').click();
   await page.waitForFunction(()=>window.RacingDiagnostics.getState().recording,undefined,{timeout:10000});
-  await page.waitForFunction(target=>{const s=window.RacingDiagnostics.getState();return s.race.time>=target||!s.recording;},Math.min(chosen.end,chosen.outcome?.time??chosen.time+3.0),{timeout:240000,polling:250});
-  if(kind==='finish')await page.waitForFunction(()=>!window.RacingDiagnostics.getState().recording,undefined,{timeout:10000});
-  if((await state()).recording)await page.locator('#record-stop').click();
+  await page.waitForFunction(()=>!window.RacingDiagnostics.getState().recording,undefined,{timeout:240000,polling:250});
+  assert.ok((await state()).race.time>=chosen.end-1/120-.001,'record the complete decision and outcome');
   await control('pause',true);await page.waitForFunction(n=>window.RacingDiagnostics.getState().downloads.length>=n+2,oldCount,{timeout:30000});
-  const links=page.locator('#downloads a'),items=[],completed=(await state()).downloads.slice(oldCount,oldCount+2);
+  const items=[],completed=(await state()).downloads.slice(oldCount,oldCount+2);
   // Independent encoders may finish in either order; match each real output by its label.
   for(const [label,orientation] of [['master-1920x1080','landscape'],['portrait-1080x1920','portrait']]){
    assert.equal(completed.filter(item=>item.label===label).length,1,'one completed recording is required for '+label);
    const i=oldCount+completed.findIndex(item=>item.label===label);
-   const promise=page.waitForEvent('download');await links.nth(i).click();const download=await promise;
-   const name=`sample-${kind}-${orientation}.webm`;await download.saveAs('artifacts/'+name);items.push(name);
-   const video=page.locator('#downloads video').nth(i);await video.evaluate(v=>v.play());await page.waitForTimeout(250);const decoded=await video.evaluate(v=>({width:v.videoWidth,height:v.videoHeight,ready:v.readyState,time:v.currentTime,error:v.error?.message??null}));assert.ok(decoded.ready>=2);assert.equal(decoded.error,null);assert.ok(decoded.width>0&&decoded.height>0);await video.evaluate(v=>v.pause());
+   items.push(...await downloadRecording(i,`sample-${kind}-${orientation}`,{seed:finished.race.seed,start:chosen.start,end:chosen.end}));
   }
   await capture('shot-'+kind+'-end');
   await page.locator('#portrait-output').screenshot({path:'artifacts/shot-'+kind+'-portrait.png'});
-  const actual=await state();report.clips.push({kind,sourceSeed:finished.race.seed,shot:chosen,files:items,performance:actual.performance,decoded:true});check('Playable '+kind+' landscape + portrait recordings with shared audio',{files:items});
+  const actual=await state();assert.equal(actual.episode.results,1,'retaking a highlight must retain exactly one episode result');report.clips.push({kind,sourceSeed:finished.race.seed,shot:chosen,files:items,performance:actual.performance,decoded:true});check('Playable '+kind+' landscape + portrait recordings with shared audio',{files:items});
  }
+ const allDownloads=(await state()).downloads;assert.equal(new Set(allDownloads.map(d=>d.file)).size,allDownloads.length,'every take must have a unique video filename and matching map');
  await control('portraitPreview',false);
  const eightCars=JSON.parse(readFileSync('artifacts/fixtures/neon-rush-91.json','utf8'));report.eightCarPerformance=[];
  for(const quality of ['low','medium','high']){
@@ -91,6 +128,8 @@ try{
   await page.locator('#replay-time').evaluate((el,value)=>{el.value=String(value);el.dispatchEvent(new Event('input',{bubbles:true}));},15);
   const started=Date.now();await control('start');await page.waitForTimeout(8000);await control('pause',true);
   const measured=await state();assert.equal(measured.race.count,8);assert.ok(measured.performance.frame.samples>0,'sustained eight-car run must render frames');
+  const clock=measured.performance.clock;assert.ok(Math.abs(clock.simulationSeconds-clock.acceptedWallSeconds)<1/120+.001,'slow rendering must preserve accepted wall-clock time');
+  assert.ok(Math.abs(measured.race.time-15-clock.simulationSeconds)<1/120+.001);assert.ok(clock.simulationSeconds>4,'eight wall seconds must not become a sub-second race');
   report.eightCarPerformance.push({quality,seed:91,trackId:measured.trackId,wallSeconds:(Date.now()-started)/1000,simulationStart:15,simulationEnd:measured.race.time,...measured.performance});
  }
  writeFileSync('artifacts/eight-car-frame-performance.json',JSON.stringify({environment:report.environment,note:'Eight real wall-clock seconds per quality on the renderer identified below. Missed60HzFrames is an estimate from frame intervals, not a browser presentation-counter reading. This is not a physical-device benchmark.',samples:report.eightCarPerformance},null,2));check('Sustained eight-car frame timing and frame-drop estimates at every quality');

@@ -6,12 +6,14 @@ view. Follow is an explicit centre crop for shots already framed for portrait.
 """
 import argparse
 import json
+import math
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 from media_probe import duration_info, probe
+from recording_map import PHYSICS_TICK, map_shot, validate_recording_map
 
 
 def filter_path(path):
@@ -29,11 +31,12 @@ def main(argv=None):
     parser.add_argument("input", type=Path, help="1920x1080 master with its recorded audio")
     parser.add_argument("output", type=Path, help="output .mp4 (1080x1920)")
     parser.add_argument("--layout", choices=["wide", "follow"], default="wide")
-    parser.add_argument("--start", type=float, default=0, help="start time in the master, seconds")
+    parser.add_argument("--start", type=float, help="start time in the master, seconds (default 0)")
     parser.add_argument("--end", type=float, help="end time in the master, seconds")
     parser.add_argument("--timeline", type=Path, help="JSON timeline downloaded from the producer")
     parser.add_argument("--shot", help="shot ID from the timeline, e.g. shot-12")
-    parser.add_argument("--race-start", type=float, default=0, help="master timestamp corresponding to race time zero")
+    parser.add_argument("--race-start", type=float, help="explicit offset for a verified 1:1 recording; may be negative for a replay clip")
+    parser.add_argument("--recording-map", type=Path, help="actual race-to-file frame timestamps downloaded with this master")
     parser.add_argument("--title", default="NITRO FURY")
     parser.add_argument("--caption", default="")
     parser.add_argument("--font", type=Path, help="font containing your title/caption characters")
@@ -50,17 +53,37 @@ def main(argv=None):
         parser.error("output must end in .mp4")
     if args.output.exists() and not args.overwrite:
         parser.error("output exists; select another name or add --overwrite")
-    if not 10 <= args.crf <= 35 or args.start < 0 or args.race_start < 0:
-        parser.error("invalid CRF or negative start time")
+    if not 10 <= args.crf <= 35 or any(value is not None and not math.isfinite(value) for value in (args.start, args.end, args.race_start)):
+        parser.error("CRF must be 10–35 and all time arguments must be finite")
+    if args.start is not None and args.start < 0:
+        parser.error("--start is a file timestamp and must not be negative")
+    if args.timeline and not args.shot:
+        parser.error("--timeline requires --shot")
+    if args.race_start is not None and not args.shot:
+        parser.error("--race-start requires --timeline and --shot")
+    if args.recording_map and args.race_start is not None:
+        parser.error("choose --recording-map or --race-start, not both")
+    shot = None
+    timeline = None
     if args.shot:
         if not args.timeline:
             parser.error("--shot requires --timeline")
+        if args.start is not None or args.end is not None:
+            parser.error("choose file-time --start/--end or a timeline --shot")
+        if not args.recording_map and args.race_start is None:
+            parser.error("a timeline shot needs --recording-map or explicit --race-start for a verified 1:1 recording")
         timeline = json.loads(args.timeline.read_text(encoding="utf-8"))
-        shot = next((s for s in timeline.get("shots", []) if s.get("id") == args.shot), None)
+        if not isinstance(timeline, dict) or not isinstance(timeline.get("shots"), list):
+            parser.error("invalid shot timeline")
+        shot = next((s for s in timeline.get("shots", []) if isinstance(s, dict) and s.get("id") == args.shot), None)
         if shot is None:
             parser.error("shot not found in timeline")
-        args.start = float(shot["start"]) + args.race_start
-        args.end = float(shot["end"]) + args.race_start
+        try:
+            valid_times = all(not isinstance(shot.get(key), bool) and isinstance(shot.get(key), (int, float)) and math.isfinite(float(shot[key])) for key in ("start", "end"))
+        except OverflowError:
+            valid_times = False
+        if not valid_times or shot["start"] < 0 or shot["end"] <= shot["start"]:
+            parser.error("shot must have finite increasing race timestamps")
         if not args.caption:
             args.caption = str(shot.get("title", ""))
     info = probe(args.input)
@@ -68,8 +91,25 @@ def main(argv=None):
     audio = next((s for s in info["streams"] if s.get("codec_type") == "audio"), None)
     if not video or not audio:
         parser.error("master must contain both video and recorded audio")
-    timing = duration_info(args.input, info)
+    timing = duration_info(args.input, info, force_packets=bool(args.recording_map))
     duration = timing["seconds"]
+    mapping = None
+    if args.recording_map:
+        data = json.loads(args.recording_map.read_text(encoding="utf-8"))
+        if shot and not isinstance(timeline.get("metadata"), dict):
+            parser.error("timeline must contain race metadata for the recording map")
+        recording = validate_recording_map(data, filename=args.input.name, media_duration=duration, metadata=timeline["metadata"] if shot else None)
+        if shot:
+            mapping = map_shot(recording, shot["start"], shot["end"], media_duration=duration)
+            args.start, args.end = mapping["start"], mapping["end"]
+    elif shot:
+        args.start, args.end = shot["start"] + args.race_start, shot["end"] + args.race_start
+        if args.start < -PHYSICS_TICK or args.end > duration + PHYSICS_TICK:
+            parser.error("shot is not fully covered by this file with the supplied --race-start offset")
+        args.start = max(0, args.start)
+        mapping = {"method": "explicit-1:1-offset", "raceStart": shot["start"], "raceEnd": shot["end"], "offset": args.race_start}
+    if args.start is None:
+        args.start = 0
     end = min(args.end if args.end is not None else duration, duration)
     if not args.start < end:
         parser.error("clip must have a positive duration within the master")
@@ -112,7 +152,7 @@ def main(argv=None):
     output_audio = next(s for s in output_info["streams"] if s.get("codec_type") == "audio")
     if (output_video["width"], output_video["height"]) != (1080, 1920):
         raise RuntimeError("unexpected export dimensions")
-    print(json.dumps({"file": str(args.output), "width": 1080, "height": 1920, "video": output_video["codec_name"], "audio": output_audio["codec_name"], "duration": duration_info(args.output, output_info)["seconds"], "layout": args.layout, "sourceStart": args.start, "sourceEnd": end, "sourceTiming": timing}, ensure_ascii=False))
+    print(json.dumps({"file": str(args.output), "width": 1080, "height": 1920, "video": output_video["codec_name"], "audio": output_audio["codec_name"], "duration": duration_info(args.output, output_info)["seconds"], "layout": args.layout, "sourceStart": args.start, "sourceEnd": end, "sourceTiming": timing, "timeMapping": mapping, "recordingMap": str(args.recording_map) if args.recording_map else None}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
