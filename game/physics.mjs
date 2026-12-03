@@ -1,48 +1,97 @@
 import {boostInitial,updateBoost,interruptBoost,planBoost} from './boost.mjs';
 // NITRO FURY / Phase 01. SI units, Y up, forward +Z, right +X.
-export const DT=1/120, TAU=Math.PI*2, ROAD_WIDTH=16;
-export const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-export const lerp=(a,b,t)=>a+(b-a)*t;
-export const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+import {clamp, lerp, wrap, TAU, SPEED_PADS, JUMP, rampProfile, ISLAND, islandWidth} from './neon-rush.mjs';
+export {ROAD_WIDTH, SECTORS, sectorAt, roadHeight, clamp, lerp, wrap, TAU} from './neon-rush.mjs';
+export {Track} from './road-network.mjs';
+export const DT=1/120;
 export const smooth=(a,b,k,dt)=>lerp(a,b,1-Math.exp(-k*dt));
 export function seeded(seed){let s=seed>>>0;return ()=>{s=(s+0x6d2b79f5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};}
-// Elevation is continuous and periodic. Distances refer to the horizontal centerline.
-// The elevated bridge deck spans the river on the north side of the circuit.
-export const SECTORS=[
- {id:'downtown',name:'DOWNTOWN',start:0,end:130},
- {id:'ramp-up',name:'SKYLINE RAMP',start:130,end:430},
- {id:'express',name:'SKYLINE EXPRESS',start:430,end:1040},
- {id:'bridge',name:'AURORA BRIDGE',start:1040,end:1320},
- {id:'ramp-down',name:'DESCENT',start:1320,end:1640},
- {id:'city',name:'HARBOR DISTRICT',start:1640,end:1740},
- {id:'tunnel',name:'METRO TUNNEL',start:1740,end:1900},
- {id:'city-return',name:'DOWNTOWN RETURN',start:1900,end:Infinity}
-];
-export function sectorAt(s,length){const u=((s%length+length)%length);return SECTORS.find(q=>u>=q.start&&u<q.end)||SECTORS[0];}
-const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
-export function roadHeight(s,length){s=((s%length+length)%length);const up=ease((s-130)/300),down=1-ease((s-1320)/320);return .52+27*up*down+.20*Math.sin(TAU*4*s/length)+.15*Math.sin(TAU*9*s/length);}
-const points=[[-155,-188],[-10,-188],[120,-188],[205,-151],[228,-77],[200,3],[232,73],[198,144],[95,174],[12,143],[-53,180],[-145,190],[-216,140],[-222,62],[-154,0],[-206,-61],[-227,-133],[-200,-176]];
-function cat(a,b,c,d,t){return .5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);}
-export class Track {
- constructor(){
-  const raw=[]; const n=points.length;
-  for(let i=0;i<n;i++){const a=points[(i+n-1)%n],b=points[i],c=points[(i+1)%n],d=points[(i+2)%n];for(let j=0;j<80;j++){const t=j/80;raw.push({x:1.5*cat(a[0],b[0],c[0],d[0],t),z:1.5*cat(a[1],b[1],c[1],d[1],t)});}}
-  raw.push(raw[0]);let total=0;const lengths=[0];for(let i=1;i<raw.length;i++){total+=Math.hypot(raw[i].x-raw[i-1].x,raw[i].z-raw[i-1].z);lengths.push(total);}
-  this.length=total;this.count=Math.ceil(total/1.8);this.step=total/this.count;this.nodes=[];let j=0;
-  for(let i=0;i<this.count;i++){const s=i*this.step;while(j<raw.length-2&&lengths[j+1]<s)j++;const f=(s-lengths[j])/(lengths[j+1]-lengths[j]||1);this.nodes.push({s,x:lerp(raw[j].x,raw[j+1].x,f),z:lerp(raw[j].z,raw[j+1].z,f)});}
-  for(let i=0;i<this.count;i++){const p=this.nodes[i],a=this.node(i-2),b=this.node(i+2);p.yaw=Math.atan2(b.x-a.x,b.z-a.z);p.rx=Math.cos(p.yaw);p.rz=-Math.sin(p.yaw);p.height=roadHeight(p.s,this.length);}
-  for(let i=0;i<this.count;i++){const p=this.nodes[i];p.curve=wrap(this.node(i+5).yaw-this.node(i-5).yaw)/(10*this.step);p.grade=(this.node(i+2).height-this.node(i-2).height)/(4*this.step);p.speed=Math.min(78,Math.sqrt(14/Math.max(.0004,Math.abs(p.curve))));}
-  // Backward braking / forward acceleration envelope on the closed circuit.
-  for(let k=0;k<3;k++){for(let i=this.count-1;i>=0;i--){const p=this.node(i),q=this.node(i+1);p.speed=Math.min(p.speed,Math.sqrt(q.speed*q.speed+2*8.8*this.step));}for(let i=0;i<this.count;i++){const p=this.node(i),q=this.node(i-1);p.speed=Math.min(p.speed,Math.sqrt(q.speed*q.speed+2*8.3*this.step));}}
- }
- node(i){return this.nodes[(i%this.count+this.count)%this.count];}
- at(s){const f=((s%this.length+this.length)%this.length)/this.step,i=Math.floor(f),t=f-i,a=this.node(i),b=this.node(i+1),yaw=a.yaw+wrap(b.yaw-a.yaw)*t;return {s:((s%this.length+this.length)%this.length),x:lerp(a.x,b.x,t),z:lerp(a.z,b.z,t),height:lerp(a.height,b.height,t),grade:lerp(a.grade,b.grade,t),yaw,rx:Math.cos(yaw),rz:-Math.sin(yaw),curve:lerp(a.curve,b.curve,t),speed:lerp(a.speed,b.speed,t)};}
- nearest(x,z,hint=0,global=false){let best=Infinity,index=hint;const a=global?0:hint-40,b=global?this.count:hint+41;for(let i=a;i<b;i++){const p=this.node(i),d=(p.x-x)**2+(p.z-z)**2;if(d<best){best=d;index=i;}}index=(index%this.count+this.count)%this.count;const p=this.node(index),along=(x-p.x)*Math.sin(p.yaw)+(z-p.z)*Math.cos(p.yaw),q=this.at(p.s+clamp(along,-this.step,this.step));return {...q,index,offset:(x-q.x)*q.rx+(z-q.z)*q.rz,distance:Math.sqrt(best)};}
-}
-export const CAR={mass:1320,inertia:2300,lf:1.18,lr:1.38,maxForce:21000,brakeForce:22000,maxSteer:.55,drag:.45,rolling:160,grip:1.43,cf:81000,cr:85000};
+export const CAR={mass:1320,inertia:2300,lf:1.18,lr:1.38,maxForce:21000,brakeForce:22000,maxSteer:.55,drag:.45,rolling:160,grip:1.78,cf:101000,cr:106000};
+export const airPulseReady=car=>car.airborne && !car.airUsed && Math.abs(car.vy)<3;
 export class Vehicle {
  constructor(track){this.track=track;this.reset();}
- reset(){const p=this.track.at(5);Object.assign(this,{x:p.x,z:p.z,yaw:p.yaw,vx:0,vz:0,yawRate:0,steer:0,throttle:0,brake:0,drift:0,slip:0,speed:0,roll:0,pitch:0,ax:0,ay:0,rpm:1000,gear:1,wheelSpin:0,s:p.s,index:Math.floor(p.s/this.track.step),progress:0,lap:0,lapTime:0,time:0,driftTime:0,maxSlip:0,maxSpeed:0,wallHits:0,wallCooldown:0,wallImpact:0,offroad:false,smoke:0,driftScore:0,...boostInitial()});}
+ reset() {
+  const p=this.track.at(5);
+  Object.assign(this,{
+   x:p.x,z:p.z,y:p.height,yaw:p.yaw,vx:0,vz:0,vy:0,yawRate:0,
+   steer:0,throttle:0,brake:0,drift:0,slip:0,speed:0,roll:0,pitch:0,ax:0,ay:0,rpm:1000,gear:1,wheelSpin:0,
+   s:p.s,roadS:p.s,roadId:'main',index:Math.floor(p.s/this.track.step),nextGate:0,progress:0,lap:0,lapTime:0,time:0,
+   airborne:false,airUsed:false,airRemaining:0,landingRemaining:0,jumps:0,cleanLandings:0,airBoosts:0,
+   padMask:0,padHits:0,padRemaining:0,driftTime:0,maxSlip:0,maxSpeed:0,wallHits:0,wallCooldown:0,
+   wallImpact:0,offroad:false,smoke:0,driftScore:0,...boostInitial()
+  });
+ }
+ hitWall(nx,nz,penetration) {
+  this.x-=nx*penetration;
+  this.z-=nz*penetration;
+  const vn=this.vx*nx+this.vz*nz;
+  if(vn<=0) return;
+  const retain=vn>1.8 ? clamp(.82-vn*.038,.36,.78) : Math.exp(-.014*vn);
+  this.vx=(this.vx-nx*vn*1.22)*retain;
+  this.vz=(this.vz-nz*vn*1.22)*retain;
+  if(vn>1.8) this.yawRate*=.55;
+  if(vn>1.8 && this.wallCooldown===0){
+   this.wallHits++;
+   this.wallCooldown=.7;
+   this.wallImpact=clamp(vn/10,0,1);
+   this.padRemaining=this.landingRemaining=this.airRemaining=0;
+   interruptBoost(this);
+  }
+ }
+ collide(q) {
+  const side=Math.sign(q.offset), wall=q.width/2-.92;
+  if(Math.abs(q.offset)>wall) this.hitWall(q.rx*side,q.rz*side,Math.abs(q.offset)-wall);
+  if(q.roadId!=='main' || q.s<=ISLAND.start || q.s>=ISLAND.end) return;
+  const inner=islandWidth(q.s)+.92, penetration=inner-Math.abs(q.offset);
+  if(penetration<=0) return;
+  // The sloped nose redirects a car into the adjacent lane and costs entry speed.
+  const slope=q.s<ISLAND.start+ISLAND.taper ? ISLAND.halfWidth/ISLAND.taper :
+              q.s>ISLAND.end-ISLAND.taper ? -ISLAND.halfWidth/ISLAND.taper : 0;
+  const sign=side||1, scale=Math.hypot(1,slope);
+  this.hitWall((slope*Math.sin(q.yaw)-sign*q.rx)/scale,(slope*Math.cos(q.yaw)-sign*q.rz)/scale,penetration/scale);
+ }
+ updateRoadFeatures(previous,q,dt,cmd) {
+  const forward=this.vx*Math.sin(q.yaw)+this.vz*Math.cos(q.yaw);
+  const onMain=q.roadId==='main', ground=q.height+(onMain ? rampProfile(q.s,q.offset) : 0);
+  if(this.airborne) {
+   this.y+=this.vy*dt-.5*9.81*dt*dt;
+   this.vy-=9.81*dt;
+   if(this.y>ground) return;
+   this.airborne=false;
+   this.airRemaining=0;
+   const aligned=Math.abs(wrap(this.yaw-q.yaw))<.18 && Math.abs(this.slip)<.16 &&
+                 Math.abs(q.offset)<q.width/2-1.3 && this.wallCooldown<=0 && forward>15;
+   if(aligned){
+    this.cleanLandings++;
+    if(cmd.allowBoost!==false) this.landingRemaining=.65;
+   } else { this.vx*=.87; this.vz*=.87; }
+  } else if(onMain && previous.roadId==='main' && q.s>previous.s && forward>0) {
+   const crossingOffset=at=>lerp(previous.offset,q.offset,(at-previous.s)/(q.s-previous.s));
+   for(const pad of SPEED_PADS){
+    if(previous.s>=pad.start+pad.length || q.s<pad.start || (this.padMask & (1<<pad.id))) continue;
+    const lo=pad.offset-pad.width/2,hi=pad.offset+pad.width/2;
+    const start=crossingOffset(Math.max(previous.s,pad.start)),end=crossingOffset(Math.min(q.s,pad.start+pad.length));
+    if(Math.max(start,end)<lo || Math.min(start,end)>hi) continue;
+    if(previous.s>=pad.start && previous.offset>=lo && previous.offset<=hi) continue;
+    this.padMask|=1<<pad.id;
+    this.padHits++;
+    this.padRemaining=.88;
+   }
+   if(previous.s<=JUMP.end && q.s>JUMP.end){
+    const height=rampProfile(JUMP.end,crossingOffset(JUMP.end));
+    if(height>.08){
+     this.y=q.height+height;
+     this.vy=forward*(q.grade+2*height/(JUMP.end-JUMP.start));
+     this.airborne=true;
+     this.airUsed=false;
+     this.jumps++;
+     return;
+    }
+   }
+  }
+  this.y=ground;
+  this.vy=0;
+ }
  step(cmd,dt=DT){const c=CAR;this.time+=dt;this.lapTime+=dt;this.wallCooldown=Math.max(0,this.wallCooldown-dt);this.wallImpact*=Math.exp(-8*dt);
   const sx=Math.sin(this.yaw),cz=Math.cos(this.yaw),fx=sx,fz=cz,rx=cz,rz=-sx;
   const u=this.vx*fx+this.vz*fz,v=this.vx*rx+this.vz*rz;
@@ -50,68 +99,150 @@ export class Vehicle {
   this.steer=smooth(this.steer,clamp(cmd.steer,-c.maxSteer,c.maxSteer),9,dt);
   this.throttle=smooth(this.throttle,clamp(cmd.throttle,0,1),7,dt);this.brake=smooth(this.brake,clamp(cmd.brake,0,1),11,dt);
   this.drift=smooth(this.drift,cmd.drift?1:0,cmd.drift?5:3.5,dt);
-  const near=this.track.nearest(this.x,this.z,this.index);this.index=near.index;this.offroad=Math.abs(near.offset)>ROAD_WIDTH/2-1.2;
+  const near=this.track.road(this.roadId).nearest(this.x,this.z,this.index,false,7);
+  this.offroad=!this.airborne && Math.abs(near.offset)>near.width/2-1.2;
+  for(const timer of ['padRemaining','airRemaining','landingRemaining']) this[timer]=Math.max(0,this[timer]-dt);
+  if(cmd.allowBoost===false) this.airRemaining=this.landingRemaining=0;
+  if(airPulseReady(this) && cmd.mini && !this.lastMiniInput && cmd.allowBoost!==false){
+   this.airUsed=true; this.airRemaining=.38; this.airBoosts++;
+  }
   const alphaF=Math.atan2(v+c.lf*this.yawRate,Math.max(5,u))-this.steer;
   const alphaR=Math.atan2(v-c.lr*this.yawRate,Math.max(5,u));
-  const g=9.81,down=1.2*this.speed*this.speed,transfer=clamp(this.ax*c.mass*.48/(c.lf+c.lr),-2000,2000);
+  const g=9.81,down=2.1*this.speed*this.speed,transfer=clamp(this.ax*c.mass*.48/(c.lf+c.lr),-2000,2000);
   const frontLoad=c.mass*g*c.lr/(c.lf+c.lr)+down*.48-transfer,rearLoad=c.mass*g*c.lf/(c.lf+c.lr)+down*.52+transfer;
-  const surface=this.offroad?.63:1;
-  const frontLimit=c.grip*surface*frontLoad,rearLimit=c.grip*surface*rearLoad*(1-.44*this.drift);
+  const surface=near.grip*(this.offroad?.63:1);
+  const frontLimit=c.grip*surface*frontLoad,rearLimit=c.grip*surface*rearLoad*(1-.29*this.drift);
   const fFront=-frontLimit*Math.tanh(c.cf*alphaF/frontLimit);
   let drive=this.throttle*c.maxForce*Math.max(.16,1-(Math.max(0,u)/83)**2);
-  updateBoost(this,cmd,dt,{speed:this.speed,slip:this.slip,safe:!this.offroad&&this.wallCooldown<=0,headingError:Math.abs(wrap(near.yaw-this.yaw))});
+  updateBoost(this,cmd,dt,{speed:this.speed,slip:this.slip,safe:!this.airborne&&!this.offroad&&this.wallCooldown<=0,headingError:Math.abs(wrap(near.yaw-this.yaw))});
   // Arcade boost thrust is applied separately from the rear-tire friction budget.
   let boostDrive=0;if(this.boosting){boostDrive=this.boostForce*clamp(1-this.brake*2,0,1)*clamp(((cmd.targetSpeed??90)-this.speed+1.0)/3.2,0,1)*(cmd.drift?.15:1);}
+  const trackThrust=(this.padRemaining>0 ? 13200 : 0)+(this.landingRemaining>0 ? 7000 : 0);
+  boostDrive+=trackThrust*clamp((86-this.speed)/15,0,1)*(1-this.brake);
   const brake=this.brake*c.brakeForce*Math.min(1,Math.abs(u)/2);
   const fLong=drive+boostDrive-brake*Math.sign(u||1)-c.drag*u*Math.abs(u)-c.rolling*Math.tanh(u);
   const rearLateralLimit=rearLimit*Math.sqrt(Math.max(.15,1-(clamp(drive/rearLimit,0,.94))**2));
   const fRear=-rearLateralLimit*Math.tanh(c.cr*alphaR/rearLateralLimit);
   let ax=(fLong-fFront*Math.sin(this.steer))/c.mass,ay=(fRear+fFront*Math.cos(this.steer))/c.mass;
   // Gravity along the road surface, projected into the car frame (horizontal velocity model).
-  const slope=Math.atan(near.grade),fall=g*Math.sin(slope),relative=wrap(near.yaw-this.yaw);ax-=fall*Math.cos(relative);ay-=fall*Math.sin(relative);
+  const kickerGrade=!this.airborne && this.roadId==='main' && near.s>JUMP.start && near.s<=JUMP.end
+   ? 2*rampProfile(near.s,near.offset)/(near.s-JUMP.start) : 0;
+  const slope=Math.atan(near.grade+kickerGrade),fall=g*Math.sin(slope),relative=wrap(near.yaw-this.yaw);ax-=fall*Math.cos(relative);ay-=fall*Math.sin(relative);
   let yawAcc=(c.lf*fFront*Math.cos(this.steer)-c.lr*fRear)/c.inertia;
   // Arcade stability torque, limited; never changes position or heading directly.
   const intended=clamp(cmd.yawRate??0,-1.7,1.7);
-  yawAcc+=clamp((intended-this.yawRate)*(this.drift>0.3?7:5),-6.5,6.5);
+  yawAcc+=clamp((intended-this.yawRate)*(this.drift>0.3?15:12),-11,11);
   if(this.speed<5){yawAcc+=clamp((u*Math.tan(this.steer)/(c.lf+c.lr)-this.yawRate)*8,-9,9);}
+  if(this.airborne){
+   ax=((this.airRemaining>0 ? 6000 : 0)-c.drag*u*Math.abs(u))/c.mass;
+   ay=0;
+   yawAcc=clamp(intended*.7-this.yawRate*2,-1.8,1.8);
+  }
   if(this.offroad){ax-=u*.65;ay-=v*.5;}
   this.ax=smooth(this.ax,ax,10,dt);this.ay=smooth(this.ay,ay,10,dt);
   this.vx+=(fx*ax+rx*ay)*dt;this.vz+=(fz*ax+rz*ay)*dt;this.yawRate=clamp((this.yawRate+yawAcc*dt)*Math.exp(-.35*dt),-2.1,2.1);
+  const oldX=this.x,oldZ=this.z;
   this.yaw=wrap(this.yaw+this.yawRate*dt);this.x+=this.vx*dt;this.z+=this.vz*dt;
-  const q=this.track.nearest(this.x,this.z,this.index);this.index=q.index;let ds=q.s-this.s;if(ds>this.track.length/2)ds-=this.track.length;if(ds<-this.track.length/2)ds+=this.track.length;this.progress+=clamp(ds,-3,3);this.s=q.s;
-  if(Math.abs(q.offset)>ROAD_WIDTH/2-.92){const sign=Math.sign(q.offset),pen=Math.abs(q.offset)-(ROAD_WIDTH/2-.92);this.x-=q.rx*sign*pen;this.z-=q.rz*sign*pen;const vn=(this.vx*q.rx+this.vz*q.rz)*sign;if(vn>0){this.vx-=q.rx*sign*vn*1.22;this.vz-=q.rz*sign*vn*1.22;this.vx*=.91;this.vz*=.91;this.yawRate*=.55;if(vn>1.8&&this.wallCooldown===0){this.wallHits++;this.wallCooldown=.7;this.wallImpact=clamp(vn/10,0,1);interruptBoost(this);}}}
+  const oldLap=this.lap,q=this.track.locate(this,this.x,this.z);
+  this.roadId=q.roadId; this.roadS=q.s; this.index=q.index;
+  this.s=this.track.station(this.track.road(this.roadId),q.s);
+  this.collide(q);
+  this.updateRoadFeatures(near,q,dt,cmd);
+  this.track.updateProgress(this,oldX,oldZ,Math.max(this.speed,Math.hypot(this.vx,this.vz))*dt+.15);
+  if(this.lap>oldLap) this.padMask=0;
   this.speed=Math.hypot(this.vx,this.vz);this.slip=wrap(Math.atan2(this.vx,this.vz)-this.yaw);if(this.speed<3)this.slip=0;
-  this.smoke=smooth(this.smoke,clamp((Math.abs(this.slip)-.055)*4.2,0,1)*clamp(this.speed/22,0,1),8,dt);
-  if(cmd.drift&&Math.abs(this.slip)>.075&&this.speed>13&&!this.offroad){this.driftTime+=dt;this.driftScore+=Math.abs(this.slip)*this.speed*dt;}
+  this.smoke=smooth(this.smoke,Number(!this.airborne)*clamp((Math.abs(this.slip)-.055)*4.2,0,1)*clamp(this.speed/22,0,1),8,dt);
+  if(!this.airborne&&cmd.drift&&Math.abs(this.slip)>.075&&this.speed>13&&!this.offroad){this.driftTime+=dt;this.driftScore+=Math.abs(this.slip)*this.speed*dt;}
   this.maxSlip=Math.max(this.maxSlip,Math.abs(this.slip));this.maxSpeed=Math.max(this.maxSpeed,this.speed);
   this.roll=smooth(this.roll,clamp(-this.ay*.012,-.13,.13),7,dt);this.pitch=smooth(this.pitch,clamp(this.ax*.009,-.09,.09),7,dt);
   this.wheelSpin=(this.wheelSpin+u/.355*dt)%TAU;const gSpeeds=[0,15,27,39,52,65,82],gIndex=gSpeeds.findIndex((x,i)=>i>0&&this.speed<x);this.gear=gIndex<0?6:clamp(gIndex,1,6);const lo=gSpeeds[this.gear-1],hi=gSpeeds[this.gear];this.rpm=smooth(this.rpm,clamp(3300+5200*(this.speed-lo)/(hi-lo),1000,8500),12,dt);
-  const lap=Math.max(0,Math.floor(this.progress/this.track.length));if(lap>this.lap){this.lap=lap;this.lapTime=0;}
+
  }
 }
 export class Driver {
  constructor(track){this.track=track;this.reset();}
- reset(){this.clock=0;this.command={steer:0,throttle:1,brake:0,drift:false,yawRate:0,boost:false,mini:false,allowBoost:true,targetSpeed:0};}
+ reset(){this.clock=0;this.fork='';this.takeCut=false;this.command={steer:0,throttle:1,brake:0,drift:false,yawRate:0,boost:false,mini:false,allowBoost:true,targetSpeed:0};}
+ chooseCut(car,road,options) {
+  const skill=options.intensity??.86;
+  const offset=Math.abs(this.track.nearest(car.x,car.z,car.index).offset);
+  const alignment=Math.abs(wrap(car.yaw-this.track.at(car.s).yaw));
+  const risk=(1-skill)**2 * (22/road.width+7) + (offset*.09+alignment*.8) + car.wallImpact;
+  const nitroOnMain=options.boost!==false && (car.nitroStock>0 || car.nitroRemaining>.5) ? .22 : 0;
+  return road.cutTime+risk+nitroOnMain < road.mainTime;
+ }
+ routeFor(car,options) {
+  const current=this.track.road(car.roadId);
+  const fork=this.track.branches.find(r=>car.s>=r.entry-95 && car.s<=r.exit+3);
+  if((fork?.id??'')!==this.fork){
+   this.fork=fork?.id??'';
+   this.takeCut=!!fork && (current===fork || (car.s<fork.entry && this.chooseCut(car,fork,options)));
+  }
+  if(!fork) return distance=>this.track.sample(current,car.roadS+distance);
+  // Plan across both ends before the tyres reach the fork. Commitment lasts to the merge.
+  if(car.s>fork.entry && car.s<fork.exit && !current.links[car.index]){
+   this.takeCut=current===fork;
+  }
+  if(!this.takeCut) return distance=>this.track.at(car.s+distance);
+  let local=car.roadS;
+  if(current!==fork){
+   if(car.s<fork.entry) local=car.s-fork.entry;
+   else if(car.s>fork.exit) local=fork.length+car.s-fork.exit;
+   else local=fork.nearest(car.x,car.z,Math.round((car.s-fork.entry)/(fork.exit-fork.entry)*(fork.count-1))).s;
+  }
+  return distance=>this.track.sample(fork,local+distance);
+ }
+ lineOffset(car,ahead,later,look,intensity) {
+  const room=Math.min(2.5,ahead.width/2-2);
+  // Set up outside a tightening turn, clip the apex, then unwind the steering.
+  let offset=clamp(ahead.curve*32-(later.curve-ahead.curve)*35,-room,room);
+  if(ahead.width<8) return offset*.22;
+  const station=car.s+look;
+  for(const pad of SPEED_PADS){
+   const lead=pad.start-station;
+   if(lead< -pad.length-6 || lead>45) continue;
+   offset=lerp(offset,pad.offset,clamp(1-lead/45,0,1)*clamp((lead+pad.length+6)/8,0,1));
+  }
+  if(station>ISLAND.start-45 && station<ISLAND.end+16){
+   // Either lane remains open. The right lane includes the precision pad.
+   const lane=intensity>=.65 ? 4.2 : -3.9;
+   offset=lerp(offset,lane,clamp((station-ISLAND.start+45)/30,0,1)*clamp((ISLAND.end+16-station)/16,0,1));
+  }
+  if(station>JUMP.start-25 && station<JUMP.end+65){
+   offset=intensity>=.8 ? JUMP.offset : -2.5;
+  }
+  return offset;
+ }
  update(car,dt=DT,options={}){this.clock+=dt;if(this.clock<1/30)return this.command;this.clock-=1/30;
-  const p=this.track.at(car.s),speed=car.speed,look=clamp(9+speed*0.43,10,45),ahead=this.track.at(car.s+look),pre=this.track.at(car.s+Math.max(6,speed*.38));
+  const sample=this.routeFor(car,options),p=sample(0),speed=car.speed,look=clamp(7+speed*.47,9,40);
+  const ahead=sample(look),pre=sample(Math.max(4,speed*.27)),later=sample(look+16);
   const intensity=options.intensity??.86,canDrift=options.drift!==false,curve=pre.curve;
-  const drift=canDrift&&speed>15&&Math.abs(curve)>.009&&Math.abs(p.curve)>.0045&&Math.abs(car.slip)<.65&&Math.abs((car.x-p.x)*p.rx+(car.z-p.z)*p.rz)<5.0;
-  const targetOffset=clamp(-curve*125,-2.1,2.1);const tx=ahead.x+ahead.rx*targetOffset,tz=ahead.z+ahead.rz*targetOffset;
+  const offset=(car.x-p.x)*p.rx+(car.z-p.z)*p.rz;
+  const drift=canDrift&&!car.airborne&&speed>14&&Math.abs(curve)>.008&&Math.abs(p.curve)>.0035&&Math.abs(car.slip)<.65&&Math.abs(offset)<p.width/2-1.6;
+  const targetOffset=this.lineOffset(car,ahead,later,look,intensity);
+  const tx=ahead.x+ahead.rx*targetOffset,tz=ahead.z+ahead.rz*targetOffset;
   const desired=Math.atan2(tx-car.x,tz-car.z),velYaw=speed>4?Math.atan2(car.vx,car.vz):car.yaw,velError=wrap(desired-velYaw);
-  const targetSlip=drift?-Math.sign(curve)*(.13+.095*intensity):0;
-  const desiredYaw=desired-targetSlip,headingError=wrap(desiredYaw-car.yaw);
-  const rate=clamp(p.curve*speed+headingError*(drift?2.0:2.4),-1.65,1.65);
-  const steer=clamp(Math.atan2(2.56*2*Math.sin(velError),look)+p.curve*2.56+velError*.5+(drift?(car.slip-targetSlip)*.42: -car.slip*.35)+headingError*.28-car.yawRate*.045,-.55,.55);
+  const turnRate=2*speed*Math.sin(velError)/look;
+  const targetSlip=drift ? -Math.sign(curve)*(.12+.075*intensity) : 0;
+  const headingError=wrap(desired-targetSlip-car.yaw);
+  const rate=clamp(speed<8 ? headingError*2.5 : turnRate+(car.slip-targetSlip)*3.2,-1.65,1.65);
+  // Steer relative to the velocity at the front axle. Countersteer grows
+  // naturally with measured sideslip instead of winding on lock during a slide.
+  const axleSlip=Math.atan2(speed*Math.sin(car.slip)+CAR.lf*car.yawRate,Math.max(4,speed*Math.cos(car.slip)));
+  const steer=clamp(speed<8 ? headingError*.85 : axleSlip+clamp(turnRate*speed*.0088,-.24,.24)+(rate-car.yawRate)*.09,-.55,.55);
   // Estimate safe exit distance and a braking envelope independent of the old forward speed cap.
   let straight=0,limit=91;
-  for(let ds=0;ds<=Math.max(190,speed*3.0);ds+=7){const q=this.track.at(car.s+ds),turn=Math.abs(q.curve),safe=Math.sqrt(12/Math.max(.0004,turn))*.96;limit=Math.min(limit,Math.sqrt(safe*safe+2*7.5*ds));if(ds===straight&&turn<.0065)straight+=7;}
-  const offset=(car.x-p.x)*p.rx+(car.z-p.z)*p.rz,room=straight>=Math.max(35,speed*.8)&&limit>=speed-1&&Math.abs(p.curve)<.0069,shortRoom=straight>=Math.max(12,speed*.34)&&limit>=speed-3&&Math.abs(p.curve)<.0074;
+  for(let ds=0;ds<=Math.max(190,speed*3.0);ds+=7){const q=sample(ds),turn=Math.abs(q.curve),safe=Math.sqrt(16.8*q.grip/Math.max(.0004,turn))*.96;limit=Math.min(limit,Math.sqrt(safe*safe+2*9.5*ds));if(ds===straight&&turn<.0065)straight+=7;}
+  const room=straight>=Math.max(35,speed*.8)&&limit>=speed-1&&Math.abs(p.curve)<.0069,shortRoom=straight>=Math.max(12,speed*.34)&&limit>=speed-3&&Math.abs(p.curve)<.0074;
   const press=planBoost(car,{enabled:options.boost!==false,canDrift,drift,room,shortRoom,straight,headingError:Math.abs(headingError),offset},options.technique??'auto');
-  const baseTarget=Math.min(p.speed,this.track.at(car.s+6).speed)*(drift?0.87:.94)*(.88+.14*intensity);
+  const finalStraight=car.lap+1===(options.laps??1) && car.s>this.track.length-110 && shortRoom;
+  if(finalStraight && options.boost!==false && options.technique!=='ww' && !drift && !car.offroad &&
+     car.wallCooldown<=0 && car.nitroStock>0 && car.nitroRemaining<=0 && Math.abs(headingError)<.35) press.boost=true;
+  const cornerPace=drift ? .87 : !canDrift && ahead.width<8 ? .88 : .94;
+  const baseTarget=Math.min(p.speed,sample(6).speed)*cornerPace*(.95+.08*intensity);
   const extra=!drift&&options.boost!==false?(car.nitroRemaining>0||press.boost?(car.comboSequence==='CWW'?19:car.comboSequence==='WCW'?14:16):car.miniRemaining>0||press.mini?7:0):0;
   const target=Math.min(baseTarget+extra*clamp((.42-Math.abs(car.slip))/.19,0,1)*clamp((5.7-Math.abs(offset))/2.8,0,1),limit);
-  const error=target-speed,throttle=clamp(.30+error*.13,0,1),brake=clamp(-error*.09,0,.94);
-  this.command={steer,throttle,brake,drift,yawRate:rate,boost:press.boost&&!this.command.boost,mini:press.mini&&!this.command.mini,allowBoost:options.boost!==false,targetSpeed:target};
+  const error=target-speed,throttle=clamp(.14+error*.22,0,1),brake=clamp(-error*.17,0,.94);
+  this.command={steer,throttle,brake,drift,yawRate:rate,boost:press.boost&&!this.command.boost,mini:(press.mini || (options.boost!==false && car.airborne && !car.airUsed && Math.abs(car.vy)<2.5))&&!this.command.mini,allowBoost:options.boost!==false,targetSpeed:target};
   return this.command;
  }
 }

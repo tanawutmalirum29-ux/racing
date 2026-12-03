@@ -14,7 +14,7 @@ test('single-step commands survive until at least two displayed frames, even wit
  f.mark('drift');f.clear();assert.ok(Object.values(f.getState()).every(x=>!x));
 });
 test('real opening track corrections are visible without changing simulation',()=>{
- const t=new Track(),v=new Vehicle(t),d=new Driver(t),f=new InputFeedback();let small=0,old=0,visible=0;
- for(let i=0;i<12*120;i++){const cmd=d.update(v,DT);v.step(cmd,DT);f.observe(cmd);if(v.speed>1&&cmd.steer!==0){if(Math.abs(cmd.steer)<=.035)small++;else old++;if(f.isPressed(cmd.steer<0?'left':'right'))visible++;}if(i%2===1)f.presented(1/60);}
- assert.ok(small>1000);assert.ok(old>0);assert.equal(visible,small+old);assert.equal(v.wallHits,0);
+ const t=new Track(),v=new Vehicle(t),d=new Driver(t),f=new InputFeedback();let small=0,old=0,visible=0;const weakDirections=new Set();
+ for(let i=0;i<12*120;i++){const cmd=d.update(v,DT);v.step(cmd,DT);f.observe(cmd);if(v.speed>1&&cmd.steer!==0){if(Math.abs(cmd.steer)<=.035){small++;weakDirections.add(Math.sign(cmd.steer));}else old++;if(f.isPressed(cmd.steer<0?'left':'right'))visible++;}if(i%2===1)f.presented(1/60);}
+ assert.deepEqual(weakDirections,new Set([-1,1]));assert.ok(old>0);assert.equal(visible,small+old);assert.equal(v.wallHits,0);
 });

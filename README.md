@@ -1,12 +1,39 @@
 # Racing — Nitro Fury
 
-Phase 01 / version 0.1.9: a single-car arcade racing test with autonomous and manual driving on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and an original electronic score with synthesized race audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
+Phase 01 / version 0.2.0: a single-car arcade racing test with autonomous and manual driving on Neon Rush. Original procedural sports car, 3D city course, physical tire-slip simulation, drift/boost, chase camera and an original electronic score with synthesized race audio. Phase 02 (multi-car competition, overtakes and contact) is deliberately not part of this release.
 
-## Neon Rush — Midnight Express
+## Neon Rush v0.2.0
 
-- 2.374 km horizontal centerline, grade-aware physics, continuous 27.8 m elevation profile, skyline ramp, elevated expressway, cable-stayed Aurora Bridge, river, descent ramp, secondary crossing roads and Metro Tunnel. Auxiliary roads are scenic, not alternate AI routes.
-- Procedural night city with architectural silhouettes, emissive facade windows, readable world-space signs, close guardrails/reflectors, wet-road lighting, local vehicle lighting, quarter-resolution bloom and depth-reprojected camera motion blur. Geometry is spatially partitioned and frustum-culled. This is stylized lighting, not ray tracing or physically accurate reflections.
-- Lower, road-aware chase camera with dynamic FOV; side/orbit framing avoids camera clipping in tested trajectories. Faster acceleration preserves the horizontal racing line and adds gravity along grade. Capture remains landscape-only.
+The night circuit has a **2.539 km main route**, 12–18 m wide. Downtown Launch opens with a gentle left–right. Two alternating pads lead up Skyline Ramp into the 90° corners and S-bends of Skyline Express. Aurora Bridge has an open nitro straight and an optional right-lane jump. The downhill hairpin and the second U-turn around the Harbor freight yard lead into Metro Tunnel, where a raised island splits the lanes. The final downtown corner opens onto the finish straight.
+
+| Shortcut | Where to enter | Width | Main segment | Cut |
+| --- | --- | ---: | ---: | ---: |
+| Sky Link | Right, between the expressway decks | 6.8 m | 97 m | 81.5 m |
+| Inside Cut | Left, inside the downhill U-turn | 5.8 m | 133 m | 92.2 m |
+| Cargo Alley | Right, through the container yard | 6.4 m | 121 m | 100.6 m |
+
+- **Driving.** Amber junction signs and minimap lines identify the cuts. Six cyan chevron pads add thrust for 0.88 s on forward contact, once per pad per validated lap. The pads have their own thrust and leave nitro stock intact. The sky connector, hairpin cut, freight alley, tunnel and road shoulders have different grip.
+- **Jump.** Follow the ramp on the right of Aurora Bridge or take the level bypass. Launch speed and ramp contact set vertical velocity. Press PULSE (W) near the apex for one air boost. Landing aligned with the road and within the edges grants 0.65 s of thrust. A poor landing costs speed.
+- **Bots.** The existing intensity control changes fork choices. The driver compares travel time, width, approach alignment, available nitro and the risk of a mistake. It looks through the selected route for braking, apex placement and exit speed. At the finish it can spend a remaining tank on the home straight.
+- **Race state.** Seven intermediate gates and the finish line require ordered forward crossings. A branch has its own road distance and projects onto the shared lap distance for the HUD. The v3 snapshot records the route, gate, pad mask, airborne state and bot decision. When the host supplies a v1/v2 save, the game maps its completed lap fraction onto the new main road, aligns the car and limits its entry speed to the local cornering envelope. Timers, completed laps and supported boost resources carry over.
+- **Presentation.** The night skyline, river crossing, bridge cables, tunnel lighting, chase/hood/side/orbit cameras and 1920 × 1080 capture use the new layout. The other crossing expressways remain part of the scenery.
+
+### Measured balance
+
+First laps from a standing start in the fixed 120 Hz simulation, with default drift and boost settings, took **80.92 s at 35%** (main route), **77.86 s at 70%** (Sky Link and Inside Cut) and **76.83 s at the default 86%** (all three cuts and the jump). The default bot reached **230.6 km/h**. Eight tested intensities from 35% through 100% each completed at least six laps within 510 simulated seconds with zero recorded wall impacts.
+
+The paired trials start 100 m before the fork from a copy of the same moving car and end 35 m past the merge. The nitro trial spends one stocked tank 8 m before entry. The mistake trial applies manual steering toward the outside for 1.05 s halfway through the segment. These elapsed times include recovery and exit speed.
+
+| Route and input | Clean main | Clean cut | Main with mistake | Cut with mistake |
+| --- | ---: | ---: | ---: | ---: |
+| Sky Link, no nitro | 8.17 s | 7.27 s | 9.72 s | 8.95 s |
+| Sky Link, nitro | 8.12 s | 7.17 s | 9.66 s | 8.54 s |
+| Inside Cut, no nitro | 9.16 s | 8.05 s | 10.47 s | 9.42 s |
+| Inside Cut, nitro | 9.12 s | 8.02 s | 10.39 s | 9.42 s |
+| Cargo Alley, no nitro | 10.75 s | 9.96 s | 12.02 s | 11.06 s |
+| Cargo Alley, nitro | 10.65 s | 9.84 s | 11.89 s | 10.87 s |
+
+Run `node tests/course-balance.mjs` for all 24 trials, including exit speeds and impacts.
 
 ## Perceptual speed pass (v0.1.3)
 
@@ -70,7 +97,10 @@ The runtime is dependency-free ES modules. Serve the repository with `python3 -m
 - Snapshots restore simulation/settings paused; legacy snapshot ratio fields are ignored, so they cannot switch the landscape-only output; transient particles, camera smoothing and tire marks are rebuilt rather than serialized.
 
 ## Architecture
-- `physics.mjs`: SI units, fixed 120 Hz integration, closed arc-length-resampled spline, curvature speed planning, road grade and slope gravity, 30 Hz driver, front/rear tire forces, weight transfer, stability torque, wall collisions, drift energy and nitro.
+- `neon-rush.mjs` defines the main corner radii, widths, elevations, shortcut spines, pads, island and jump.
+- `road-network.mjs` samples the roads by arc length, connects the fork and merge corridors, and scores physical checkpoint crossings.
+- `physics.mjs` integrates the vehicle at 120 Hz and plans steering and route choices at 30 Hz. It handles tire forces, wall and island contact, pad entry, launch and landing.
+- `snapshot.mjs` serializes and validates vehicle and driver state and migrates older single-road saves.
 - `boost.mjs`: deterministic drift qualification, energy/stock, edge-triggered boost timers, combo classification and legal AI input planner.
 - `renderer.mjs`: dependency-free WebGL 2 renderer, procedural body loft, independent steered/spinning wheels, chunked city meshes, local lighting, fog, bloom, peripheral blur, particles, grade-aware tire marks and damped chase camera.
 - `audio.mjs`: continuous soundtrack, synthesized vehicle sounds, race cues and the shared playback/recording mix.
@@ -80,4 +110,4 @@ The runtime is dependency-free ES modules. Serve the repository with `python3 -m
 Run `node --test tests/*.test.mjs`. Tests cover circuit continuity, finite geometry, deterministic fixed-step state, autonomous laps, boost and speed, drift and no-drift runs, camera matrices, manifest and source syntax. Browser tests require Playwright and Chromium; see the CI workflow. GPU performance, real-device audio, and recording playback must be verified separately on physical devices.
 
 ## Scope / limitations
-This is a Phase 01 prototype: one original procedural vehicle and one city circuit. Arcade stability assist is intentional; it is not a full tire/suspension rigid-body simulator. Wheel/body pitch and roll are visual approximations. No traffic, multi-car collisions, airborne rigid bodies, replay, auto-director, or external licensed assets yet. Visual quality depends on GPU; choose Low if the frame rate is insufficient. The target is 60 FPS, not a measured device guarantee.
+This is a Phase 01 prototype: one original procedural vehicle and one city circuit. Arcade stability assist is intentional; it is not a full tire/suspension rigid-body simulator. Wheel/body pitch and roll are visual approximations. Airborne motion uses gravity and limited yaw control. Traffic, multi-car collisions, replay and an auto-director are outside this release. Visual quality depends on GPU; choose Low if the frame rate is insufficient. The target is 60 FPS, not a measured device guarantee.
