@@ -114,3 +114,22 @@ test('real car contact damages both cars in the race step; high relative speed h
   r.entries[1].driver.update=()=>cmd;r.step(DT,{laps:1},cmd);return r.entries.map(e=>e.hp);}
  const low=rear(13),high=rear(30);assert.ok(low.every(h=>h<100));assert.ok(high.every((h,i)=>h<low[i]));
 });
+
+test('a real rival pressing the player into a wall increases damage beyond solo scraping',()=>{
+ function run(pinned){
+  const r=new Race(track).reset(pinned?2:1,27),p=track.at(140),edge=p.width/2-.96;
+  for(const [e,offset,angle] of [[r.player,edge,.18],...(pinned?[[r.entries[1],edge-2.12,.42]]:[])]){
+   const c=e.car;Object.assign(c,{x:p.x+p.rx*offset,z:p.z+p.rz*offset,y:p.height,s:p.s,roadS:p.s,index:Math.round(p.s/track.step),yaw:p.yaw+angle,vx:Math.sin(p.yaw)*20,vz:Math.cos(p.yaw)*20,speed:20,nextGate:track.gates.findIndex(g=>g>140)});
+  }
+  r.start(false);let peakPin=0;
+  const damage=r.damage.bind(r);
+  r.damage=(e,w,dt,auto,d)=>{if(e.id===0)peakPin=Math.max(peakPin,wallDamage(w,d.presses,dt).pin);return damage(e,w,dt,auto,d);};
+  const cmd=(c,angle)=>{const q=track.road(c.roadId).nearest(c.x,c.z,c.index),err=wrap(q.yaw+angle-c.yaw);return {steer:clamp(c.slip+err*.8,-.55,.55),throttle:1,brake:0,drift:false,yawRate:clamp(err*4,-1.4,1.4),boost:false,mini:false,allowBoost:true,targetSpeed:88};};
+  if(pinned)r.entries[1].driver.update=c=>cmd(c,.42);
+  for(let i=0;i<60;i++)r.step(DT,{laps:1},cmd(r.car,.18));
+  return {hp:r.player.hp,peakPin};
+ }
+ const solo=run(false),pinned=run(true);
+ assert.equal(solo.peakPin,0);assert.ok(pinned.peakPin>.8);
+ assert.ok(pinned.hp<solo.hp-3,'pinned car should take more damage');
+});
