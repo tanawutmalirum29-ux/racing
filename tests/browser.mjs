@@ -1,10 +1,12 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import {observeMusic,checkRaceAudio} from './browser-audio.mjs';
 import {mkdirSync,writeFileSync} from 'node:fs';
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const page=await browser.newPage({viewport:{width:1440,height:900}});
 const errors=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 try{
+ await page.addInitScript(observeMusic);
  await page.addInitScript(()=>{window.SimVerse={register(reg){window.__registered=reg;}};});
  await page.goto('http://127.0.0.1:8000/game/',{waitUntil:'load'});
  await page.waitForFunction(()=>window.RacingDiagnostics?.getState().gpu,undefined,{timeout:90000,polling:250});
@@ -78,6 +80,7 @@ try{
  await page.evaluate(()=>window.__registered.recording.launch());assert.equal(await page.evaluate(()=>window.RacingDiagnostics.getState().phase),'intro');
  const snap=await page.evaluate(()=>window.__registered.snapshot.save());snap.settings.ratio='9:16';delete snap.settings.autoDrive;await page.evaluate(s=>window.__registered.snapshot.restore(s),snap);await checkLandscape();assert.equal(await page.evaluate(()=>window.RacingDiagnostics.getState().paused),true);assert.equal(await page.evaluate(()=>window.RacingDiagnostics.getState().motion.active),false);assert.equal(await page.evaluate(()=>window.RacingDiagnostics.getState().autoDrive),true);
  await page.evaluate(()=>window.__registered.scene.setHostedUI(false));assert.equal(await page.locator('#controls').isVisible(),true);
+ await checkRaceAudio(page);
  // Deterministic GPU comparison at identical simulation poses, with and without speed FX.
  // A separate small canvas avoids changing the running SDK scene or capture dimensions.
  const compare=await page.evaluate(async()=>{
