@@ -1,3 +1,4 @@
+import {boostInitial,updateBoost,interruptBoost,planBoost} from './boost.mjs';
 // NITRO FURY / Phase 01. SI units, Y up, forward +Z, right +X.
 export const DT=1/120, TAU=Math.PI*2, ROAD_WIDTH=16;
 export const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -41,7 +42,7 @@ export class Track {
 export const CAR={mass:1320,inertia:2300,lf:1.18,lr:1.38,maxForce:21000,brakeForce:22000,maxSteer:.55,drag:.45,rolling:160,grip:1.43,cf:81000,cr:85000};
 export class Vehicle {
  constructor(track){this.track=track;this.reset();}
- reset(){const p=this.track.at(5);Object.assign(this,{x:p.x,z:p.z,yaw:p.yaw,vx:0,vz:0,yawRate:0,steer:0,throttle:0,brake:0,drift:0,slip:0,speed:0,roll:0,pitch:0,ax:0,ay:0,rpm:1000,gear:1,wheelSpin:0,s:p.s,index:Math.floor(p.s/this.track.step),progress:0,lap:0,lapTime:0,time:0,driftTime:0,maxSlip:0,maxSpeed:0,wallHits:0,wallCooldown:0,wallImpact:0,boost:0,boosting:false,offroad:false,smoke:0,driftScore:0});}
+ reset(){const p=this.track.at(5);Object.assign(this,{x:p.x,z:p.z,yaw:p.yaw,vx:0,vz:0,yawRate:0,steer:0,throttle:0,brake:0,drift:0,slip:0,speed:0,roll:0,pitch:0,ax:0,ay:0,rpm:1000,gear:1,wheelSpin:0,s:p.s,index:Math.floor(p.s/this.track.step),progress:0,lap:0,lapTime:0,time:0,driftTime:0,maxSlip:0,maxSpeed:0,wallHits:0,wallCooldown:0,wallImpact:0,offroad:false,smoke:0,driftScore:0,...boostInitial()});}
  step(cmd,dt=DT){const c=CAR;this.time+=dt;this.lapTime+=dt;this.wallCooldown=Math.max(0,this.wallCooldown-dt);this.wallImpact*=Math.exp(-8*dt);
   const sx=Math.sin(this.yaw),cz=Math.cos(this.yaw),fx=sx,fz=cz,rx=cz,rz=-sx;
   const u=this.vx*fx+this.vz*fz,v=this.vx*rx+this.vz*rz;
@@ -58,10 +59,11 @@ export class Vehicle {
   const frontLimit=c.grip*surface*frontLoad,rearLimit=c.grip*surface*rearLoad*(1-.44*this.drift);
   const fFront=-frontLimit*Math.tanh(c.cf*alphaF/frontLimit);
   let drive=this.throttle*c.maxForce*Math.max(.16,1-(Math.max(0,u)/83)**2);
-  this.boosting=!!cmd.boost&&this.boost>.015&&this.speed>12;
-  if(this.boosting){drive+=4500;this.boost=Math.max(0,this.boost-dt*.27);}
+  updateBoost(this,cmd,dt,{speed:this.speed,slip:this.slip,safe:!this.offroad&&this.wallCooldown<=0,headingError:Math.abs(wrap(near.yaw-this.yaw))});
+  // Arcade boost thrust is applied separately from the rear-tire friction budget.
+  let boostDrive=0;if(this.boosting){boostDrive=this.boostForce*clamp(1-this.brake*2,0,1)*clamp(((cmd.targetSpeed??90)-this.speed+1.0)/3.2,0,1)*(cmd.drift?.15:1);}
   const brake=this.brake*c.brakeForce*Math.min(1,Math.abs(u)/2);
-  const fLong=drive-brake*Math.sign(u||1)-c.drag*u*Math.abs(u)-c.rolling*Math.tanh(u);
+  const fLong=drive+boostDrive-brake*Math.sign(u||1)-c.drag*u*Math.abs(u)-c.rolling*Math.tanh(u);
   const rearLateralLimit=rearLimit*Math.sqrt(Math.max(.15,1-(clamp(drive/rearLimit,0,.94))**2));
   const fRear=-rearLateralLimit*Math.tanh(c.cr*alphaR/rearLateralLimit);
   let ax=(fLong-fFront*Math.sin(this.steer))/c.mass,ay=(fRear+fFront*Math.cos(this.steer))/c.mass;
@@ -77,10 +79,10 @@ export class Vehicle {
   this.vx+=(fx*ax+rx*ay)*dt;this.vz+=(fz*ax+rz*ay)*dt;this.yawRate=clamp((this.yawRate+yawAcc*dt)*Math.exp(-.35*dt),-2.1,2.1);
   this.yaw=wrap(this.yaw+this.yawRate*dt);this.x+=this.vx*dt;this.z+=this.vz*dt;
   const q=this.track.nearest(this.x,this.z,this.index);this.index=q.index;let ds=q.s-this.s;if(ds>this.track.length/2)ds-=this.track.length;if(ds<-this.track.length/2)ds+=this.track.length;this.progress+=clamp(ds,-3,3);this.s=q.s;
-  if(Math.abs(q.offset)>ROAD_WIDTH/2-.92){const sign=Math.sign(q.offset),pen=Math.abs(q.offset)-(ROAD_WIDTH/2-.92);this.x-=q.rx*sign*pen;this.z-=q.rz*sign*pen;const vn=(this.vx*q.rx+this.vz*q.rz)*sign;if(vn>0){this.vx-=q.rx*sign*vn*1.22;this.vz-=q.rz*sign*vn*1.22;this.vx*=.91;this.vz*=.91;this.yawRate*=.55;if(vn>1.8&&this.wallCooldown===0){this.wallHits++;this.wallCooldown=.7;this.wallImpact=clamp(vn/10,0,1);}}}
+  if(Math.abs(q.offset)>ROAD_WIDTH/2-.92){const sign=Math.sign(q.offset),pen=Math.abs(q.offset)-(ROAD_WIDTH/2-.92);this.x-=q.rx*sign*pen;this.z-=q.rz*sign*pen;const vn=(this.vx*q.rx+this.vz*q.rz)*sign;if(vn>0){this.vx-=q.rx*sign*vn*1.22;this.vz-=q.rz*sign*vn*1.22;this.vx*=.91;this.vz*=.91;this.yawRate*=.55;if(vn>1.8&&this.wallCooldown===0){this.wallHits++;this.wallCooldown=.7;this.wallImpact=clamp(vn/10,0,1);interruptBoost(this);}}}
   this.speed=Math.hypot(this.vx,this.vz);this.slip=wrap(Math.atan2(this.vx,this.vz)-this.yaw);if(this.speed<3)this.slip=0;
   this.smoke=smooth(this.smoke,clamp((Math.abs(this.slip)-.055)*4.2,0,1)*clamp(this.speed/22,0,1),8,dt);
-  if(Math.abs(this.slip)>.11&&this.speed>13&&!this.offroad){this.driftTime+=dt;this.driftScore+=Math.abs(this.slip)*this.speed*dt;this.boost=clamp(this.boost+Math.abs(this.slip)*this.speed*dt*.003,0,1);}
+  if(cmd.drift&&Math.abs(this.slip)>.075&&this.speed>13&&!this.offroad){this.driftTime+=dt;this.driftScore+=Math.abs(this.slip)*this.speed*dt;}
   this.maxSlip=Math.max(this.maxSlip,Math.abs(this.slip));this.maxSpeed=Math.max(this.maxSpeed,this.speed);
   this.roll=smooth(this.roll,clamp(-this.ay*.012,-.13,.13),7,dt);this.pitch=smooth(this.pitch,clamp(this.ax*.009,-.09,.09),7,dt);
   this.wheelSpin=(this.wheelSpin+u/.355*dt)%TAU;const gSpeeds=[0,15,27,39,52,65,82],gIndex=gSpeeds.findIndex((x,i)=>i>0&&this.speed<x);this.gear=gIndex<0?6:clamp(gIndex,1,6);const lo=gSpeeds[this.gear-1],hi=gSpeeds[this.gear];this.rpm=smooth(this.rpm,clamp(3300+5200*(this.speed-lo)/(hi-lo),1000,8500),12,dt);
@@ -89,7 +91,7 @@ export class Vehicle {
 }
 export class Driver {
  constructor(track){this.track=track;this.reset();}
- reset(){this.clock=0;this.command={steer:0,throttle:1,brake:0,drift:false,yawRate:0,boost:false};}
+ reset(){this.clock=0;this.command={steer:0,throttle:1,brake:0,drift:false,yawRate:0,boost:false,mini:false,allowBoost:true,targetSpeed:0};}
  update(car,dt=DT,options={}){this.clock+=dt;if(this.clock<1/30)return this.command;this.clock-=1/30;
   const p=this.track.at(car.s),speed=car.speed,look=clamp(9+speed*0.43,10,45),ahead=this.track.at(car.s+look),pre=this.track.at(car.s+Math.max(6,speed*.38));
   const intensity=options.intensity??.86,canDrift=options.drift!==false,curve=pre.curve;
@@ -100,9 +102,16 @@ export class Driver {
   const desiredYaw=desired-targetSlip,headingError=wrap(desiredYaw-car.yaw);
   const rate=clamp(p.curve*speed+headingError*(drift?2.0:2.4),-1.65,1.65);
   const steer=clamp(Math.atan2(2.56*2*Math.sin(velError),look)+p.curve*2.56+velError*.5+(drift?(car.slip-targetSlip)*.42: -car.slip*.35)+headingError*.28-car.yawRate*.045,-.55,.55);
-  const target=Math.min(p.speed,this.track.at(car.s+6).speed)*(drift?.87:.94)*(.88+.14*intensity);
+  // Estimate safe exit distance and a braking envelope independent of the old forward speed cap.
+  let straight=0,limit=91;
+  for(let ds=0;ds<=Math.max(190,speed*3.0);ds+=7){const q=this.track.at(car.s+ds),turn=Math.abs(q.curve),safe=Math.sqrt(12/Math.max(.0004,turn))*.96;limit=Math.min(limit,Math.sqrt(safe*safe+2*7.5*ds));if(ds===straight&&turn<.0065)straight+=7;}
+  const offset=(car.x-p.x)*p.rx+(car.z-p.z)*p.rz,room=straight>=Math.max(35,speed*.8)&&limit>=speed-1&&Math.abs(p.curve)<.0069,shortRoom=straight>=Math.max(12,speed*.34)&&limit>=speed-3&&Math.abs(p.curve)<.0074;
+  const press=planBoost(car,{enabled:options.boost!==false,canDrift,drift,room,shortRoom,straight,headingError:Math.abs(headingError),offset},options.technique??'auto');
+  const baseTarget=Math.min(p.speed,this.track.at(car.s+6).speed)*(drift?0.87:.94)*(.88+.14*intensity);
+  const extra=!drift&&options.boost!==false?(car.nitroRemaining>0||press.boost?(car.comboSequence==='CWW'?19:car.comboSequence==='WCW'?14:16):car.miniRemaining>0||press.mini?7:0):0;
+  const target=Math.min(baseTarget+extra*clamp((.42-Math.abs(car.slip))/.19,0,1)*clamp((5.7-Math.abs(offset))/2.8,0,1),limit);
   const error=target-speed,throttle=clamp(.30+error*.13,0,1),brake=clamp(-error*.09,0,.94);
-  this.command={steer,throttle,brake,drift,yawRate:rate,boost:options.boost!==false&&car.boost>.48&&Math.abs(p.curve)<.003&&Math.abs(pre.curve)<.004&&error>1};
+  this.command={steer,throttle,brake,drift,yawRate:rate,boost:press.boost&&!this.command.boost,mini:press.mini&&!this.command.mini,allowBoost:options.boost!==false,targetSpeed:target};
   return this.command;
  }
 }

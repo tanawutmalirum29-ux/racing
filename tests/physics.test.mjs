@@ -47,3 +47,14 @@ test('view-projection inverse remains accurate across the elevated track',()=>{
  const t=new Track(),car=new Vehicle(t),driver=new Driver(t),cam=new Camera();for(let i=0;i<120*80;i++){car.step(driver.update(car,DT),DT);if(i%120!==0)continue;const {vp}=cam.update(car,t,1/60,'chase',16/9),inv=inverseMatrix(vp);assert.ok(inv&&inv.every(Number.isFinite));for(let r=0;r<4;r++)for(let c=0;c<4;c++){let sum=0;for(let k=0;k<4;k++)sum+=vp[k*4+r]*inv[c*4+k];assert.ok(Math.abs(sum-Number(c===r))<.002);}}
  assert.equal(inverseMatrix(new Float32Array(16)),null);
 });
+
+test('AI learns legal WW, CWW and WCW and never gains stock from passive slip',()=>{
+ for(const technique of ['auto','ww','cww','wcw']){const {car}=simulate(240,{technique});assert.ok(car.lap>=3);assert.equal(car.wallHits,0);assert.ok(car.miniCount>20);assert.ok(car.comboWW>0);
+  if(technique==='ww'){assert.equal(car.nitroCount,0);assert.equal(car.comboCWW,0);assert.equal(car.comboWCW,0);}else{assert.ok(car.nitroCount>5);if(technique==='cww')assert.ok(car.comboBest>0);else if(technique==='wcw')assert.ok(car.comboWCW>0);else{assert.ok(car.comboBest>0);assert.ok(car.comboWCW>0);}}
+ }
+ const grip=simulate(240,{drift:false,boost:true}).car;assert.equal(grip.boost,0);assert.equal(grip.earnedStock,0);assert.equal(grip.nitroCount,0);assert.equal(grip.miniCount,0);
+ const off=simulate(240,{drift:true,boost:false}).car;assert.equal(off.nitroCount,0);assert.equal(off.miniCount,0);assert.equal(off.boosting,false);
+});
+test('boost combos improve lap progress relative to drift without boost',()=>{
+ const a=simulate(240,{drift:true,boost:true}).car,b=simulate(240,{drift:true,boost:false}).car;assert.ok(a.progress>b.progress+50);assert.ok(a.maxSpeed>b.maxSpeed);assert.equal(a.wallHits,0);assert.equal(b.wallHits,0);
+});
