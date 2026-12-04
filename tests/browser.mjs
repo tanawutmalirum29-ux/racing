@@ -6,8 +6,9 @@ import {checkPresentation} from './browser-presentation.mjs';
 import {timeText} from '../game/broadcast.mjs';
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const page=await browser.newPage({viewport:{width:1600,height:1000},acceptDownloads:true});
-const errors=[],report={environment:{os:platform()+' '+release(),cpu:cpus()[0]?.model,logicalCPUs:cpus().length,memoryGB:totalmem()/1024**3,node:process.version,renderer:'SwiftShader software WebGL 2, not a physical mobile GPU'},checks:[],clips:[]};
-page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+const errors=[],report={environment:{os:platform()+' '+release(),cpu:cpus()[0]?.model,logicalCPUs:cpus().length,memoryGB:totalmem()/1024**3,node:process.version,renderer:'SwiftShader software WebGL 2, not a physical mobile GPU'},checks:[],clips:[],playback:[],failedRequests:[]};
+page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text()+' '+JSON.stringify(m.location()));});
+page.on('requestfailed',request=>report.failedRequests.push({url:request.url(),resourceType:request.resourceType(),failure:request.failure()}));
 const check=(name,detail={})=>{report.checks.push({name,...detail,pass:true});console.log('PASS',name);};
 const state=()=>page.evaluate(()=>window.RacingDiagnostics.getState());
 const control=(id,value)=>page.evaluate(({id,value})=>window.__registered.scene.controls.find(c=>c.id===id).apply(value),{id,value});
@@ -21,10 +22,39 @@ const downloadRecording=async (index,base,{seed,start,end}={})=>{
  const promise=page.waitForEvent('download');await page.locator('#downloads .video-download').nth(index).click();const download=await promise,name=base+'.webm';await download.saveAs('artifacts/'+name);
  const mapPromise=page.waitForEvent('download');await page.locator('#downloads .recording-map-download').nth(index).click();const mapDownload=await mapPromise,mapName=base+'-recording-map.json',mapPath='artifacts/'+mapName;await mapDownload.saveAs(mapPath);
  const mapping=JSON.parse(readFileSync(mapPath,'utf8'));assert.equal(mapping.schema,'nitro-fury.recording-map.v1');assert.equal(mapping.seed,seed);assert.equal(mapping.frames[0].mediaTime,0);assert.ok(mapping.frames.length>2);assert.ok(mapping.mediaDuration>0);
+ assert.equal(mapping.captureFlush?.confirmed,true,'the captured video track must acknowledge the final painted frame');assert.equal(mapping.captureFlush.rounds,2);assert.ok(Math.abs(mapping.captureFlush.finalRaceTime-end)<=1/120+.001);
  assert.ok(Math.abs(mapping.frames[0].raceTime-start)<=1/120+.001);assert.ok(mapping.frames.at(-1).raceTime>=end-1/120-.001);
  for(let frame=1;frame<mapping.frames.length;frame++){assert.ok(mapping.frames[frame].mediaTime>mapping.frames[frame-1].mediaTime);assert.ok(mapping.frames[frame].raceTime>=mapping.frames[frame-1].raceTime);}
  mapping.sourceFile=mapping.file;mapping.file=name;writeFileSync(mapPath,JSON.stringify(mapping,null,2));
- const video=page.locator('#downloads video').nth(index);await video.evaluate(v=>v.play());await page.waitForTimeout(250);const decoded=await video.evaluate(v=>({width:v.videoWidth,height:v.videoHeight,ready:v.readyState,time:v.currentTime,error:v.error?.message??null}));assert.ok(decoded.ready>=2);assert.equal(decoded.error,null);assert.ok(decoded.width>0&&decoded.height>0);await video.evaluate(v=>v.pause());
+ const video=page.locator('#downloads video').nth(index);await video.evaluate(v=>v.play());await page.waitForTimeout(250);const decoded=await video.evaluate(v=>({width:v.videoWidth,height:v.videoHeight,ready:v.readyState,time:v.currentTime,duration:v.duration,error:v.error?.message??null}));assert.ok(decoded.ready>=2);assert.equal(decoded.error,null);assert.ok(decoded.width>0&&decoded.height>0);assert.ok(Number.isFinite(decoded.duration)&&decoded.duration>0,'a completed local recording must expose a finite seekable duration');await video.evaluate(v=>v.pause());
+ const seeks=[];
+ for(const fraction of [.85,.15,.99999]){
+  const target=decoded.duration*fraction;
+  const result=await video.evaluate((v,target)=>new Promise((resolve,reject)=>{
+   const cleanup=()=>{clearTimeout(timer);v.removeEventListener('seeked',done);v.removeEventListener('error',fail);};
+   const done=()=>{cleanup();resolve({time:v.currentTime,ready:v.readyState,error:v.error?.message??null});};
+   const fail=()=>{cleanup();reject(Error(v.error?.message??'Recorded video seek failed'));};
+   const timer=setTimeout(()=>{cleanup();reject(Error('Recorded video seek timed out'));},15000);
+   v.addEventListener('seeked',done,{once:true});v.addEventListener('error',fail,{once:true});v.currentTime=target;
+  }),target);
+  assert.ok(result.ready>=2);assert.equal(result.error,null);assert.ok(Math.abs(result.time-target)<.1);seeks.push({target,...result});
+ }
+ const proof=await video.evaluate(async v=>{
+  await new Promise(requestAnimationFrame);
+  const output=document.createElement('canvas');output.width=v.videoWidth;output.height=v.videoHeight;const context=output.getContext('2d');context.drawImage(v,0,0);
+  let clockGlyphDice=null,expectedClockPixels=null;
+  if(v.videoWidth===1920){
+   const source=document.querySelector('#game').getContext('2d'),a=source.getImageData(1655,65,230,46).data,b=context.getImageData(1655,65,230,46).data;
+   let expected=0,actual=0,intersection=0;
+   const white=(pixels,i)=>Math.min(pixels[i],pixels[i+1],pixels[i+2])>190&&Math.max(pixels[i],pixels[i+1],pixels[i+2])-Math.min(pixels[i],pixels[i+1],pixels[i+2])<35;
+   for(let i=0;i<a.length;i+=4){const x=white(a,i),y=white(b,i);expected+=x;actual+=y;intersection+=x&&y;}
+   expectedClockPixels=expected;clockGlyphDice=2*intersection/Math.max(1,expected+actual);
+  }
+  return {png:output.toDataURL('image/png'),clockGlyphDice,expectedClockPixels,raceTime:window.RacingDiagnostics.getState().race.time};
+ });
+ const lastFrameFile=base+'-last-frame.png';writeFileSync('artifacts/'+lastFrameFile,Buffer.from(proof.png.split(',')[1],'base64'));
+ if(proof.clockGlyphDice!==null){assert.ok(proof.expectedClockPixels>200);assert.ok(proof.clockGlyphDice>.92,'the final decoded video clock must match the completed race frame: '+proof.clockGlyphDice);assert.ok(Math.abs(proof.raceTime-end)<=1/120+.001);}
+ const {png,...frameResult}=proof;report.playback.push({file:name,...decoded,seeks,lastFrame:{file:lastFrameFile,...frameResult}});
  return [name,mapName];
 };
 mkdirSync('artifacts',{recursive:true});
@@ -82,7 +112,7 @@ try{
  const lockedSnapshot=await page.evaluate(()=>window.__registered.snapshot.save());await page.evaluate(s=>window.__registered.snapshot.restore(s),lockedSnapshot);assert.deepEqual((await state()).shot.ids,shot.cars.slice(0,2));check('Saved replay restores the selected camera pair');
  const beforeReturnDownloads=(await state()).downloads.length;await page.locator('#record-start').click();
  await page.waitForFunction(start=>window.RacingDiagnostics.getState().race.time>start+.05,shot.start,{timeout:60000});
- await page.locator('#return-result').click();assert.equal((await state()).recording,false,'leaving a replay must close its recording before changing race state');
+ await page.locator('#return-result').click();await page.waitForFunction(()=>!window.RacingDiagnostics.getState().recording,undefined,{timeout:12000,polling:100});
  await page.waitForFunction(n=>window.RacingDiagnostics.getState().downloads.length>=n+2,beforeReturnDownloads,{timeout:30000});
  const stoppedMap=await page.locator('#downloads .recording-map-download').nth(beforeReturnDownloads).evaluate(async a=>await (await fetch(a.href)).json());
  assert.ok(stoppedMap.frames.at(-1).raceTime<snapshot.replay.duration-1,'returning to results must not fabricate a race-time jump in the recording map');
@@ -103,12 +133,14 @@ try{
   await clickHighlight(chosen);
   const expectedMode=chosen.types.some(t=>t==='close_finish'||t==='finish')?'finish':chosen.types.some(t=>t.startsWith('shortcut')||t==='route-decision')?'junction':chosen.types.includes('jump')?'side':chosen.cars.length>1?'pair':'chase';assert.equal((await state()).shot.mode,expectedMode,'locking the pair must retain the highlight camera');
   await capture('shot-'+kind+'-start');
+  await page.evaluate(()=>{window.__priorVideoPreview=document.querySelector('#downloads video');});
   const oldCount=(await state()).downloads.length;
   await page.locator('#record-start').click();
   await page.waitForFunction(()=>window.RacingDiagnostics.getState().recording,undefined,{timeout:10000});
   await page.waitForFunction(()=>!window.RacingDiagnostics.getState().recording,undefined,{timeout:240000,polling:250});
   assert.ok((await state()).race.time>=chosen.end-1/120-.001,'record the complete decision and outcome');
   await control('pause',true);await page.waitForFunction(n=>window.RacingDiagnostics.getState().downloads.length>=n+2,oldCount,{timeout:30000});
+  assert.equal(await page.evaluate(()=>window.__priorVideoPreview===document.querySelector('#downloads video')),true,'another encoder finishing must retain the existing preview player');
   const items=[],completed=(await state()).downloads.slice(oldCount,oldCount+2);
   // Independent encoders may finish in either order; match each real output by its label.
   for(const [label,orientation] of [['master-1920x1080','landscape'],['portrait-1080x1920','portrait']]){
@@ -134,7 +166,7 @@ try{
  }
  writeFileSync('artifacts/eight-car-frame-performance.json',JSON.stringify({environment:report.environment,note:'Eight real wall-clock seconds per quality on the renderer identified below. Missed60HzFrames is an estimate from frame intervals, not a browser presentation-counter reading. This is not a physical-device benchmark.',samples:report.eightCarPerformance},null,2));check('Sustained eight-car frame timing and frame-drop estimates at every quality');
  await checkPresentation(page);check('Presentation and eight-car audio probes');
- assert.deepEqual(errors,[]);check('No browser runtime errors');
+ assert.deepEqual(errors,[]);assert.deepEqual(report.failedRequests.filter(request=>request.failure?.errorText!=='net::ERR_ABORTED'),[]);check('No browser runtime or media range errors; recordings support forward and backward seeking');
  writeFileSync('artifacts/producer-browser-report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }catch(error){report.error=String(error.stack??error);report.consoleErrors=errors;writeFileSync('artifacts/producer-browser-report.json',JSON.stringify(report,null,2));await page.screenshot({path:'artifacts/failure.png',fullPage:true}).catch(()=>{});throw error;}
 finally{await browser.close();}

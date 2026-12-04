@@ -9,10 +9,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from media_probe import duration_info, probe
+from media_probe import av_packet_alignment, duration_info, probe
 from recording_map import MAP_SCHEMA, PHYSICS_TICK, map_shot, validate_recording_map
 
 METADATA = {"gameVersion": "0.4.0", "aiPolicyVersion": "identity-3", "trackId": "neon-rush", "trackVersion": 2, "seed": 3}
@@ -84,6 +85,29 @@ def decoded_audio_seconds(path):
     return len(pcm) / (4 * 2 * 48000)
 
 
+class PacketBounds(unittest.TestCase):
+    def test_missing_video_packet_duration_is_reported_without_inventing_a_hold(self):
+        packets = [
+            {"stream_index": 3, "pts_time": "0"},
+            {"stream_index": 3, "pts_time": "1.2"},
+            {"stream_index": 7, "pts_time": ".02", "duration_time": ".06"},
+            {"stream_index": 7, "pts_time": "1.4", "duration_time": ".06"},
+        ]
+        info = {"format": {}, "streams": [{"index": 3, "codec_type": "video"}, {"index": 7, "codec_type": "audio"}]}
+        result = subprocess.CompletedProcess([], 0, json.dumps({"packets": packets}), "")
+        with patch("media_probe.subprocess.run", return_value=result):
+            timing = duration_info("recorded.webm", info, force_packets=True)
+        alignment = av_packet_alignment(timing, 3, 7)
+        self.assertTrue(alignment["withinTolerance"])
+        self.assertAlmostEqual(alignment["endDifferenceSeconds"], .26)
+        self.assertTrue(alignment["videoLastFrameHoldUncertain"])
+        self.assertEqual(alignment["video"]["end"], 1.2)
+        self.assertEqual(alignment["video"]["packetsWithoutDuration"], 2)
+        self.assertIsNone(alignment["video"]["lastPacketDuration"])
+        self.assertTrue(alignment["audio"]["lastPacketDurationKnown"])
+        self.assertIn("last-frame hold is unknown", " ".join(alignment["limitations"]))
+
+
 class RecordedMediaTools(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -116,6 +140,39 @@ class RecordedMediaTools(unittest.TestCase):
         self.assertGreater(timing["seconds"], 1.4)
         self.assertLess(timing["seconds"], 1.7)
         self.assertLess(abs(timing["seconds"] - decoded_audio_seconds(self.streaming)), .08)
+
+    def test_verifier_rejects_short_video_hidden_by_matching_aggregate_audio_duration(self):
+        directory = self.root / "truncated-video"
+        directory.mkdir()
+        source = directory / "short-video.webm"
+        # Keep real audio running after the actual video packets stop. Comparing
+        # aggregate duration to audio alone incorrectly declares this file synced.
+        with source.open("wb") as output:
+            subprocess.run([
+                "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:size=1920x1080:rate=2:duration=1",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=3.1",
+                "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8",
+                "-b:v", "200k", "-c:a", "libopus", "-b:a", "96k", "-ac", "2", "-f", "webm", "pipe:1",
+            ], check=True, stdout=output)
+        info = probe(source)
+        timing = duration_info(source, info, force_packets=True)
+        self.assertLess(abs(timing["seconds"] - decoded_audio_seconds(source)), .08)
+        alignment = av_packet_alignment(timing, 0, 1)
+        self.assertFalse(alignment["withinTolerance"])
+        self.assertGreater(alignment["endDifferenceSeconds"], 1.9)
+        for kind in ("finish", "junction", "overtake"):
+            for orientation in ("landscape", "portrait"):
+                shutil.copyfile(source, directory / f"sample-{kind}-{orientation}.webm")
+        (directory / "sample-timeline.json").write_text(json.dumps({"metadata": METADATA}))
+        (directory / "producer-browser-report.json").write_text(json.dumps({"clips": []}))
+        checked = subprocess.run([sys.executable, str(ROOT / "tools/verify-media.py"), str(directory)],
+                                 cwd=ROOT, capture_output=True, text=True)
+        self.assertNotEqual(checked.returncode, 0)
+        self.assertIn("video/audio packet endpoint mismatch", checked.stderr)
+        report = json.loads((directory / "media-verification.json").read_text())
+        self.assertEqual(report["status"], "failed")
+        self.assertFalse(report["files"][0]["verified"])
+        self.assertGreater(report["files"][0]["avPacketAlignment"]["endDifferenceSeconds"], 1.9)
 
     def test_vertical_export_accepts_streaming_webm_without_duration_header(self):
         target = self.root / "vertical.mp4"

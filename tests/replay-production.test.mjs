@@ -82,6 +82,14 @@ test('locked highlight cameras retain junction and finish modes through physics 
  director.lock([4,5],{mode:'finish'}).reset().lock([4,5]);assert.equal(director.update(race).mode,'pair');
 });
 
+test('a held live pair updates its displayed ranks without cutting or changing physics',()=>{
+ const track=new Track(),race=new Race(track).reset(3,3),director=new StoryDirector();race.start();race.time=10;
+ for(const [id,s] of [100,98,80].entries()){const p=track.at(s);Object.assign(race.entries[id].car,{progress:s,s,roadS:s,x:p.x,y:p.height,z:p.z});}
+ const first=director.update(race);assert.deepEqual(first.ids,[0,1]);assert.equal(first.displayReason,'ดวลอันดับ 1–2');
+ race.entries[2].car.progress=120;race.time=11;const unchanged=race.save(),held=director.update(race);
+ assert.deepEqual(held.ids,first.ids);assert.equal(held.holdUntil,first.holdUntil);assert.equal(held.reason,first.reason);assert.equal(held.displayReason,'ดวลอันดับ 2–3');assert.deepEqual(race.save(),unchanged);
+});
+
 test('duel swaps grids, aggregates two heats and commits each result exactly once',()=>{
  const episode=createEpisode({format:'duel',roster:[0,1],seed:8,number:'test-duel'});
  for(let heat=0;heat<2;heat++){const next=nextEpisodeRace(episode);assert.deepEqual(next.grid,heat===0?[0,1]:[1,0]);const race=new Race(new Track()).reset(2,next.seed,.86,{roster:next.roster,grid:next.grid});race.done=true;race.time=81;

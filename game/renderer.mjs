@@ -290,7 +290,7 @@ export function buildLivery(number=11,style='balanced'){
  for(const side of [-1,1]){
   const x=side*1.037,n=[side,0,0],z=.06;
   m.quad([x,.37,z-.47],[x,.37,z+.47],[x,.79,z+.47],[x,.79,z-.47],paper,n);
-  lettering(label,[x+side*.003,.405,z],[0,0,-side],[0,1,0],.049,ink,n);
+  lettering(label,[x+side*.003,.405,z],[0,0,side],[0,1,0],.049,ink,n);
   // Distinct flank motif: diagonal attack stripe, twin technical bars, or drift slash.
   const bars=style==='technical'?2:style==='aggressive'?3:1;
   for(let i=0;i<bars;i++){
@@ -676,7 +676,7 @@ export function buildCity(track,quality='high'){
  // Cable-stayed Aurora Bridge. Cross-beams remain above the full road clearance.
  for(const at of [1040,1190]){const p=track.at(at);const top=36;
   for(const side of [-1,1]){const base=groundPoint(p,side*11.2,-2),q=groundPoint(p,side*10.2,top);beam(m,base,q,1.45,1.55,concrete);beam(m,groundPoint(p,side*10.94,2),groundPoint(p,side*10.18,top),.13,.18,pink);
-   for(const dir of [-1,1])for(let j=0;j<7;j++){const end=track.at(at+dir*(14+j*11)),a=groundPoint(p,side*10.25,top-2-j*2.2),b=groundPoint(end,side*9.43,1.15);beam(m,a,b,.12,.12,M(0x788d9c,.48,.05));}
+   for(const dir of [-1,1])for(let j=0;j<7;j++){const end=track.at(at+dir*(14+j*11)),a=groundPoint(p,side*10.25,top-2-j*2.2),b=groundPoint(end,side*9.43,1.15);beam(m,a,b,.12,.12,M(0x788d9c,.48,.05));m.cameraOccluders.push({segment:[a,b],radius:.09});}
   }
   beam(m,groundPoint(p,-10.4,23),groundPoint(p,10.4,23),.85,.85,steel);beam(m,groundPoint(p,-10.2,35),groundPoint(p,10.2,35),1.12,1.0,concrete);
  }
@@ -821,6 +821,14 @@ export function selectBroadcastAnchor(track,entries,shot={}){
 // Keep this render-only; neither camera quality nor visibility affects the race.
 export function cameraObstructed(eye,target,obstacles=[]){
  for(const box of obstacles){
+  if(box.segment){
+   const [a,b]=box.segment,u=sub(target,eye),v=sub(b,a),r=sub(eye,a),uu=dot(u,u),vv=dot(v,v),uv=dot(u,v),ur=dot(u,r),vr=dot(v,r),denominator=uu*vv-uv*uv;
+   let along=denominator>1e-8?clamp((uv*vr-ur*vv)/denominator,0,1):0,across=vv>1e-8?(uv*along+vr)/vv:0;
+   if(across<0){across=0;along=clamp(-ur/Math.max(uu,1e-8),0,1);}else if(across>1){across=1;along=clamp((uv-ur)/Math.max(uu,1e-8),0,1);}
+   const separation=sub(add(eye,mul(u,along)),add(a,mul(v,across)));
+   if(Math.hypot(...separation)<box.radius+.22)return true;
+   continue;
+  }
   const c=Math.cos(box.yaw??0),s=Math.sin(box.yaw??0),local=p=>{const x=p[0]-box.center[0],z=p[2]-box.center[2];return [x*c-z*s,p[1]-box.center[1],x*s+z*c];};
   const a=local(eye),b=local(target);let near=.005,far=.995;
   for(let axis=0;axis<3&&near<=far;axis++){
@@ -860,16 +868,17 @@ export function broadcastCamera(track,entries,shot={},aspect=16/9,obstacles=[]){
   const back=road.at(focus.roadS-22),spread=Math.max(...framedPoints.map(p=>Math.hypot(p[0]-center[0],p[2]-center[2])));
   eye=groundPoint(back,-Math.sign(branch?.side??1)*Math.min(2.4,back.width*.2),0);eye[1]=Math.max(back.height,center[1])+13+spread*.24;corridor=true;
  }else{
-  const offset=mode==='finish'?Math.sign(anchor.offset)*Math.min(Math.abs(anchor.offset),anchorPoint.width/2+1.5):anchor.offset;
+  // The finish boom is above the inside shoulder, ahead of the roadside lamp poles.
+  const offset=mode==='finish'?Math.sign(anchor.offset)*Math.min(Math.abs(anchor.offset),anchorPoint.width/2-1.6):anchor.offset;
   eye=groundPoint(anchorPoint,offset,mode==='finish'?Math.max(6,anchor.height):anchor.height);
  }
- const visibilityPoints=selected.flatMap(e=>{const c=e.car;return [[c.x,c.y+.8,c.z],[c.x+Math.sin(c.yaw)*1.8,c.y+.8,c.z+Math.cos(c.yaw)*1.8],[c.x-Math.sin(c.yaw)*1.8,c.y+.8,c.z-Math.cos(c.yaw)*1.8]];});
+ const visibilityPoints=[center,...selected.flatMap(e=>{const c=e.car;return [[c.x,c.y+.8,c.z],...[-1,1].flatMap(x=>[-2,2].map(z=>[c.x+x*Math.cos(c.yaw)+z*Math.sin(c.yaw),c.y+.8,c.z-x*Math.sin(c.yaw)+z*Math.cos(c.yaw)]))];})];
  const blocked=candidate=>visibilityPoints.some(target=>cameraObstructed(candidate,target,obstacles));
  if(shot.clearCorridor||blocked(eye)){
   // Hold the fallback for the shot once selected; pan with the racers instead of cutting
   // back and forth when a building edge crosses the optical axis.
   corridor=true;obstructionAvoided=true;const candidates=[];
-  for(const behind of [24,15,-12,0])for(const height of [12,20,32]){
+  for(const behind of [24,15,-12,0])for(const height of mode==='pair'?[4.8,8,12,20,32]:[12,20,32]){
    const a=road.at(focus.roadS-behind),e=groundPoint(a,0,0);e[1]=Math.max(a.height,center[1])+height;candidates.push(e);
   }
   eye=candidates.find(e=>!blocked(e))??[focus.x,Math.max(focus.y,center[1])+36,focus.z];

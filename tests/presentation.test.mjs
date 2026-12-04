@@ -57,6 +57,22 @@ test('roof numbers sit above the curved canopy rather than disappearing inside i
   assert.ok(y<canopy+.022,'the badge follows the crown without floating above it');
  }
 });
+test('both exterior door badges read 55 rather than its mirrored 22 shape',()=>{
+ const mesh=buildLivery(55,'strategist').a,scale=.049,width=11*scale;
+ const expected=['11111','10000','10000','11110','00001','00001','11110'];
+ for(const side of [-1,1]){
+  const pixels=Array.from({length:7},()=>Array(11).fill('0'));
+  for(let i=0;i<mesh.length;i+=66){
+   if(Math.abs(mesh[i+3]-side)>.01||mesh[i+6]>.1||mesh[i+1]>1)continue;
+   // Looking at the +X door, screen-right points +Z; at the -X door it points -Z.
+   const y=(mesh[i+1]+mesh[i+23])/2,z=(mesh[i+2]+mesh[i+24])/2;
+   const column=Math.floor((side*(z-.06)+width/2)/scale),row=6-Math.floor((y-.405)/scale);
+   if(row>=0&&row<7&&column>=0&&column<11)pixels[row][column]='1';
+  }
+  assert.deepEqual(pixels.map(row=>row.slice(0,5).join('')),expected,`first digit on exterior side ${side}`);
+  assert.deepEqual(pixels.map(row=>row.slice(6,11).join('')),expected,`second digit on exterior side ${side}`);
+ }
+});
 test('recorded Sky Link approach is visible through city geometry and finish run-in keeps its pair legible',()=>{
  const track=new Track(),world=buildCity(track,'low'),race=new Race(track).reset(6,3,.7);race.start(true);
  assert.ok(world.cameraOccluders.length>100,'real buildings provide visibility obstacles');
@@ -65,6 +81,7 @@ test('recorded Sky Link approach is visible through city geometry and finish run
  const scenes=[{time:10.233333333333222,mode:'junction',ids:[2],cameraId:'sky-choice'},
   {time:16.05,mode:'junction',ids:[2],cameraId:'sky-choice'},
   {time:22.05,mode:'junction',ids:[2],cameraId:'sky-choice'},
+  {time:32.508333333333,mode:'pair',ids:[5,1],cameraId:'bridge-jump'},
   {time:80.83333333334612,mode:'finish',ids:[4,0],cameraId:'finish-all'},
   {time:82.641666666,mode:'finish',ids:[4,0],cameraId:'finish-all'},
   {time:84.6,mode:'finish',ids:[4,0],cameraId:'finish-all'}];
@@ -73,6 +90,17 @@ test('recorded Sky Link approach is visible through city geometry and finish run
   for(const aspect of [16/9,9/16]){
    const view=broadcastCamera(track,race.entries,scene,aspect,world.cameraOccluders);
    assert.equal(view.obstructed,false,`${scene.mode} at ${scene.time} must not look through a building`);
+   if(scene.mode==='pair'){
+    assert.ok(world.cameraOccluders.some(o=>o.segment),'the real cable segments participate in visibility checks');
+    const withoutCableCheck=broadcastCamera(track,race.entries,scene,aspect,world.cameraOccluders.filter(o=>!o.segment));
+    assert.equal(cameraObstructed(withoutCableCheck.eye,withoutCableCheck.target,world.cameraOccluders),true,'the CI camera pose really crosses a bridge cable before avoidance');
+    const held=broadcastCamera(track,race.entries,{...scene,clearCorridor:view.obstructionAvoided},aspect,world.cameraOccluders);
+    assert.deepEqual(held.eye,view.eye,'a held avoidance camera must not alternate sides on the next frame');
+   }
+   if(scene.mode==='finish'&&!view.obstructionAvoided){
+    const nearest=track.nearestRoad(view.eye[0],view.eye[2]);
+    assert.ok(Math.abs(nearest.offset)<nearest.width/2-1.1,'finish boom must be inside the lamp-pole line');
+   }
    for(const id of scene.ids){const car=race.entries[id].car;framed(view,car);
     if(scene.mode==='finish'){
      const project=(x,y,z)=>{const m=view.vp,w=m[3]*x+m[7]*y+m[11]*z+m[15];return [(m[0]*x+m[4]*y+m[8]*z+m[12])/w,(m[1]*x+m[5]*y+m[9]*z+m[13])/w];};

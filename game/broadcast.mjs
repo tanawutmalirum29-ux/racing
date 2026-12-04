@@ -49,7 +49,7 @@ export function drawBroadcast(ctx,state){
   box(ctx,1600,760,270,272,'#06111fbb');drawMap(ctx,track,race,ids,1624,785,222,222);
   // Compact standings identifies all cars by color, symbol and immutable race number.
   rank.forEach((e,i)=>{box(ctx,54,180+i*47,252,40,'#07121fbb',6);label(ctx,i+1,74,201+i*47,19);label(ctx,`${e.symbol??'◆'} ${String(e.number??e.id+1).padStart(2,'0')} ${e.name}`,110,201+i*47,19,e.color);});
-  if(shot?.reason)label(ctx,shot.reason,960,1028,24,'#e7f5ff','center');
+  if(shot?.reason)label(ctx,shot.displayReason??shot.reason,960,1028,24,'#e7f5ff','center');
  }
  if(settings.inputHud&&phase==='running'){box(ctx,795,865,340,110,'#07121fe5');const c=focus.driver.command;label(ctx,focus.name+' · AI INPUT',965,888,17,focus.color,'center');label(ctx,`${c.steer<-.001?'◀':c.steer>.001?'▶':'●'}  ${c.brake>.02?'BRAKE':c.drift?'DRIFT':'THROTTLE'}  ${focus.car.nitroRemaining>0?'NITRO':''}`,965,927,26,'#fff','center');}
  if(paused&&phase==='running'&&!prepared)label(ctx,replaying?'REPLAY PAUSED':'PAUSED',960,160,22,'#ced8e7','center');
@@ -69,6 +69,6 @@ export function drawPortrait(ctx,source,state){
  label(ctx,'NITRO FURY',64,89,47,'#75e5ff','left',900);label(ctx,track.title??'NEON RUSH',64,151,37);label(ctx,`RACE ${settings.raceNumber}  ·  LAP ${Math.min(settings.laps,(selected[0]??race.player).car.lap+1)} / ${settings.laps}  ·  ${timeText(race.time)}`,64,206,26,'#bccbdf');
  box(ctx,50,1624,980,225,'#07101ff2',20);
  selected.slice(0,2).forEach((e,i)=>{const x=80+i*495;label(ctx,`P${rank.indexOf(e)+1}  ${e.symbol??'◆'} #${e.number??e.id+1}`,x,1667,28,e.color);label(ctx,e.name,x,1714,40,'#fff');label(ctx,`${Math.round(e.car.speed*3.6)} km/h`,x,1762,28,e.color);});
- const gap=selected.length>1?timeGap(...selected):null;label(ctx,gap?.branch?'แยกเส้นทาง · ใครออกมาเร็วกว่า?':gap?`ห่าง${gap.exact?'':'ประมาณ'} ${gap.seconds.toFixed(3)} วินาที`:shot?.reason??'การตัดสินใจในทุกโค้ง',540,1815,28,'#dceafb','center');
+ const gap=selected.length>1?timeGap(...selected):null;label(ctx,gap?.branch?'แยกเส้นทาง · ใครออกมาเร็วกว่า?':gap?`ห่าง${gap.exact?'':'ประมาณ'} ${gap.seconds.toFixed(3)} วินาที`:shot?.displayReason??shot?.reason??'การตัดสินใจในทุกโค้ง',540,1815,28,'#dceafb','center');
  return crop;
 }
