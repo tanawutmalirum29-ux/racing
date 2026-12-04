@@ -76,7 +76,16 @@ try{
  await page.evaluate(async ({holdSeconds})=>{
   const {Renderer}=await import('/game/renderer.mjs'),master=document.querySelector('#game'),portrait=document.querySelector('#portrait-output');
   const context=master.getContext('2d'),fillText=context.fillText;
-  const proof=window.__finishProof={active:false,frames:[],keyframes:{},seenFinished:new Set(),paintedText:[],holdSeconds};
+  const proof=window.__finishProof={active:false,frames:[],keyframes:{},seenFinished:new Set(),paintedText:[],holdSeconds,keyframeCopyMs:[]};
+  // Freeze the exact composed frame now, but do not PNG-encode it in the
+  // recording loop. Synchronous encoding of two full-HD canvases was adding
+  // long gaps between real rendered frames on software WebGL CI.
+  const freeze=source=>{const copy=document.createElement('canvas');copy.width=source.width;copy.height=source.height;copy.getContext('2d',{alpha:false}).drawImage(source,0,0);return copy;};
+  proof.export=()=>{
+   proof.active=false;
+   const keyframes=Object.fromEntries(Object.entries(proof.keyframes).map(([key,{master,portrait,...meta}])=>[key,{...meta,master:master.toDataURL('image/png'),portrait:portrait.toDataURL('image/png')}]));
+   return {frames:proof.frames,keyframes,keyframeCopyMs:proof.keyframeCopyMs};
+  };
   context.fillText=function(text,...args){if(proof.active)proof.paintedText.push(String(text));return fillText.call(this,text,...args);};
   const render=Renderer.prototype.render;
   Renderer.prototype.render=function(...args){
@@ -91,7 +100,7 @@ try{
      finished:finished.map(entry=>({id:entry.id,time:entry.finishTime})),poses:value.presentation.entries};
     proof.frames.push(frame);
     const newlyFinished=finished.filter(entry=>!proof.seenFinished.has(entry.id));for(const entry of newlyFinished)proof.seenFinished.add(entry.id);
-    const save=(key,details={})=>{if(!proof.keyframes[key])proof.keyframes[key]={frameIndex:frame.index,observedFinishedCount:finished.length,...details,master:master.toDataURL('image/png'),portrait:portrait.toDataURL('image/png')};};
+    const save=(key,details={})=>{if(!proof.keyframes[key]){const started=performance.now();proof.keyframes[key]={frameIndex:frame.index,observedFinishedCount:finished.length,...details,master:freeze(master),portrait:freeze(portrait)};proof.keyframeCopyMs.push({key,ms:performance.now()-started});}};
     if(newlyFinished.length)save('arrivals-'+finished.length,{newlyFinishedIds:newlyFinished.map(entry=>entry.id)});
     if(value.presentation.holdingFinish)save('last-crossing');
     if(value.presentation.postFinishSeconds>=holdSeconds-1e-8&&!frame.resultCard)save('last-coast');
@@ -112,7 +121,8 @@ try{
  assert.equal(Math.round(completed.race.time/DT),9225);assert.equal(completed.presentation.postFinishSeconds,FINISH_HOLD_SECONDS);
  assert.deepEqual(completed.race.entries.map(entry=>({id:entry.id,tick:Math.round(entry.finishTime/DT)})),expected.map(entry=>({id:entry.id,tick:entry.tick})));
  assert.deepEqual(saved.producer.episode,episode);assert.equal(completed.episode.results,1);
- const proof=await page.evaluate(()=>({frames:window.__finishProof.frames,keyframes:window.__finishProof.keyframes}));
+ const proof=await page.evaluate(()=>window.__finishProof.export());
+ report.keyframeCopyMs=proof.keyframeCopyMs;
   report.environment.quality=completed.performance.quality;
   report.performance={...completed.performance,observedNativeRenderFrames:proof.frames.length,scope:'Actual native 66-second-to-finish retake and presentation hold. Physics and render timing samples exclude paused/finished frames; observedNativeRenderFrames also includes the coast and final results paint.'};
  const keyframes={};
@@ -136,15 +146,20 @@ try{
   assert.ok(frame.shot.ids.length<=2);assert.ok(frame.shot.ids.every(id=>frame.camera.sceneVisibleIds.includes(id)),'automatic lower thirds must identify visible cars');
  }
  const crossings=[];
+ report.crossings=crossings;
+ const crossingViolations=[];
  for(const entry of expected){
   const before=sceneFrames.findLast(frame=>frame.raceTime<entry.time-DT/2),after=sceneFrames.find(frame=>frame.raceTime>=entry.time-DT/2);
-  assert.ok(before&&after,entry.name+' crossing must have actual frames on both sides');
-  assert.ok(entry.time-before.raceTime<=1.1&&after.raceTime-entry.time<=1.1,entry.name+' crossing must be bracketed within the observed low-FPS allowance');
-  assert.ok(before.camera.sceneVisibleIds.includes(entry.id),entry.name+' must be visible approaching the line');
-  assert.ok(after.camera.sceneVisibleIds.includes(entry.id),entry.name+' must remain visible after crossing');
-  crossings.push({id:entry.id,name:entry.name,time:entry.time,beforeFrame:before.index,afterFrame:after.index,beforeSeconds:entry.time-before.raceTime,afterSeconds:after.raceTime-entry.time,afterObservedFinishCount:after.finished.length});
+  const detail={id:entry.id,name:entry.name,time:entry.time,beforeFrame:before?.index??null,afterFrame:after?.index??null,beforeSeconds:before?entry.time-before.raceTime:null,afterSeconds:after?after.raceTime-entry.time:null,afterObservedFinishCount:after?.finished.length??null,beforeVisible:before?.camera.sceneVisibleIds.includes(entry.id)??false,afterVisible:after?.camera.sceneVisibleIds.includes(entry.id)??false};
+  crossings.push(detail);
+  if(!before||!after)crossingViolations.push(entry.name+' crossing must have actual frames on both sides');
+  else{
+   if(!(detail.beforeSeconds<=1.1&&detail.afterSeconds<=1.1))crossingViolations.push(entry.name+' crossing must be bracketed within the observed low-FPS allowance: '+JSON.stringify(detail));
+   if(!detail.beforeVisible)crossingViolations.push(entry.name+' must be visible approaching the line');
+   if(!detail.afterVisible)crossingViolations.push(entry.name+' must remain visible after crossing');
+  }
  }
- check('One mounted scene shows all eight crossing cars without retargeting, and both HUD and portrait follow that scene',{sceneId:firstView.sceneId,cameraId:firstView.cameraId,frames:arrivals.length,crossings});
+ report.crossingViolations=crossingViolations;
 
  const coastFrames=proof.frames.filter(frame=>frame.holdingFinish),endCoast=proof.frames[keyframes['last-coast']?.frameIndex],resultFrame=proof.frames[keyframes['results-after-coast']?.frameIndex];
  assert.ok(coastFrames.length>=2);assert.ok(endCoast&&resultFrame);
@@ -183,6 +198,10 @@ try{
   report.media.push({file:videoFile,mapFile,nativeFile,decodedFrame:decoded,label:item.label,playback,mediaDuration:Number(probe.format.duration),endRaceTime:end,finishPlateauFrames:endPlateau.length,finishPlateauSeconds:mapping.mediaDuration-endPlateau[0].mediaTime,audio:{codec:audioStream[0].codec_name,channels:audioStream[0].channels,sampleRate:audioStream[0].sample_rate},captureFlush:mapping.captureFlush});
  }
  check('Both actual native recordings have the expected dimensions, one audio track, seekable playback and final-clock mapping',{media:report.media});
+ // Preserve native recordings and all crossing diagnostics even if the timing
+ // requirement fails. The same 1.1-second bound still gates the job.
+ assert.deepEqual(crossingViolations,[],'Every actual crossing must meet the original visibility and timing requirements');
+ check('One mounted scene shows all eight crossing cars without retargeting, and both HUD and portrait follow that scene',{sceneId:firstView.sceneId,cameraId:firstView.cameraId,frames:arrivals.length,crossings});
  assert.deepEqual((await snapshot()).producer.episode,episode);assert.deepEqual(report.consoleErrors,[]);
  assert.deepEqual(report.failedRequests.filter(request=>request.failure?.errorText!=='net::ERR_ABORTED'),[]);
  report.status='passed';
@@ -190,7 +209,7 @@ try{
  report.status='failed';report.error=String(error.stack??error);
  if(page){
   report.failureState=await page.evaluate(()=>window.RacingDiagnostics?.getState()).catch(()=>null);
-  const partial=await page.evaluate(()=>window.__finishProof?{frames:window.__finishProof.frames,keyframes:window.__finishProof.keyframes}:null).catch(()=>null);
+  const partial=await page.evaluate(()=>window.__finishProof?.export()??null).catch(()=>null);
   if(partial){writeJSON('failure-rendered-trace.json',partial.frames);for(const [key,frame] of Object.entries(partial.keyframes))for(const orientation of ['master','portrait'])writeFileSync(join(output,'failure-'+key+'-'+orientation+'.png'),Buffer.from(frame[orientation].split(',')[1],'base64'));}
   await page.screenshot({path:join(output,'failure.png'),fullPage:true}).catch(()=>{});
  }
