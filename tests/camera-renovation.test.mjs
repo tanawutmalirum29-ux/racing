@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Track, DT } from '../game/physics.mjs';
 import { Race } from '../game/race.mjs';
-import { Camera, CameraRig, introCamera, broadcastCamera, frameCamera, buildCity, cameraObstructed, selectBroadcastAnchor, racerVisibilityPoints, racersObstructed } from '../game/renderer.mjs';
+import { Camera, CameraRig, introCamera, broadcastCamera, frameCamera, buildCity, cameraObstructed, cameraShotKey, selectBroadcastAnchor, racerVisibilityPoints, racersObstructed } from '../game/renderer.mjs';
 import { StoryDirector, openingShot } from '../game/story-director.mjs';
+import { bindSceneSubjects } from '../game/scene-subjects.mjs';
 import { INTRO_END, TIMING_START, LAUNCH } from '../game/launch.mjs';
 
 const distance=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
@@ -111,15 +112,17 @@ test('first director handoffs keep both named cars visible and avoid safety-cut 
  for(let frame=0;frame<60*16;frame++){
   race.step(DT,rules);race.step(DT,rules);shot=director.update(race,1/60,[],rules);focus=race.entries[shot.ids[0]].car;
   const moving=frameCamera({...camera.update(focus,track,1/60,'chase'),...shot,mode:'chase'},race.entries);
-  const broadcast=['pair','junction','finish','trackside'].includes(shot.mode),next=shot.mode+shot.ids.join(',')+shot.reason;
+  const broadcast=['pair','junction','finish','trackside'].includes(shot.mode),next=cameraShotKey(shot);
   if(key!==next){key=next;anchor=broadcast?selectBroadcastAnchor(track,race.entries,shot):null;clearCorridor=false;avoidancePreset=null;}
   const desired=broadcast?broadcastCamera(track,race.entries,{...shot,cameraId:anchor?.id,clearCorridor,avoidancePreset},16/9,world.cameraOccluders):moving;
   if(desired.obstructionAvoided){clearCorridor=true;avoidancePreset=desired.avoidancePreset;}
   const view=rig.update(desired,track,race.entries,1/60,16/9,{key,obstacles:world.cameraOccluders});
   if(view.cameraCut)cuts.push({time:race.time,reason:view.cutReason});
-  for(const id of shot.ids){const car=race.entries[id].car;visible(view,car,.99);assert.equal(cameraObstructed(view.eye,[car.x,car.y+.8,car.z],world.cameraOccluders),false,'the actual eased camera may not look through a building');}
+  const presented=bindSceneSubjects(race.entries,shot,view);
+  assert.ok(presented.shot.ids.length,'a scenic handoff must have real visible subjects');
+  for(const id of presented.shot.ids){const car=race.entries[id].car;visible(view,car,.99);assert.equal(cameraObstructed(view.eye,[car.x,car.y+.8,car.z],world.cameraOccluders),false,'the actual camera and bound HUD may not announce a car through a building');}
  }
- assert.ok(cuts.some(c=>c.reason==='new-story-framing'),'a different pair behind the old shot gets a clean intentional cut');
+ assert.ok(cuts.some(c=>c.reason==='scene-change'),'entering a mounted scene gets one clean intentional cut');
  for(let i=1;i<cuts.length;i++)assert.ok(cuts[i].time-cuts[i-1].time>.4,'safety fallback cannot alternate heights in adjacent frames');
 });
 

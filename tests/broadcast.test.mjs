@@ -22,8 +22,8 @@ function assertBodiesFit(entries,ids,view,crop){
  for(const id of ids)for(const point of bodyPixels(entries.find(e=>e.id===id).car,view))assert.ok(point.x>=crop.x&&point.x<=crop.x+crop.width&&point.y>=0&&point.y<=crop.height,`GT body ${id} clipped at ${point.x}, ${point.y}`);
 }
 function portraitContext(){
- const context={canvas:{width:1080,height:1920},texts:[],images:[],fillText(text,x,y){this.texts.push({text:String(text),x,y});},drawImage(...args){this.images.push(args);},createLinearGradient(){return {addColorStop(){}};}};
- for(const method of ['save','restore','translate','scale','fillRect','beginPath','roundRect','fill','moveTo','lineTo','closePath','stroke','arc'])context[method]=()=>{};
+ const context={canvas:{width:1080,height:1920},texts:[],images:[],fillText(text,x,y){this.texts.push({text:String(text),x,y});},measureText(text){return {width:[...String(text)].length*Number(this.font.match(/([\d.]+)px/)?.[1]??24)*.53};},drawImage(...args){this.images.push(args);},createLinearGradient(){return {addColorStop(){}};}};
+ for(const method of ['save','restore','setTransform','translate','scale','fillRect','beginPath','roundRect','fill','moveTo','lineTo','closePath','stroke','arc'])context[method]=()=>{};
  return context;
 }
 test('portrait crop preserves a close pair or explicitly selects a full-width shot',()=>{

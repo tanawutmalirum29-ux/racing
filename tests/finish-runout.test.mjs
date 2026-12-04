@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {Track,DT} from '../game/physics.mjs';
 import {Race} from '../game/race.mjs';
 import {readVehicle,readDriver,saveVehicle,saveDriver} from '../game/snapshot.mjs';
-import {finishRunoutView,FINISH_RUNOUT_VERSION} from '../game/finish-runout.mjs';
+import {finishRunoutView,FINISH_RUNOUT_VERSION,FINISH_HOLD_SECONDS} from '../game/finish-runout.mjs';
 import {StoryDirector} from '../game/story-director.mjs';
 import {timeGap} from '../game/broadcast.mjs';
 
@@ -68,6 +68,23 @@ test('every racer identity uses the same post-finish rules and inactive nonfinis
  const before=competitiveState(race),view=finishRunoutView(race);
  assert.deepEqual(motion(view.entries[0]),motion(view.entries[1]));assert.equal(view.entries[2],race.entries[2]);assert.equal(view.entries[3],race.entries[3]);
  assert.equal(competitiveState(race),before);assert.throws(()=>finishRunoutView({...race,time:NaN}),/race time/);
+});
+
+test('the last finisher gets a visible coast while the official finish clock and classification remain frozen',()=>{
+ const make=()=>{const race=sampleRace();crossing(race.entries[1],race.track,{time:9.9,s:.3});race.time=10;race.done=true;return race;};
+ const race=make(),before=competitiveState(race),origin={x:race.car.x,z:race.car.z};
+ const view=finishRunoutView(race,{postFinishSeconds:FINISH_HOLD_SECONDS});
+ assert.equal(view.time,10);assert.equal(view.presentationTime,10+FINISH_HOLD_SECONDS);
+ assert.equal(view.player.finishRunoutElapsed,FINISH_HOLD_SECONDS);
+ assert.ok(Math.hypot(view.car.x-origin.x,view.car.z-origin.z)>10,'the final crossing must not freeze under the result card');
+ assert.deepEqual(view.rank().map(e=>[e.id,e.finishTime]),race.rank().map(e=>[e.id,e.finishTime]));
+ assert.equal(competitiveState(race),before);
+ const regular=make();for(let i=1;i<=144;i++)finishRunoutView(regular,{postFinishSeconds:i/60});
+ assert.deepEqual(motion(finishRunoutView(regular,{postFinishSeconds:FINISH_HOLD_SECONDS}).player),motion(view.player));
+ const restored=finishRunoutView(race);assert.equal(restored.presentationTime,race.time);assert.deepEqual(saveVehicle(restored.car),saveVehicle(race.car));
+ race.done=false;assert.equal(finishRunoutView(race,{postFinishSeconds:FINISH_HOLD_SECONDS}).presentationTime,race.time,'a presentation hold cannot advance cars during an active race');
+ for(const postFinishSeconds of [-.1,NaN,Infinity,FINISH_HOLD_SECONDS+.1])assert.throws(()=>finishRunoutView(race,{postFinishSeconds}),/presentation time/);
+ race.done=true;assert.equal(competitiveState(race),before);
 });
 
 // Optional validation against an actual CI recording save, kept outside git:

@@ -1,9 +1,16 @@
 name: Racing checks
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+# PR commits are verified once; main is independently verified after merge.
+# Cancel obsolete attempts on the same ref, never skip checks on the new head.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
-  verify:
+  regression:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -17,6 +24,16 @@ jobs:
         run: |
           for f in game/*.mjs tests/*.mjs; do node --check "$f"; done
           node --test tests/*.test.mjs
+  production-recordings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Install browser test runner
         timeout-minutes: 3
         run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
@@ -27,17 +44,145 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
       - name: Build deterministic replay fixtures
         run: node tests/build-browser-fixtures.mjs
-      - name: Producer workflow, renderer, audio and actual recordings
+      - name: Live race and all retakes from the same actual scored race
         run: |
           python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-server.log 2>&1 &
           for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && break; sleep 1; done
-          node tests/browser.mjs
+          NITRO_BROWSER_SUITE=recordings node tests/browser.mjs
+      - name: Publish native recordings and same-race replay evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-production-part-recordings
+          path: artifacts/
+          if-no-files-found: ignore
+  production-presentation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test runner
+        timeout-minutes: 3
+        run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
+      - name: Install Chromium and dependencies
+        timeout-minutes: 8
+        run: npx playwright install --with-deps chromium
+      - name: Install video tools and Thai fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Build deterministic replay fixtures
+        run: node tests/build-browser-fixtures.mjs
+      - name: Independent real graphics, sustained timing and shared audio checks
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-server.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && break; sleep 1; done
+          NITRO_BROWSER_SUITE=presentation node tests/browser.mjs
+      - name: Preserve independent report and failure evidence
+        if: always()
+        run: |
+          if test -f artifacts/producer-browser-report.json; then mv artifacts/producer-browser-report.json artifacts/producer-presentation-report.json; fi
+          if test -f artifacts/failure.png; then mv artifacts/failure.png artifacts/presentation-failure.png; fi
+      - name: Publish independent presentation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-production-part-presentation
+          path: |
+            artifacts/presentation/
+            artifacts/eight-car-frame-performance.json
+            artifacts/producer-presentation-report.json
+            artifacts/presentation-failure.png
+          if-no-files-found: ignore
+  production-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test runner
+        timeout-minutes: 3
+        run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
+      - name: Install Chromium and dependencies
+        timeout-minutes: 8
+        run: npx playwright install --with-deps chromium
+      - name: Install video tools and Thai fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Capture matching current reference poses independently
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-server.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && break; sleep 1; done
           REFERENCE_RENDER_LABEL=after node tests/capture-reference.mjs
+      - name: Publish current reference frames
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-production-part-reference
+          path: artifacts/
+          if-no-files-found: ignore
+  production-evidence:
+    if: ${{ always() }}
+    needs: [production-recordings, production-presentation, production-reference]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Collect same-commit production evidence
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nitro-fury-production-part-*
+          path: artifacts
+          merge-multiple: true
+      - name: Require each production phase to succeed
+        if: ${{ always() }}
+        env:
+          RECORDINGS: ${{ needs.production-recordings.result }}
+          PRESENTATION: ${{ needs.production-presentation.result }}
+          REFERENCE: ${{ needs.production-reference.result }}
+        run: |
+          test "$RECORDINGS" = success || { echo "recordings: $RECORDINGS"; exit 1; }
+          test "$PRESENTATION" = success || { echo "presentation: $PRESENTATION"; exit 1; }
+          test "$REFERENCE" = success || { echo "reference: $REFERENCE"; exit 1; }
+      - name: Merge the complete browser report without dropping checks
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path('artifacts')
+          path = root / 'producer-browser-report.json'
+          recordings = json.loads(path.read_text(encoding='utf-8'))
+          presentation = json.loads((root / 'producer-presentation-report.json').read_text(encoding='utf-8'))
+          checks = recordings['checks'] + presentation['checks']
+          assert all(check['pass'] for check in checks), 'A browser check failed'
+          assert len(recordings['clips']) == 3, 'All three actual replay retakes are mandatory'
+          assert len(presentation['eightCarPerformance']) == 3, 'Every graphics tier must be tested'
+          assert 'liveRace' in recordings, 'Actual live producer recording is mandatory'
+          unique = {}
+          for check in checks:
+              unique.setdefault(check['name'], check)
+          recordings['checks'] = list(unique.values())
+          recordings['eightCarPerformance'] = presentation['eightCarPerformance']
+          recordings['presentationEnvironment'] = presentation['environment']
+          recordings['failedRequests'] += presentation['failedRequests']
+          path.write_text(json.dumps(recordings, ensure_ascii=False, indent=2), encoding='utf-8')
+          PY
+      - name: Install video tools and Thai fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
       - name: Inspect and convert actual recordings
         run: |
           NITRO_RECORDED_AUDIO=artifacts/presentation/audio-eight-cars.webm python3 tests/media-tools.test.py
           python3 tools/verify-media.py artifacts
-      - name: Upload playable recordings, frames and measurements
+      - name: Upload complete production evidence under the existing name
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -115,3 +260,248 @@ jobs:
           name: nitro-fury-renovation-review
           path: artifacts/renovation/
           if-no-files-found: ignore
+  text-pixels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser review runner
+        timeout-minutes: 3
+        run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
+      - name: Install Chromium, WebKit and system dependencies
+        timeout-minutes: 12
+        run: npx playwright install --with-deps chromium webkit
+      - name: Install video tools and Thai fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Serve immutable 0.5.0 and the presentation patch
+        run: |
+          git worktree add --detach /tmp/nitro-fury-0.5.0 a73287620664f81438bd2aa608111fb8acc2f197
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-patch.log 2>&1 &
+          python3 -m http.server 8003 --bind 127.0.0.1 --directory /tmp/nitro-fury-0.5.0 > /tmp/racing-0.5.0.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && curl -fsS http://127.0.0.1:8003/game/ >/dev/null && break; sleep 1; done
+      - name: Check actual Thai text pixels in Chromium and WebKit
+        run: node tests/browser-text-review.mjs
+      - name: Publish Thai text pixels
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-text-pixels
+          path: artifacts/text-tunnel/text/
+          if-no-files-found: ignore
+      - name: Preserve text subdirectory for combined evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-text-tunnel-part-text
+          path: artifacts/text-tunnel/
+          if-no-files-found: ignore
+  tunnel-camera:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser review runner
+        timeout-minutes: 3
+        run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
+      - name: Install Chromium and dependencies
+        timeout-minutes: 12
+        run: npx playwright install --with-deps chromium
+      - name: Install video tools and Thai fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Serve immutable 0.5.0 and the presentation patch
+        run: |
+          git worktree add --detach /tmp/nitro-fury-0.5.0 a73287620664f81438bd2aa608111fb8acc2f197
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-patch.log 2>&1 &
+          python3 -m http.server 8003 --bind 127.0.0.1 --directory /tmp/nitro-fury-0.5.0 > /tmp/racing-0.5.0.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && curl -fsS http://127.0.0.1:8003/game/ >/dev/null && break; sleep 1; done
+      - name: Render matching tunnel-entry, inside and exit camera proofs
+        run: node tests/browser-tunnel-review.mjs
+      - name: Publish tunnel proofs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-text-tunnel-part-tunnel
+          path: artifacts/text-tunnel/
+          if-no-files-found: ignore
+  patch-compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser review runner
+        timeout-minutes: 3
+        run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
+      - name: Install Chromium and dependencies
+        timeout-minutes: 12
+        run: npx playwright install --with-deps chromium
+      - name: Install video tools and Thai fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Serve immutable 0.5.0 and the presentation patch
+        run: |
+          git worktree add --detach /tmp/nitro-fury-0.5.0 a73287620664f81438bd2aa608111fb8acc2f197
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-patch.log 2>&1 &
+          python3 -m http.server 8003 --bind 127.0.0.1 --directory /tmp/nitro-fury-0.5.0 > /tmp/racing-0.5.0.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && curl -fsS http://127.0.0.1:8003/game/ >/dev/null && break; sleep 1; done
+      - name: Reopen and record an actual 0.5.0 save and replay
+        run: node tests/browser-patch-compatibility.mjs
+      - name: Publish compatibility recordings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-text-tunnel-part-compatibility
+          path: artifacts/text-tunnel/
+          if-no-files-found: ignore
+  director-scenes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install director review browser
+        timeout-minutes: 10
+        run: |
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
+          npx playwright install --with-deps chromium
+      - name: Install video tools and Thai fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Serve the actual producer app
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-director.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && break; sleep 1; done
+      - name: Render every authored camera at actual eight-car race states
+        run: node tests/browser-director-scenes.mjs
+      - name: Publish scene keyframes for visual review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-director-scenes
+          path: artifacts/director/scenes/
+          if-no-files-found: ignore
+      - name: Preserve scene subdirectory for combined evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-director-part-scenes
+          path: artifacts/director/
+          if-no-files-found: ignore
+  director-finish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install director review browser
+        timeout-minutes: 10
+        run: |
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
+          npx playwright install --with-deps chromium
+      - name: Install video tools and Thai fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Serve the actual producer app
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-director.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && break; sleep 1; done
+      - name: Record all eight finishers with the real producer and both orientations
+        run: node tests/browser-director-finish.mjs
+      - name: Publish actual finish recordings, maps and measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-director-part-finish
+          path: artifacts/director/
+          if-no-files-found: ignore
+  verify:
+    if: ${{ always() }}
+    needs: [regression, production-evidence]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require every independent check to succeed
+        if: ${{ always() }}
+        env:
+          RESULT_0: ${{ needs.regression.result }}
+          RESULT_1: ${{ needs.production-evidence.result }}
+        run: |
+          test "$RESULT_0" = success || { echo "regression: $RESULT_0"; exit 1; }
+          test "$RESULT_1" = success || { echo "production-evidence: $RESULT_1"; exit 1; }
+  text-tunnel-review:
+    if: ${{ always() }}
+    needs: [text-pixels, tunnel-camera, patch-compatibility]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Collect independent evidence without changing its directory structure
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nitro-fury-text-tunnel-part-*
+          path: combined-evidence
+          merge-multiple: true
+      - name: Publish combined evidence using the existing artifact name
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-text-tunnel-review
+          path: combined-evidence/
+          if-no-files-found: error
+      - name: Require every independent check to succeed
+        if: ${{ always() }}
+        env:
+          RESULT_0: ${{ needs.text-pixels.result }}
+          RESULT_1: ${{ needs.tunnel-camera.result }}
+          RESULT_2: ${{ needs.patch-compatibility.result }}
+        run: |
+          test "$RESULT_0" = success || { echo "text-pixels: $RESULT_0"; exit 1; }
+          test "$RESULT_1" = success || { echo "tunnel-camera: $RESULT_1"; exit 1; }
+          test "$RESULT_2" = success || { echo "patch-compatibility: $RESULT_2"; exit 1; }
+  director-review:
+    if: ${{ always() }}
+    needs: [director-scenes, director-finish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Collect independent evidence without changing its directory structure
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nitro-fury-director-part-*
+          path: combined-evidence
+          merge-multiple: true
+      - name: Publish combined evidence using the existing artifact name
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-director-review
+          path: combined-evidence/
+          if-no-files-found: error
+      - name: Require every independent check to succeed
+        if: ${{ always() }}
+        env:
+          RESULT_0: ${{ needs.director-scenes.result }}
+          RESULT_1: ${{ needs.director-finish.result }}
+        run: |
+          test "$RESULT_0" = success || { echo "director-scenes: $RESULT_0"; exit 1; }
+          test "$RESULT_1" = success || { echo "director-finish: $RESULT_1"; exit 1; }

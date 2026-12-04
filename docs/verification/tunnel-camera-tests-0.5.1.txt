@@ -1,0 +1,32 @@
+✔ continuous chase view across shortcut junctions at intensity 0.7 (948.840294ms)
+✔ continuous chase view across shortcut junctions at intensity 0.86 (636.034443ms)
+✔ continuous chase view across shortcut junctions at intensity 1 (561.808682ms)
+✔ ten-second opening is one continuous grid location and matches chase before GO (370.978903ms)
+✔ low-to-high camera moves are damped, frame-rate stable and never pass through the car (147.949986ms)
+✔ tracking compensates real translation immediately at 220km/h without camera lag (13.048959ms)
+✔ selected crane rises smoothly and actual opening-to-race handoff keeps the same racer (177.25941ms)
+✔ pair boom lowers before Metro roof instead of snapping down at its portal (127.923469ms)
+✔ first director handoffs keep both named cars visible and avoid safety-cut chatter (3878.229629ms)
+✔ manual side-to-crane transition holds the same visible pair without a mode cut (863.281711ms)
+✔ CI101 grid reveal clears the real gantry and traffic bodies through a continuous horizon (941.616638ms)
+✔ actual CI101 trackside lamp crossing is detected across the fascia and corrected (1324.174194ms)
+✔ each course has finite road, landmark and junction geometry on Low (4081.962828ms)
+✔ quality tiers reduce rendering work while retaining the same driver meshes (2279.023722ms)
+✔ broadcast pair, fork and finish shots fit both cars on all three courses and both aspect ratios (29.349424ms)
+✔ body dives toward the nose under braking and tunnel exposure changes continuously (20.063506ms)
+✔ roof numbers sit above the curved canopy rather than disappearing inside it (302.831221ms)
+✔ both exterior door badges read 55 rather than its mirrored 22 shape (3.109292ms)
+✔ recorded Sky Link approach is visible through city geometry and finish run-in keeps its pair legible (3677.011234ms)
+✔ Metro walls, roof, portals and beams participate in actual camera visibility at every quality (2107.964984ms)
+✔ actual close MINT/PHANTOM battle keeps both bodies visible through entry and exit in every mode (10795.911254ms)
+✔ all eight actual racers clear both Metro portals in every selectable mode at 15Hz rendering (11186.503078ms)
+✔ distant locked rivals get a stable legal primary composition without changing selected identities (4252.014317ms)
+✔ uneven render frames and real event-driven director choices preserve camera safety and race state (3173.292105ms)
+ℹ tests 24
+ℹ suites 0
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 36843.342376
