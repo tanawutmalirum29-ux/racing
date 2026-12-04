@@ -256,10 +256,12 @@ try{
  const clip=await page.evaluate(async()=>{
   const review=window.__cinematic,state=window.RacingDiagnostics.getState(),settings=window.RacingDiagnostics.getSnapshot().settings;
   const last=review.liveFrames.at(-1);if(last?.phase!=='running'||state.race.time<review.recordUntil||Math.abs(last.raceTime-state.race.time)>1e-8)throw Error('No composed post-launch-hold frame to finish the opening');
-  review.finalState={phase:state.phase,introTime:state.introTime,raceTime:state.race.time,lap:Math.min(settings.laps,state.car.lap+1),laps:settings.laps};
-  // Stop simulation after a visible racing frame. Further paused UI paints
-  // cannot replace the private capture feed or its frozen final reference.
+  // Pausing settles the pending physics interval and synchronously redraws.
+  // Read the endpoint after that paint so the independent clock oracle and
+  // the private capture feed describe the same final composed frame.
   window.__registered.scene.controls.find(control=>control.id==='pause').apply(true);review.recording=false;
+  const settled=window.RacingDiagnostics.getState();
+  review.finalState={phase:settled.phase,introTime:settled.introTime,raceTime:settled.race.time,lap:Math.min(settings.laps,settled.car.lap+1),laps:settings.laps};
   const feed=review.captureFeed,stream=feed.stream,audioTracks=stream.getAudioTracks().length;
   feed.paint(document.querySelector('#game'));for(const track of stream.getAudioTracks())track.enabled=false;
   const frameIntervalsMs=review.liveFrames.slice(1).map((frame,index)=>frame.wall-review.liveFrames[index].wall);

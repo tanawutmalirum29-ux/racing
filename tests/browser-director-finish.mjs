@@ -165,6 +165,13 @@ try{
   }
  }
  report.keyframes=keyframes;report.files.push(writeJSON('rendered-finish-trace.json',proof.frames));
+ const startupEvents=proof.timing.recorderEvents.filter(event=>event.type==='start');
+ assert.equal(startupEvents.length,2,'both native recorders must report a real start event');
+ const bothStartedAt=Math.max(...startupEvents.map(event=>event.wallMs));
+ const firstAdvance=proof.frames.find(frame=>frame.raceTime>start+DT/2);
+ assert.ok(firstAdvance&&firstAdvance.wallTime*1000>=bothStartedAt,'the race cannot advance before both native encoders are ready');
+ for(const frame of proof.frames.filter(frame=>frame.wallTime*1000<bothStartedAt))assert.ok(Math.abs(frame.raceTime-start)<DT/2,'encoder preparation must retain the requested replay position');
+ check('Native encoders and captured tracks are prepared before the race advances',{bothStartedAt,firstAdvancingFrame:firstAdvance.index,firstAdvancingWallMs:firstAdvance.wallTime*1000});
  const sceneFrames=proof.frames.filter(frame=>frame.camera?.mounted&&frame.shot.finishSession);
  const arrivals=sceneFrames.filter(frame=>frame.raceTime>=expected[0].time-DT/2&&!frame.resultCard&&frame.postFinishSeconds<1.2);
  assert.ok(arrivals.length>=5,'the stable finish must be observed repeatedly, not inferred from two stills');
@@ -221,6 +228,9 @@ try{
   const mapping=JSON.parse(readFileSync(join(output,mapFile),'utf8'));
   const nativeFile=mapping.tailNormalization?.status==='trimmed'?await download(`#downloads article:nth-child(${index+1}) .native-recording-download`):null;
   assert.equal(mapping.file,videoFile);assert.equal(mapping.gameVersion,GAME_VERSION);assert.equal(mapping.presentationVersion,GAME_VERSION);assert.equal(mapping.seed,3);
+  assert.equal(mapping.captureStartup.ready,true);assert.equal(mapping.captureStartup.initialRaceTime,start);assert.equal(mapping.captureStartup.feeds.length,2);
+  assert.ok(mapping.captureStartup.launchAtMediaTime>0&&mapping.captureStartup.launchAtMediaTime<mapping.mediaDuration);
+  for(const frame of mapping.frames.filter(frame=>frame.mediaTime<mapping.captureStartup.launchAtMediaTime))assert.ok(Math.abs(frame.raceTime-start)<DT/2,'the real preparation prefix remains in the media map without advancing the race');
   assert.equal(mapping.captureFlush.confirmed,true);assert.equal(mapping.captureFlush.pixelProof?.matched,true);assert.ok(Math.abs(mapping.captureFlush.finalRaceTime-end)<DT/2);
   assert.ok(Math.abs(mapping.frames[0].raceTime-start)<DT/2);assert.ok(Math.abs(mapping.frames.at(-1).raceTime-end)<DT/2);
   const endPlateau=mapping.frames.filter(frame=>Math.abs(frame.raceTime-end)<DT/2);assert.ok(endPlateau.length>=3);

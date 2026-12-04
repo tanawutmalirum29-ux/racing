@@ -15,7 +15,7 @@ import {bindSceneSubjects} from './scene-subjects.mjs';
 import {LAUNCH,INTRO_END,TIMING_START} from './launch.mjs';
 import {advanceOpeningTime,MAX_OPENING_FRAME_SECONDS} from './opening-programme.mjs';
 import {framePhysicsBudget,MAX_FRAME_WALL_SECONDS} from './simulation-clock.mjs';
-import {CanvasCaptureFeed,flushCaptureFeeds,encoderDrainBudget,pauseAndDrainRecorders} from './capture.mjs';
+import {CanvasCaptureFeed,createCaptureStartup,flushCaptureFeeds,encoderDrainBudget,pauseAndDrainRecorders} from './capture.mjs';
 import {finishRunoutView,FINISH_RUNOUT_VERSION,FINISH_HOLD_SECONDS} from './finish-runout.mjs';
 
 import {normalizeWebmTail} from './webm-tail.mjs';
@@ -32,7 +32,7 @@ let roster=RACERS.map((_,id)=>id),track=new Track(settings.trackId),race=new Rac
 let renderer=null,phase='ready',paused=true,prepared=false,introTime=0,accumulator=0,last=0,error='',registered=false,pageVisible=!document.hidden;
 let episode=null,activeRace=null,replay=null,replaying=false,replaySelection=null,liveState=null,rerunGrid=null,shot={ids:[0],mode:'chase',reason:'เตรียมออกตัว'};
 let physicsRules=raceRules(settings),finishedTime=0,recorders=[],downloads=[],clipEnd=null,shortcutResult=null,captureStopAt=null,recordingSession=null,captureSequence=0,captureFlushCount=0,capturePreparing=false;
-let latestCaptureFeeds=new Map(),presentedRace=race,finishHoldElapsed=null;
+let latestCaptureFeeds=new Map(),presentedRace=race,finishHoldElapsed=null,captureStartupSession=null,captureStartupPaintAt=0;
 const director=new StoryDirector(),audio=new RaceAudio($('live-audio'),$('unlock-audio'),settings);
 const performanceSamples=[],renderSamples=[];let fps=0,lastUI=0,renderCost=0,storageNotice='',portraitLayout='follow';
 let clockMetrics={wallSeconds:0,acceptedWallSeconds:0,droppedWallSeconds:0,simulationSeconds:0};
@@ -81,7 +81,7 @@ function nextHeat(){
  loadHeat(next);if(episode.format==='championship'&&next.heat===3)setMessage('สนามสุดท้าย · ตรวจตารางคะแนนก่อนกดเริ่มการแข่งขัน');else setMessage(`พร้อมเที่ยวที่ ${next.heat} / ${next.totalHeats}`);
 }
 function launch(){
- if(error)return;audio.unlock();
+ if(error||captureStartupSession)return;audio.unlock();
  if(replaying){if(phase==='finished'||race.done||clipEnd!==null&&race.time>=clipEnd-DT/2)seekReplay(replaySelection?.start??0,{end:replaySelection?.end??replay.duration});physicsRules=raceRules(replay.metadata.rules);paused=false;prepared=false;accumulator=0;last=performance.now();syncUI();return;}
  if(phase==='finished')ready();
  if(phase==='ready'&&!episode&&!rerunGrid)makeEpisode();
@@ -93,7 +93,7 @@ function prepareRestart(){
  ready();prepared=true;render(0);
 }
 function settleActiveTime(){const now=performance.now();if(!paused&&pageVisible&&!error&&last)advanceSimulation(Math.max(0,(now-last)/1000));last=now;}
-function setPause(value){if(!value&&phase==='ready')return launch();if(value)settleActiveTime();paused=phase==='finished'||!!value;if(!paused)last=performance.now();syncUI();if(value)render(0);}
+function setPause(value){if(captureStartupSession&&!value)return;if(!value&&phase==='ready')return launch();if(value)settleActiveTime();paused=phase==='finished'||!!value;if(!paused)last=performance.now();syncUI();if(value)render(0);}
 function configure(key,value){
  const physicsKeys=['trackId','seed','raceNumber','format','intensity','drift','boost','technique','laps','racers'];
  if(key==='scenarioId'){if(!running()&&!captureActive())selectScenario(value);return;}
@@ -211,7 +211,8 @@ function recorderFor(target,label,session){
  // These are finalized local files, not a live stream. Omitting timeslice lets
  // Chromium write Duration, SeekHead and Cues instead of an unseekable WebM.
  // Native file-mode behavior and capture references are documented in CAPTURE-NOTES.md.
- try{recorder.start();feed.paint(target);}catch(error){feed.close();throw error;}return recorder;
+ recorder.captureStartup=createCaptureStartup(recorder,feed);
+ try{recorder.start();feed.paint(target);}catch(error){recorder.captureStartup.cancel(error);feed.close();throw error;}return recorder;
 }
 function startRecording(){
  if(captureActive())return;if(!globalThis.MediaRecorder||!canvas.captureStream){setMessage('การบันทึกในเบราว์เซอร์นี้ไม่พร้อม · ใช้การบันทึกผ่าน SimVerse หรือเครื่องมือแปลงมาสเตอร์');return;}
@@ -221,15 +222,33 @@ function startRecording(){
  capturePreparing=true;try{render(0);}finally{capturePreparing=false;}
  latestCaptureFeeds=new Map();
  recordingSession={schema:'nitro-fury.recording-map.v1',captureId:`t${Math.round(race.time/DT)}-${Date.now().toString(36)}-${++captureSequence}`,...recordingVersions(replaying?replay.metadata.gameVersion:GAME_VERSION),aiPolicyVersion:AI_POLICY_VERSION,finishRunoutVersion:FINISH_RUNOUT_VERSION,trackId:track.trackId,trackVersion:track.version,seed:race.seed,...(race.scenarioId?{scenarioId:race.scenarioId,scenarioVersion:race.scenarioVersion,title:race.scenario.title}:{}),startedAt:performance.now(),mediaDuration:0,frames:[{mediaTime:0,raceTime:race.time,phase}]};
- try{recorders.push(recorderFor(canvas,'master-1920x1080',recordingSession));if(settings.recordPortrait)recorders.push(recorderFor(portrait,'portrait-1080x1920',recordingSession));launch();setMessage('กำลังบันทึกภาพพร้อมเสียง · กรอบไกด์ไม่อยู่ในไฟล์');}catch(e){stopRecording();setMessage('เริ่มบันทึกไม่ได้: '+e.message);}
+ const session=recordingSession;captureStartupSession=session;captureStartupPaintAt=performance.now();
+ session.captureStartup={ready:false,initialRaceTime:race.time,initialPhase:phase};
+ try{
+  recorders.push(recorderFor(canvas,'master-1920x1080',session));if(settings.recordPortrait)recorders.push(recorderFor(portrait,'portrait-1080x1920',session));
+  const pending=[...recorders];setMessage('กำลังเตรียมการบันทึก…');
+  Promise.all(pending.map(recorder=>recorder.captureStartup.ready)).then(receipts=>{
+   // Stop, import, seek or restart can replace this session while its native
+   // encoders are starting. A late callback must never relaunch that scene.
+   if(captureStartupSession!==session||recordingSession!==session)return;
+   if(pending.some(recorder=>recorder.state!=='recording'||recorder.captureFeed.closed||recorder.captureFeed.acks.error||recorder.captureFeed.track.readyState!=='live'))throw Error('ตัวบันทึกหยุดระหว่างเตรียมการบันทึก');
+   const launchAt=performance.now();
+   session.captureStartup={...session.captureStartup,ready:true,launchAtMediaTime:(launchAt-session.startedAt)/1000,feeds:receipts.map((receipt,index)=>({label:pending[index].captureLabel,startedAtMediaTime:(receipt.startedAt-session.startedAt)/1000,firstFrameAtMediaTime:(receipt.firstFrameAt-session.startedAt)/1000}))};
+   // Preparation pictures are part of the actual file. Keep startedAt and
+   // its paused prefix in the map rather than silently shifting media time.
+   appendRecordingFrame();captureStartupSession=null;launch();setMessage('กำลังบันทึกภาพพร้อมเสียง · กรอบไกด์ไม่อยู่ในไฟล์');syncUI();
+  }).catch(e=>{if(recordingSession!==session)return;stopRecording();setMessage('เริ่มบันทึกไม่ได้: '+e.message);});
+ }catch(e){stopRecording();setMessage('เริ่มบันทึกไม่ได้: '+e.message);}
  syncUI();
 }
 function finishRecordingAfterFrame(){if(recorders.length)captureStopAt=true;}
 function stopRecording(){
+ captureStartupSession=null;
  if(!recorders.length){recordingSession=null;captureStopAt=null;return;}
  captureStopAt=null;appendRecordingFrame();
  const pending=recorders,session=recordingSession,frozen={raceTime:race.time,phase},requestedAtMediaTime=(performance.now()-session.startedAt)/1000,recentFrameIntervals=performanceSamples.slice(-120);
  recorders=[];recordingSession=null;captureFlushCount++;
+ for(const recorder of pending)recorder.captureStartup?.cancel(Error('Recording stopped before launch'));
  // A seek or a new result screen may follow immediately. Each private feed keeps
  // the final rendered pixels; silence its audio tail while those pixels flush.
  for(const recorder of pending)for(const track of recorder.captureFeed.stream.getAudioTracks())track.enabled=false;
@@ -309,8 +328,8 @@ const options=rows=>rows.map(([label,value])=>({label,value}));
 function control(id,group,label,kind,read,apply,extra={}){return {id,group,label,kind,...(read?{read}:{}),...(apply?{apply}:{}),...extra};}
 const configDisabled=()=>running()||captureActive();
 const controls=[
- control('start','การแข่งขัน','เริ่ม / แข่งต่อ','action',null,launch,{disabled:()=>!!error||!paused&&phase!=='finished'}),
- control('pause','การแข่งขัน','หยุดเวลา','boolean',()=>paused,setPause,{disabled:()=>phase==='finished'||!!error}),
+ control('start','การแข่งขัน','เริ่ม / แข่งต่อ','action',null,launch,{disabled:()=>!!captureStartupSession||!!error||!paused&&phase!=='finished'}),
+ control('pause','การแข่งขัน','หยุดเวลา','boolean',()=>paused,setPause,{disabled:()=>!!captureStartupSession||phase==='finished'||!!error}),
  control('restart','การแข่งขัน','ถ่ายเรซเดิมอีกครั้ง','action',null,()=>ready()),
  control('scenario','การแข่งขัน','การแข่งขัน','select',()=>settings.scenarioId??'',v=>configure('scenarioId',v),{options:SCENARIOS.map(s=>({label:s.title,value:s.id})),disabled:configDisabled}),
  control('load-scenario','การแข่งขัน','เตรียม การแข่ง1','action',null,()=>selectScenario(),{disabled:configDisabled}),
@@ -339,7 +358,7 @@ function fillControls(){for(const c of controls){const el=$(c.id);if(!el)continu
 function syncUI(){
  for(const c of controls){const el=$(c.id);if(!el)continue;if(['select','number'].includes(c.kind))el.value=c.read();if(c.kind==='boolean'){el.setAttribute('aria-pressed',String(c.read()));el.textContent=c.read()?'เปิด':'ปิด';}el.disabled=typeof c.disabled==='function'?c.disabled():!!c.disabled;}
  $('start').textContent=replaying?'เล่นรีเพลย์':phase==='finished'?'ถ่ายเรซเดิม':paused&&phase==='running'?'แข่งต่อ':paused?'เริ่มการแข่งขัน':'กำลังแข่ง';
- $('mode-status').textContent=error?'WebGL 2 ไม่พร้อม':captureActive()?'กำลังบันทึก':replaying?'ดูรีเพลย์':phase==='finished'?'จบการแข่งขัน':phase==='intro'?'เตรียมออกตัว':phase==='running'?(paused?'พัก':'กำลังแข่ง'):'พร้อม';
+ $('mode-status').textContent=error?'WebGL 2 ไม่พร้อม':captureStartupSession?'กำลังเตรียมบันทึก':captureActive()?'กำลังบันทึก':replaying?'ดูรีเพลย์':phase==='finished'?'จบการแข่งขัน':phase==='intro'?'เตรียมออกตัว':phase==='running'?(paused?'พัก':'กำลังแข่ง'):'พร้อม';
  $('race-label').textContent=race.scenario?.title??track.title??track.name;$('version-label').textContent='v'+GAME_VERSION;
  $('episode-state').textContent=race.scenario?`${race.scenario.title} · ${episode?.results.length?'บันทึกผลแล้ว พร้อมถ่ายซ้ำ':'พร้อมเริ่มการแข่งขัน'}`:episode?`${episode.format==='duel'?'ดวลสองสไตล์':episode.format==='championship'?'ชิงแชมป์สามสนาม':episode.format==='shortcut'?'ทางลัดคุ้มไหม':'เรซเดี่ยว'} · จบ ${episode.results.length} / ${episode.format==='duel'?2:episode.format==='championship'?3:1} เที่ยว`:'เปิดรายการเดิมจากไฟล์';
  $('next-heat').hidden=!!race.scenario;$('legacy-shortcut').hidden=!!race.scenario;
@@ -411,6 +430,12 @@ function advanceSimulation(rawElapsed){
 // clock as launch/pause, and settle the last pending interval before pausing.
 function tick(){requestAnimationFrame(tick);const now=performance.now(),rawElapsed=last?Math.max(0,(now-last)/1000):1/60,elapsed=Math.min(rawElapsed,.25);last=now;fps=rawElapsed>0?1/rawElapsed:0;
  if(document.hidden)return;
+ if(captureStartupSession){
+  // The prepared scene is frozen while native encoders initialize. Reuse its
+  // real composed pixels; do not queue fresh city renders or advance a race.
+  if(now-captureStartupPaintAt>=100){for(const recorder of recorders)recorder.captureFeed.paint(recorder.captureSource);appendRecordingFrame();captureStartupPaintAt=now;}
+  return;
+ }
  if(!paused&&!error&&phase==='running'&&performanceSamples.length<18000)performanceSamples.push(rawElapsed*1000);
  advanceSimulation(rawElapsed);
  render(elapsed);
@@ -433,4 +458,4 @@ surface.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;e
 ready();register();requestAnimationFrame(tick);
 function perfSummary(){const stat=values=>{const a=[...values].sort((a,b)=>a-b);return {samples:a.length,meanMs:a.reduce((x,y)=>x+y,0)/Math.max(1,a.length),p95Ms:a[Math.floor((a.length-1)*.95)]??0,maxMs:a.at(-1)??0};};return {quality:settings.quality,frame:stat(performanceSamples),render:stat(renderSamples),clock:{...clockMetrics,remainderSeconds:accumulator,maxFrameWallSeconds:null,suspendedFrameWallSeconds:MAX_FRAME_WALL_SECONDS,introMaxFrameWallSeconds:MAX_OPENING_FRAME_SECONDS},over33ms:performanceSamples.filter(x=>x>33.34).length,over50ms:performanceSamples.filter(x=>x>50).length,estimatedMissed60HzFrames:performanceSamples.reduce((n,x)=>n+Math.max(0,Math.round(x/(1000/60))-1),0),renderer:renderer?.gpuInfo??null,userAgent:navigator.userAgent};}
 function captureFrameInfo(label){const feed=latestCaptureFeeds.get(label);if(!feed)return null;return {label,method:feed.method,lastPixelProof:feed.lastPixelProof??null,lastMatchedPixelProof:feed.acks.last?.pixelProof??null,acknowledgements:feed.acks.count,rawPng:(feed.confirmedFrame??feed.lastObservedFrame)?.toDataURL('image/png')??null,referencePng:feed.referenceFrame?.toDataURL('image/png')??null};}
-window.RacingDiagnostics=Object.freeze({getSnapshot:()=>snapshot(),getCaptureFrameInfo:captureFrameInfo,getCaptureFrame:label=>{const feed=latestCaptureFeeds.get(label);return (feed?.confirmedFrame??feed?.lastObservedFrame)?.toDataURL('image/png')??null;},getState:()=>({version:GAME_VERSION,aiPolicyVersion:AI_POLICY_VERSION,introDuration:INTRO_END,phase,paused,error,introTime,seed:race.seed,scenarioId:race.scenarioId??null,scenarioVersion:race.scenarioVersion??null,scenarioTitle:race.scenario?.title??null,scenarioBeat:scenarioBeat(race),trackId:track.trackId,trackVersion:track.version,autoDrive:true,replaying,recording:captureActive(),canvas:{width:canvas.width,height:canvas.height},portrait:{width:portrait.width,height:portrait.height,layout:portraitLayout},race:{playerHp:race.player.hp,time:race.time,count:race.entries.length,done:race.done,rendered:renderer?.racerDrawCount??0,entries:race.rank().map(e=>({id:e.id,racerId:e.racerId,number:e.number,name:e.name,color:e.color,skill:racerSkill(physicsRules.intensity,e.skill),skillOffset:e.skill,style:e.style,status:e.status,finishTime:e.finishTime,grid:e.grid,roadId:e.car.roadId,speed:e.car.speed,progress:e.car.progress,telemetry:e.telemetry}))},car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,s:car.s,height:car.y,roadId:car.roadId,airborne:car.airborne},shot:{...shot},events:replay?.events.length??0,highlights:replay?.highlights()??[],episode:episode?{format:episode.format,results:episode.results.length,standings:episodeStandings(episode)}:null,downloads:downloads.map(({url,mapUrl,nativeUrl,...d})=>d),gpu:!!renderer&&!error,registered,fps,presentation:{version:FINISH_RUNOUT_VERSION,postFinishSeconds:finishPresentationSeconds(),holdingFinish:finishHolding(),entries:presentedRace.entries.map(e=>({id:e.id,name:e.name,number:e.number,finishRunout:!!e.finishRunout,parked:!!e.finishParked,parkingPlanned:!!e.finishParkingPlanned,parkingIssue:e.finishParkingBlocked??null,crossingRecovery:e.finishCrossingRecovery??[],parkingBay:e.parkingBay??null,x:e.car.x,y:e.car.y,z:e.car.z,speed:e.car.speed,finishTime:e.finishTime}))},camera:renderer?.lastView?{eye:renderer.lastView.eye,target:renderer.lastView.target,fov:renderer.lastView.fov,mode:renderer.lastView.mode,mounted:!!renderer.lastView.mounted,worldFixed:!!renderer.lastView.worldFixed,sceneId:renderer.lastView.sceneId??null,cameraId:renderer.lastView.cameraId??null,introStage:renderer.lastView.introStage??null,introTitle:renderer.lastView.introTitle??null,introCaption:renderer.lastView.introCaption??null,cinematicTracking:!!renderer.lastView.cinematicTracking,finishStage:renderer.lastView.finishStage??null,finishPhase:renderer.lastView.finishPhase??null,readableIds:renderer.lastView.readableIds??[],maximumBodyWidth:renderer.lastView.maximumBodyWidth??0,sceneStation:renderer.lastView.sceneStation??null,sceneVisibleIds:renderer.lastView.sceneVisibleIds??[],hudIds:shot.ids,ids:renderer.lastView.ids,visibleIds:renderer.lastView.visibleIds??renderer.lastView.ids,offscreenIds:renderer.lastView.offscreenIds??[],framingReason:renderer.lastView.framingReason??null,cut:renderer.lastView.cameraCut,transitioning:renderer.lastView.transitioning}:null,world:renderer?.worldStats??null,renderStats:renderer?.renderStats??null,motion:renderer?.motionStats??null,audio:audio.mixStats??null,performance:perfSummary()})});
+window.RacingDiagnostics=Object.freeze({getSnapshot:()=>snapshot(),getCaptureFrameInfo:captureFrameInfo,getCaptureFrame:label=>{const feed=latestCaptureFeeds.get(label);return (feed?.confirmedFrame??feed?.lastObservedFrame)?.toDataURL('image/png')??null;},getState:()=>({version:GAME_VERSION,aiPolicyVersion:AI_POLICY_VERSION,introDuration:INTRO_END,phase,paused,error,introTime,seed:race.seed,scenarioId:race.scenarioId??null,scenarioVersion:race.scenarioVersion??null,scenarioTitle:race.scenario?.title??null,scenarioBeat:scenarioBeat(race),trackId:track.trackId,trackVersion:track.version,autoDrive:true,replaying,recording:captureActive(),captureStarting:!!captureStartupSession,canvas:{width:canvas.width,height:canvas.height},portrait:{width:portrait.width,height:portrait.height,layout:portraitLayout},race:{playerHp:race.player.hp,time:race.time,count:race.entries.length,done:race.done,rendered:renderer?.racerDrawCount??0,entries:race.rank().map(e=>({id:e.id,racerId:e.racerId,number:e.number,name:e.name,color:e.color,skill:racerSkill(physicsRules.intensity,e.skill),skillOffset:e.skill,style:e.style,status:e.status,finishTime:e.finishTime,grid:e.grid,roadId:e.car.roadId,speed:e.car.speed,progress:e.car.progress,telemetry:e.telemetry}))},car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,s:car.s,height:car.y,roadId:car.roadId,airborne:car.airborne},shot:{...shot},events:replay?.events.length??0,highlights:replay?.highlights()??[],episode:episode?{format:episode.format,results:episode.results.length,standings:episodeStandings(episode)}:null,downloads:downloads.map(({url,mapUrl,nativeUrl,...d})=>d),gpu:!!renderer&&!error,registered,fps,presentation:{version:FINISH_RUNOUT_VERSION,postFinishSeconds:finishPresentationSeconds(),holdingFinish:finishHolding(),entries:presentedRace.entries.map(e=>({id:e.id,name:e.name,number:e.number,finishRunout:!!e.finishRunout,parked:!!e.finishParked,parkingPlanned:!!e.finishParkingPlanned,parkingIssue:e.finishParkingBlocked??null,crossingRecovery:e.finishCrossingRecovery??[],parkingBay:e.parkingBay??null,x:e.car.x,y:e.car.y,z:e.car.z,speed:e.car.speed,finishTime:e.finishTime}))},camera:renderer?.lastView?{eye:renderer.lastView.eye,target:renderer.lastView.target,fov:renderer.lastView.fov,mode:renderer.lastView.mode,mounted:!!renderer.lastView.mounted,worldFixed:!!renderer.lastView.worldFixed,sceneId:renderer.lastView.sceneId??null,cameraId:renderer.lastView.cameraId??null,introStage:renderer.lastView.introStage??null,introTitle:renderer.lastView.introTitle??null,introCaption:renderer.lastView.introCaption??null,cinematicTracking:!!renderer.lastView.cinematicTracking,finishStage:renderer.lastView.finishStage??null,finishPhase:renderer.lastView.finishPhase??null,readableIds:renderer.lastView.readableIds??[],maximumBodyWidth:renderer.lastView.maximumBodyWidth??0,sceneStation:renderer.lastView.sceneStation??null,sceneVisibleIds:renderer.lastView.sceneVisibleIds??[],hudIds:shot.ids,ids:renderer.lastView.ids,visibleIds:renderer.lastView.visibleIds??renderer.lastView.ids,offscreenIds:renderer.lastView.offscreenIds??[],framingReason:renderer.lastView.framingReason??null,cut:renderer.lastView.cameraCut,transitioning:renderer.lastView.transitioning}:null,world:renderer?.worldStats??null,renderStats:renderer?.renderStats??null,motion:renderer?.motionStats??null,audio:audio.mixStats??null,performance:perfSummary()})});
