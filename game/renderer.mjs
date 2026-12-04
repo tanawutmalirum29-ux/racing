@@ -1459,7 +1459,7 @@ export function introCamera(track,car,time,aspect,follow,entries=[]){
  const sorted=[...grid].sort((a,b)=>(a.grid??a.id)-(b.grid??b.id));
  // Centre each row between its actual lanes rather than assuming a grid seed.
  const rowCenter=entry=>{const row=sorted.filter(e=>Math.floor((e.grid??0)/2)===Math.floor((entry.grid??0)/2));return row.reduce((v,e)=>add(v,[e.car.x,e.car.y+.85,e.car.z]),[0,0,0]).map(v=>v/row.length);};
- const closestRow=target=>{const entry=[...sorted].sort((a,b)=>distanceBetween(rowCenter(a),target)-distanceBetween(rowCenter(b),target)||a.id-b.id)[0];return sorted.filter(e=>Math.floor((e.grid??0)/2)===Math.floor((entry.grid??0)/2)).map(e=>e.id);};
+ const closestRow=(target,candidates=sorted)=>{const entry=[...candidates].sort((a,b)=>distanceBetween(rowCenter(a),target)-distanceBetween(rowCenter(b),target)||a.id-b.id)[0];return entry?sorted.filter(e=>Math.floor((e.grid??0)/2)===Math.floor((entry.grid??0)/2)).map(e=>e.id):[];};
  const front=rowCenter(sorted[0]),rear=rowCenter(sorted.at(-1));
  const gridPose=t=>{const target=front.map((v,i)=>lerp(v,rear[i],t)),eye=add(target,add(mul(forward,17),mul(right,Math.min(7,p.width/2-1.2))));eye[1]+=4.8;
   const envelope=[-5.6,5.6].flatMap(x=>[-8,8].flatMap(z=>[-.8,1].map(y=>add(target,add(add(mul(right,x),mul(forward,z)),[0,y,0])))));
@@ -1472,16 +1472,29 @@ export function introCamera(track,car,time,aspect,follow,entries=[]){
   const t=cinematicEase((time-3.2)/3.4);view=gridPose(t);introStage='grid';
   featuredIds=closestRow(view.target);
  }else{
-  const t=cinematicEase((time-6.6)/2.65),start=gridPose(1);view=interpolateView(start,follow,t);introStage='focus';featuredIds=t<.8?closestRow(view.target):ids.slice();
+  const progress=clamp((time-6.6)/2.65,0,1),t=cinematicEase(progress),start=gridPose(1);view=interpolateView(start,follow,t);introStage='focus';featuredIds=t<.8?closestRow(view.target):ids.slice();
   if(t>0&&t<1){
-   // Return along the same clear shoulder. Keeping a small lateral boom at
-   // the turn prevents a vertical look-at without swinging into city blocks.
-   view.eye=add(view.eye,mul(right,3*t*(1-t)));
+   // Opposite-facing views cannot share a straight eye interpolation: that
+   // chord passes through the aim point and crops every car. Turn the boom
+   // inside the lamp rows, retaining room around the cars throughout the arc.
+   const from=sub(start.eye,start.target),to=sub(follow.eye,follow.target),a=Math.atan2(from[0],from[2]);
+   const azimuth=a+wrap(Math.atan2(to[0],to[2])-a)*t,radius=lerp(Math.hypot(from[0],from[2]),Math.hypot(to[0],to[2]),t);
+   view.eye=[view.target[0]+Math.sin(azimuth)*radius,view.eye[1],view.target[2]+Math.cos(azimuth)*radius];
+   const origin=[p.x,p.height,p.z],side=dot(sub(view.eye,origin),right),limit=Math.max(Math.abs(dot(sub(start.eye,origin),right)),p.width/2-2);
+   view.eye=add(view.eye,mul(right,clamp(side,-limit,limit)-side));
+   const horizontal=Math.hypot(view.eye[0]-view.target[0],view.eye[2]-view.target[2]);
+   view.eye[1]=Math.max(view.eye[1],view.target[1]+Math.sqrt(Math.max(0,6.5**2-horizontal**2)));
+   const subjects=grid.filter(e=>featuredIds.includes(e.id));
+   view.fov=Math.min(78*Math.PI/180,sceneLens(view.eye,view.target,subjects.flatMap(e=>sceneBodyPoints(e.car)),aspect,view.fov*180/Math.PI));
   }
  }
  let result=projectView({...view,mode:'intro',ids,openingSeconds:INTRO_END,introStage,featuredIds,introCut:time>=3.2&&time<3.2+1/60},aspect);
  const visibleIds=grid.filter(e=>pointsInFrame(result,sceneBodyPoints(e.car),.95)).map(e=>e.id);
- return {...result,visibleIds,featuredIds:featuredIds.filter(id=>visibleIds.includes(id))};
+ featuredIds=featuredIds.filter(id=>visibleIds.includes(id));
+ // During the turn a nearer row can reach the edge before the next full row
+ // becomes the nearest aim point. Introduce the complete row already on screen.
+ if(introStage==='focus'&&!featuredIds.length)featuredIds=closestRow(view.target,grid.filter(e=>visibleIds.includes(e.id))).filter(id=>visibleIds.includes(id));
+ return {...result,visibleIds,featuredIds};
 }
 // Fit the actual body extents. A two-car opening uses their shared aim point;
 // the selected driver never gets a badge while their partner sits off screen.

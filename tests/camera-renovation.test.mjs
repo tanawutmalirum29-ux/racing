@@ -161,6 +161,37 @@ test('course tour and front-to-rear grid pass keep their declared subjects clear
  assert.equal(JSON.stringify(race.save()),before);
 });
 
+test('grid return keeps a complete featured car visible through the native 8.33-second failure',()=>{
+ // Production renders one 16:9 master. Its portrait opening preserves that
+ // whole scene; the native review separately checks the 9:16 exported frame.
+ const aspect=16/9;
+ for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback']){
+  const track=new Track(trackId),world=buildCity(track,'low');
+  for(const seed of [3,307]){
+   const race=new Race(track).reset(8,seed,1),before=JSON.stringify(race.save());
+   for(const selectedIds of [openingShot(race).ids,[0],[5]]){
+    const focus=race.entries.find(e=>e.id===selectedIds[0]),shot=openingShot(race,selectedIds);
+    const follow=frameCamera({...new Camera().update(focus.car,track,0,'chase',aspect),...shot},race.entries,aspect);
+    for(let frame=0;frame<=318;frame++){
+     const time=6.6+frame/120,view=introCamera(track,focus.car,time,aspect,follow,race.entries),context=`${trackId} seed${seed} ids${selectedIds} aspect${aspect} t${time}`;
+     assert.ok(view.featuredIds.length>0,`the return cannot hide every cropped car by declaring an empty featured list: ${context}`);
+     assert.ok(distance(view.eye,view.target)>=6.5-1e-7,`return boom collapses through its aim point: ${context}`);
+     assert.equal(cameraObstructed(view.eye,view.eye,world.cameraOccluders),false,`return eye enters a fixture: ${context}`);
+     const surface=track.nearest(view.eye[0],view.eye[2],focus.car.index);
+     assert.ok(view.eye[1]>surface.height+.75,`return eye crosses the road surface: ${context}`);
+     for(const id of view.featuredIds){
+      const entry=race.entries.find(e=>e.id===id);assert.ok(view.visibleIds.includes(id),context);visible(view,entry.car,.99);
+      assert.equal(racersObstructed(view.eye,[entry],world.cameraOccluders),false,`return car is obscured by a fixture: ${context}`);
+     }
+    }
+    const settled=introCamera(track,focus.car,9.25,aspect,follow,race.entries);
+    assert.deepEqual(settled.eye,follow.eye);assert.deepEqual(settled.target,follow.target);assert.equal(settled.fov,follow.fov);
+   }
+   assert.equal(JSON.stringify(race.save()),before,'the opening cannot alter competitive state');
+  }
+ }
+});
+
 test('actual CI101 trackside lamp crossing is detected across the fascia and corrected',()=>{
  const track=new Track(),race=new Race(track).reset(8,3,1),world=buildCity(track,'low'),rules={intensity:1,drift:true,boost:true,technique:'auto',laps:1};race.start(true);
  while(race.time+DT/2<13.616666666666534)race.step(DT,rules);
