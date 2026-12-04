@@ -1,0 +1,337 @@
+{
+  "scope": "Investigation of CI102 and CI103 final-clock assertions on the same frozen candidate. These failed jobs are not complete production acceptance.",
+  "commit": "74efbdcd991e52758400b25cb8126eb66272ec2c",
+  "findings": [
+    "The submitted frozen frame, observed raw frame and independently decoded landscape endpoint depict00:44.308.",
+    "Race-time metadata differs from intended shot end only by floating-point roundoff.",
+    "The old clock comparison sampled the later live canvas, whose paused camera/background continued easing; CI103 treated a roadside highlight as a tenth glyph.",
+    "Both portrait raw frames are correct, but adjacent44 glyphs form one connected column run; font advance boundaries must identify separate characters."
+  ],
+  "runs": [
+    {
+      "number": 102,
+      "artifactId": 15807343425,
+      "artifactSha256": "a2cfb143cffd613c029d1a86dd0689b67d36f9efdca90a93cbe28c650879cda8",
+      "assertion": "AssertionError [ERR_ASSERTION]: every raw clock glyph must match 00:44.308: global 0.9874077421636128, worst glyph 0.9454556180239695",
+      "expectedRaceTime": 44.30833333333169,
+      "sourceRaceTime": 44.30833333333146,
+      "finalMappedRaceTime": 44.30833333333146,
+      "frozenMetadataRaceTime": 44.30833333333146,
+      "lastLiveComparison": {
+        "method": "soft-luminance-per-glyph-v1",
+        "expectedText": "00:44.308",
+        "width": 230,
+        "height": 46,
+        "valid": true,
+        "globalAgreement": 0.9874077421636128,
+        "minimumGlyphAgreement": 0.9454556180239695,
+        "expectedCoverage": 1641.2360440350062,
+        "actualCoverage": 1668.3789119837102,
+        "expectedContrast": 240.48139999999998,
+        "actualContrast": 239.26479999999995,
+        "glyphs": [
+          {
+            "index": 0,
+            "character": "0",
+            "left": 0,
+            "right": 83,
+            "inkStart": 66,
+            "inkEnd": 82,
+            "agreement": 0.9454556180239695,
+            "expectedCoverage": 233.34101254816386,
+            "actualCoverage": 260.22452675863724
+          },
+          {
+            "index": 1,
+            "character": "0",
+            "left": 83,
+            "right": 101,
+            "inkStart": 84,
+            "inkEnd": 100,
+            "agreement": 0.9862047403068452,
+            "expectedCoverage": 233.16824825121608,
+            "actualCoverage": 239.67158708677584
+          },
+          {
+            "index": 2,
+            "character": ":",
+            "left": 101,
+            "right": 110,
+            "inkStart": 103,
+            "inkEnd": 109,
+            "agreement": 0.9958880342026974,
+            "expectedCoverage": 49.96770332341711,
+            "actualCoverage": 50.35942395203974
+          },
+          {
+            "index": 3,
+            "character": "4",
+            "left": 110,
+            "right": 128,
+            "inkStart": 111,
+            "inkEnd": 128,
+            "agreement": 0.9995405868731504,
+            "expectedCoverage": 204.69116249739068,
+            "actualCoverage": 204.80583917901845
+          },
+          {
+            "index": 4,
+            "character": "4",
+            "left": 128,
+            "right": 148,
+            "inkStart": 129,
+            "inkEnd": 147,
+            "agreement": 0.999394869948741,
+            "expectedCoverage": 206.9862578769086,
+            "actualCoverage": 207.1166761679946
+          },
+          {
+            "index": 5,
+            "character": ".",
+            "left": 148,
+            "right": 155,
+            "inkStart": 149,
+            "inkEnd": 154,
+            "agreement": 0.9989543293877112,
+            "expectedCoverage": 24.628579590770848,
+            "actualCoverage": 24.578096945309127
+          },
+          {
+            "index": 6,
+            "character": "3",
+            "left": 155,
+            "right": 174,
+            "inkStart": 157,
+            "inkEnd": 173,
+            "agreement": 0.9995192246495388,
+            "expectedCoverage": 203.06100502991075,
+            "actualCoverage": 203.04521475787493
+          },
+          {
+            "index": 7,
+            "character": "0",
+            "left": 174,
+            "right": 193,
+            "inkStart": 176,
+            "inkEnd": 192,
+            "agreement": 0.9994171495464967,
+            "expectedCoverage": 233.63514257235698,
+            "actualCoverage": 233.51162686696907
+          },
+          {
+            "index": 8,
+            "character": "8",
+            "left": 193,
+            "right": 230,
+            "inkStart": 194,
+            "inkEnd": 210,
+            "agreement": 0.9861900141758452,
+            "expectedCoverage": 251.75693234487179,
+            "actualCoverage": 245.06592026909104
+          }
+        ],
+        "legacyDice": 0.9677165354330709,
+        "expectedClockPixels": 1231,
+        "actualClockPixels": 1309
+      },
+      "mediaDuration": 23.836,
+      "streams": {
+        "video": {
+          "codec": "vp9",
+          "lastPTS": 23.713,
+          "lastPacketDuration": 0.078,
+          "packets": 35
+        },
+        "audio": {
+          "codec": "opus",
+          "lastPTS": 23.776,
+          "lastPacketDuration": 0.06,
+          "packets": 397
+        }
+      },
+      "sha256": {
+        "failure-master-1920x1080-reference.png": "4ba12b8eeccead79c33fbef5aff97996070eab585804bff6aca58fd549f7daed",
+        "failure-master-1920x1080-raw.png": "fca8e61b07e00882ed9972dcd0a96163052ce21822b7ad6fcd871e48b709e21d",
+        "failure-portrait-1080x1920-reference.png": "b264a5d1015f25a35e4e33f36ae2ea2ace5dfd27bce2565ed99358163deb0a40",
+        "failure-portrait-1080x1920-raw.png": "ba7440ea090c0ab45cf0bdb34006945f0ccb526e2e6839ff9f9b5948de58b032",
+        "sample-junction-landscape-encoded-last.png": "905ce2d1557b3d49d1eba77ea41fc3b4a0758dec39596b2a8c832c4328e0a341",
+        "sample-junction-landscape.webm": "2549d64d88ff83aa2a1dae72432e58a5bacae8a71382ee53e56237ff6afd332e",
+        "sample-junction-landscape-recording-map.json": "3fbe6c4831933a001a7faa7ab23f628e1d0fe8dbc5695679bf36afb889f719e7"
+      }
+    },
+    {
+      "number": 103,
+      "runId": 47263124269,
+      "artifactId": 15807053415,
+      "artifactSha256": "842d3b354c5c1bc0c421cffca4eaded90417f0ab634eb8aa495c4865b352363a",
+      "assertion": "AssertionError [ERR_ASSERTION]: every raw clock glyph must match 00:44.308: global 0.9131754401306218, worst glyph 0.23080236038669708",
+      "expectedRaceTime": 44.30833333333169,
+      "sourceRaceTime": 44.30833333333146,
+      "finalMappedRaceTime": 44.30833333333146,
+      "frozenMetadataRaceTime": 44.30833333333146,
+      "lastLiveComparison": {
+        "method": "soft-luminance-per-glyph-v1",
+        "expectedText": "00:44.308",
+        "width": 230,
+        "height": 46,
+        "valid": false,
+        "globalAgreement": 0.9131754401306218,
+        "minimumGlyphAgreement": 0.23080236038669708,
+        "expectedCoverage": 1814.9187085208794,
+        "actualCoverage": 1834.3344571681089,
+        "expectedContrast": 233.76219999999998,
+        "actualContrast": 233.54559999999998,
+        "glyphs": [
+          {
+            "index": 0,
+            "character": "0",
+            "left": 0,
+            "right": 38,
+            "inkStart": 9,
+            "inkEnd": 10,
+            "agreement": 0.23080236038669708,
+            "expectedCoverage": 46.09315246434196,
+            "actualCoverage": 34.62022855493748
+          },
+          {
+            "index": 1,
+            "character": "0",
+            "left": 38,
+            "right": 83,
+            "inkStart": 66,
+            "inkEnd": 82,
+            "agreement": 0.9156978723244192,
+            "expectedCoverage": 266.957876957866,
+            "actualCoverage": 243.8734904446924
+          },
+          {
+            "index": 2,
+            "character": ":",
+            "left": 83,
+            "right": 101,
+            "inkStart": 84,
+            "inkEnd": 100,
+            "agreement": 0.9379496514603026,
+            "expectedCoverage": 252.43404804112905,
+            "actualCoverage": 257.1176333444089
+          },
+          {
+            "index": 3,
+            "character": "4",
+            "left": 101,
+            "right": 110,
+            "inkStart": 103,
+            "inkEnd": 109,
+            "agreement": 0.8773601610637709,
+            "expectedCoverage": 55.95404250558899,
+            "actualCoverage": 65.28813323821986
+          },
+          {
+            "index": 4,
+            "character": "4",
+            "left": 110,
+            "right": 128,
+            "inkStart": 111,
+            "inkEnd": 128,
+            "agreement": 0.9334992629036717,
+            "expectedCoverage": 216.0657720752116,
+            "actualCoverage": 229.32316065898925
+          },
+          {
+            "index": 5,
+            "character": ".",
+            "left": 128,
+            "right": 148,
+            "inkStart": 129,
+            "inkEnd": 147,
+            "agreement": 0.948556667652594,
+            "expectedCoverage": 215.81613205642316,
+            "actualCoverage": 222.956803296658
+          },
+          {
+            "index": 6,
+            "character": "3",
+            "left": 148,
+            "right": 156,
+            "inkStart": 149,
+            "inkEnd": 155,
+            "agreement": 0.757870549633623,
+            "expectedCoverage": 36.697906141369316,
+            "actualCoverage": 29.988645258142306
+          },
+          {
+            "index": 7,
+            "character": "0",
+            "left": 156,
+            "right": 174,
+            "inkStart": 157,
+            "inkEnd": 173,
+            "agreement": 0.9205141314916997,
+            "expectedCoverage": 221.84086253038342,
+            "actualCoverage": 222.74810229779538
+          },
+          {
+            "index": 8,
+            "character": "8",
+            "left": 174,
+            "right": 193,
+            "inkStart": 176,
+            "inkEnd": 192,
+            "agreement": 0.9417688116302708,
+            "expectedCoverage": 238.20787524672508,
+            "actualCoverage": 263.55043083663315
+          },
+          {
+            "index": 9,
+            "character": null,
+            "left": 193,
+            "right": 230,
+            "inkStart": 194,
+            "inkEnd": 210,
+            "agreement": 0.9389956193358886,
+            "expectedCoverage": 264.8510405018436,
+            "actualCoverage": 264.867829237631
+          }
+        ],
+        "legacyDice": 0.9633671083398285,
+        "expectedClockPixels": 1239,
+        "actualClockPixels": 1327
+      },
+      "mediaDuration": 18.861652,
+      "streams": {
+        "video": {
+          "codec": "vp9",
+          "lastPTS": 18.652,
+          "lastPacketDuration": 0.292,
+          "packets": 52
+        },
+        "audio": {
+          "codec": "opus",
+          "lastPTS": 18.861,
+          "lastPacketDuration": 0.06,
+          "packets": 315
+        }
+      },
+      "sha256": {
+        "failure-master-1920x1080-reference.png": "c494f704206ed946e1ee94ae374c02e76dbacb9cca3611896db5d09147170eff",
+        "failure-master-1920x1080-raw.png": "f02467247ad7616410d980b29a360295ed5b7d0d0b1985a05b0d1aa7cdaeaf4c",
+        "failure-portrait-1080x1920-reference.png": "7d5be939426869e48f8c18ac925ea5bea13c1256ae6c658d553574e5b2b6b8ff",
+        "failure-portrait-1080x1920-raw.png": "d563b3e0e8db5b1652eb323ab08013a3f27dbff6f9b82f88f2afa68ead541cbe",
+        "sample-junction-landscape-encoded-last.png": "ec238ce558dd4296aea279edecad4ccc6868efaee6758426fab01da92ad565d1",
+        "sample-junction-landscape.webm": "ba4f530ffe660667f2fa52d731d542d3b404eb26a90d7b51d5619f5e465a26a1",
+        "sample-junction-landscape-recording-map.json": "b17ce27811dbc85830582b52a5dd2bbe63ff594742be72e13cc203ce9c3468dd"
+      }
+    }
+  ],
+  "fix": {
+    "productCaptureCodeChanged": false,
+    "verification": "Exact font metric bounds and per-character advance cells; independent expected-endpoint font oracle on frozen pixels, followed by frozen-to-raw and frozen-to-decoded comparisons.",
+    "thresholds": {
+      "independentFrozenOracle": 0.97,
+      "raw": 0.97,
+      "decoded": 0.92
+    },
+    "tests": "22/22 targeted clock and capture tests passed locally. Actual CI102/103 crops retained; independent offscreen HUD fixtures distinguish44.308 from previous120Hz tick44.300 even if frozen/captured frames match.",
+    "pending": "A new full browser/media CI run is required. No complete production acceptance inferred from these partial artifacts."
+  }
+}

@@ -6,6 +6,28 @@ export const timeText=t=>{if(!Number.isFinite(t))return '—';const ms=Math.roun
 const label=(ctx,value,x,y,size=24,color='#f1f6ff',align='left',weight=700)=>{ctx.font=`${weight} ${size}px system-ui,sans-serif`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=color;ctx.fillText(String(value),x,y);};
 const box=(ctx,x,y,w,h,fill='#07121fe8',r=12)=>{ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();};
 export function projectCar(car,vp,width,height){if(!vp)return null;const x=car.x,y=car.y+1,z=car.z,w=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];if(w<=0)return null;return {x:((vp[0]*x+vp[4]*y+vp[8]*z+vp[12])/w*.5+.5)*width,y:(.5-(vp[1]*x+vp[5]*y+vp[9]*z+vp[13])/w*.5)*height};}
+export function introLabelLayout(entries,vp,{countdownWidth=100}={}){
+ const gap=8,bounds={left:24,right:1896,top:170,bottom:940},reserved={x:960-countdownWidth/2-12,y:170,w:countdownWidth+24,h:130};
+ const overlaps=(a,b)=>a.x<b.x+b.w+gap&&a.x+a.w+gap>b.x&&a.y<b.y+b.h+gap&&a.y+a.h+gap>b.y;
+ const fits=q=>q.x>=bounds.left&&q.x+q.w<=bounds.right&&q.y>=bounds.top&&q.y+q.h<=bounds.bottom;
+ const projected=entries.map(e=>({id:e.id,anchor:projectCar(e.car,vp,1920,1080)})).filter(q=>q.anchor&&q.anchor.x>80&&q.anchor.x<1840&&q.anchor.y>220&&q.anchor.y<940).map(q=>({...q,x:q.anchor.x-95,y:q.anchor.y-70,w:190,h:41}));
+ const placed=[],pending=[];
+ // Keep already legible names still. Only the crowded rows need callouts.
+ for(const q of projected){if(fits(q)&&!overlaps(q,reserved)&&!projected.some(other=>other!==q&&overlaps(q,other)))placed.push({...q,moved:false});else pending.push(q);}
+ pending.sort((a,b)=>a.anchor.y-b.anchor.y||a.anchor.x-b.anchor.x||a.id-b.id);
+ for(const q of pending){
+  const obstacles=[reserved,...placed],xs=[q.x,bounds.left,bounds.right-q.w],ys=[q.y,bounds.top,bounds.bottom-q.h];
+  for(const o of obstacles){xs.push(o.x-q.w-gap,o.x+o.w+gap);ys.push(o.y-q.h-gap,o.y+o.h+gap);}
+  const candidates=[];
+  for(const x of new Set(xs))for(const y of new Set(ys)){const c={...q,x,y};if(fits(c)&&!obstacles.some(o=>overlaps(c,o)))candidates.push(c);}
+  // Prefer a sideways callout on the same projected row; avoid covering the
+  // next row's body just to clear a neighbour's name. The distance tie-break
+  // makes the result deterministic while the camera moves.
+  candidates.sort((a,b)=>(Math.abs(a.y-q.y)<.01?0:1)-(Math.abs(b.y-q.y)<.01?0:1)||(Math.abs(a.x-q.x)+2*Math.abs(a.y-q.y))-(Math.abs(b.x-q.x)+2*Math.abs(b.y-q.y))||a.y-b.y||a.x-b.x);
+  const chosen=candidates[0];if(chosen)placed.push({...chosen,moved:Math.abs(chosen.x-q.x)>.5||Math.abs(chosen.y-q.y)>.5});
+ }
+ return placed.sort((a,b)=>a.id-b.id);
+}
 export function portraitCrop(entries,ids,view,width,height){
  const framing=portraitFraming(entries,ids),points=ids.map(id=>entries.find(e=>e.id===id)).filter(Boolean).map(e=>projectCar(e.car,view?.vp,width,height)).filter(Boolean);
  const cropWidth=height*1080/1370;
@@ -41,7 +63,15 @@ export function drawBroadcast(ctx,state){
  const lap=Math.min(settings.laps,focus.car.lap+1);label(ctx,`LAP ${lap} / ${settings.laps}`,1866,47,24,'#dfeeff','right');label(ctx,timeText(race.time),1866,88,32,'#fff','right');
  if(phase==='intro'){
   if(introTime<LAUNCH.preview){box(ctx,540,760,840,134,'#071321d9');label(ctx,track.title??'NEON RUSH',960,805,45,'#fff','center',900);label(ctx,`${(track.length/1000).toFixed(2)} KM  ·  ${race.entries.length} AI RACERS  ·  ${settings.intensity===1?'S+':'AI'}`,960,855,24,'#84e5ff','center');}
-  else {label(ctx,introTime<TIMING_START?Math.ceil(TIMING_START-introTime):introTime<INTRO_END?'READY':'GO',960,235,110,'#fff','center',900);for(const e of race.entries){const p=projectCar(e.car,view?.vp,1920,1080);if(p&&p.x>80&&p.x<1840&&p.y>220&&p.y<940){box(ctx,p.x-95,p.y-70,190,41,'#071321d9');label(ctx,`${e.symbol??'◆'} #${e.number??e.id+1} ${e.name}`,p.x,p.y-49,19,e.color,'center');}}}
+  else {
+   const countdown=introTime<TIMING_START?Math.ceil(TIMING_START-introTime):introTime<INTRO_END?'READY':'GO';
+   label(ctx,countdown,960,235,110,'#fff','center',900);
+   const plates=introLabelLayout(race.entries,view?.vp,{countdownWidth:ctx.measureText(String(countdown)).width});
+   ctx.save();ctx.lineWidth=1.5;ctx.globalAlpha=.75;
+   for(const q of plates)if(q.moved){const e=race.entries.find(e=>e.id===q.id);ctx.strokeStyle=e.color;ctx.beginPath();ctx.moveTo(clamp(q.anchor.x,q.x+4,q.x+q.w-4),clamp(q.anchor.y,q.y+4,q.y+q.h-4));ctx.lineTo(q.anchor.x,q.anchor.y);ctx.stroke();}
+   ctx.restore();
+   for(const q of plates){const e=race.entries.find(e=>e.id===q.id);box(ctx,q.x,q.y,q.w,q.h,'#071321d9');label(ctx,`${e.symbol??'◆'} #${e.number??e.id+1} ${e.name}`,q.x+q.w/2,q.y+21,19,e.color,'center');}
+  }
  } else if(phase==='ready'&&!prepared){box(ctx,550,395,820,180,'#071321cc');label(ctx,'พร้อมสร้างการแข่งขัน',960,455,46,'#fff','center',850);label(ctx,`${race.entries.length} นักแข่ง AI · เริ่มจากแผงผู้ผลิต`,960,523,25,'#a9d8ed','center');}
  else {
   selected.slice(0,2).forEach((e,i)=>driverBadge(ctx,e,rank.indexOf(e)+1,54+i*330,924));

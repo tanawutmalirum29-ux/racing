@@ -2,7 +2,7 @@
 // Chroma subsampling changes RGB edge colours without changing glyph geometry.
 // Keep antialiasing as soft luminance coverage and check every glyph: a whole
 // clock overlap can conceal one changed millisecond digit among eight matches.
-export function compareClockSamples(expected,actual,width,height,expectedText,{landscape=true}={}){
+export function compareClockSamples(expected,actual,width,height,expectedText,{landscape=true,glyphBounds=null}={}){
  if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||expected.length!==width*height*4||actual.length!==expected.length)throw Error('Clock samples require matching RGBA dimensions');
  if(!/^\d+:\d{2}\.\d{3}$/.test(expectedText))throw Error('Expected clock must contain minutes, seconds and milliseconds');
  const percentile=(values,fraction)=>{const sorted=[...values].sort((a,b)=>a-b),position=(sorted.length-1)*fraction,index=Math.floor(position);return sorted[index]+(sorted[Math.min(index+1,sorted.length-1)]-sorted[index])*(position-index);};
@@ -26,7 +26,7 @@ export function compareClockSamples(expected,actual,width,height,expectedText,{l
   for(let y=0;y<height;y++)for(let x=left;x<right;x++){const i=y*width+x;expectedCoverage+=a.values[i];actualCoverage+=b.values[i];shared+=Math.min(a.values[i],b.values[i]);}
   return {agreement:2*shared/Math.max(1e-9,expectedCoverage+actualCoverage),expectedCoverage,actualCoverage};
  };
- const global=agreement(0,width),glyphs=runs.map((run,index)=>{
+ const global=agreement(0,width),glyphs=glyphBounds?glyphBounds.map((bounds,index)=>({...bounds,index,character:expectedText[index]??null,...agreement(bounds.left,bounds.right)})):runs.map((run,index)=>{
   const left=index?Math.floor((runs[index-1].end+run.start)/2):0,right=index<runs.length-1?Math.floor((run.end+runs[index+1].start)/2):width;
   return {index,character:expectedText[index]??null,left,right,inkStart:run.start,inkEnd:run.end,...agreement(left,right)};
  });
@@ -41,10 +41,63 @@ export function clockSamplesMatch(comparison,threshold){
  return comparison.valid&&comparison.globalAgreement>threshold&&comparison.minimumGlyphAgreement>threshold;
 }
 
-// The page's source context supplies the exact font metrics used by its HUD.
-export function clockSampleRegion(context,{landscape,raceNumber=1,laps=1,lap=1,text}){
- if(landscape)return {x:1655,y:65,width:230,height:46};
- context.save();context.font='700 26px system-ui,sans-serif';
- const x=Math.floor(64+context.measureText(`RACE ${raceNumber}  ·  LAP ${lap} / ${laps}  ·  `).width)-2,width=Math.ceil(context.measureText(text).width)+4;
- context.restore();return {x,y:185,width,height:42};
+function clockTypography(context,{landscape,raceNumber=1,laps=1,lap=1}){
+ context.font=`700 ${landscape?32:26}px system-ui,sans-serif`;context.textAlign=landscape?'right':'left';context.textBaseline='middle';
+ return {x:landscape?1866:64+context.measureText(`RACE ${raceNumber}  ·  LAP ${lap} / ${laps}  ·  `).width,y:landscape?88:206};
+}
+
+// Use the same font metrics as the HUD. A fixed 230px landscape box included
+// unrelated bright road markings in CI103 and misidentified one as a digit.
+export function clockSampleRegion(context,options){
+ context.save();const anchor=clockTypography(context,options),metrics=context.measureText(options.text);
+ const x=Math.floor(anchor.x-metrics.actualBoundingBoxLeft)-2,y=Math.floor(anchor.y-metrics.actualBoundingBoxAscent)-2;
+ const right=Math.ceil(anchor.x+metrics.actualBoundingBoxRight)+2,bottom=Math.ceil(anchor.y+metrics.actualBoundingBoxDescent)+2;
+ context.restore();return {x,y,width:right-x,height:bottom-y};
+}
+
+// This is an independent timestamp oracle, not a copy of the frozen frame.
+// The caller draws its intended endpoint on a separate opaque canvas with the
+// HUD's exact font/coordinates. White-on-black pixels retain glyph coverage,
+// including antialiasing; foreground is the actual HUD text colour.
+export function drawClockOracle(context,options){
+ const region=clockSampleRegion(context,options);context.save();
+ const anchor=clockTypography(context,options),textStart=anchor.x-(options.landscape?context.measureText(options.text).width:0);
+ // Advance boundaries belong to the independently rendered string. They do
+ // not discover characters in the scene, and remain distinct if glyphs touch.
+ const boundaries=Array.from({length:options.text.length+1},(_,i)=>Math.floor(textStart+context.measureText(options.text.slice(0,i)).width-region.x));
+ const glyphBounds=Array.from(options.text,(_character,i)=>({left:i?boundaries[i]:0,right:i===options.text.length-1?region.width:boundaries[i+1]}));
+ context.fillStyle='#000';context.fillRect(region.x,region.y,region.width,region.height);context.fillStyle='#fff';context.fillText(options.text,anchor.x,anchor.y);context.restore();
+ return {text:options.text,landscape:options.landscape,region,glyphBounds,foreground:options.landscape?[255,255,255]:[188,203,223],pixels:context.getImageData(region.x,region.y,region.width,region.height).data};
+}
+
+// A translucent landscape HUD permits a changing scene behind its clock. For
+// each font-coverage pixel, bound the possible displayed RGB from the actual
+// HUD gradient and any underlying RGB in [0,255]. An incorrect white stroke
+// or missing stroke lies outside those bounds; a road moving behind it does
+// not. Two RGB levels cover integer compositing, not a changed glyph.
+export function compareClockOracle(oracle,actual){
+ const {region:{width,height,y:top},pixels,foreground,text,landscape,glyphBounds}=oracle;
+ if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||pixels.length!==width*height*4||actual.length!==pixels.length)throw Error('Clock oracle requires matching RGBA dimensions');
+ if(!/^\d+:\d{2}\.\d{3}$/.test(text))throw Error('Clock oracle requires the intended timestamp');
+ const coverage=Float64Array.from({length:width*height},(_,i)=>(pixels[i*4]+pixels[i*4+1]+pixels[i*4+2])/(255*3));
+ const agreement=(left,right)=>{
+  let expectedCoverage=0,error=0;
+  for(let y=0;y<height;y++){
+   // Broadcast: #050c18eb at y0 fades to transparent at y190.
+   // Portrait: the clock is above the world image on solid #07101d.
+   const opacity=landscape?235/255*Math.max(0,1-(top+y+.5)/190):1,base=landscape?[5,12,24]:[7,16,29];
+   const backgroundMax=base.map(channel=>channel*opacity+255*(1-opacity));
+   for(let x=left;x<right;x++){
+    const index=(y*width+x)*4;expectedCoverage+=coverage[y*width+x];
+    for(let channel=0;channel<3;channel++){
+     const alpha=pixels[index+channel]/255,low=foreground[channel]*alpha,high=low+backgroundMax[channel]*(1-alpha),value=actual[index+channel];
+     const outside=Math.max(0,low-value-2,value-high-2);
+     error+=Math.min(1,outside/Math.max(1,foreground[channel]-backgroundMax[channel]))/3;
+    }
+   }
+  }
+  return {agreement:Math.max(0,1-error/Math.max(1,expectedCoverage)),expectedCoverage,error};
+ };
+ const global=agreement(0,width),glyphs=glyphBounds.map((bounds,index)=>({...bounds,index,character:text[index]??null,...agreement(bounds.left,bounds.right)}));
+ return {method:'independent-font-clock-oracle-v1',expectedText:text,width,height,valid:glyphs.length===text.length&&glyphs.every(glyph=>glyph.expectedCoverage>4),globalAgreement:global.agreement,minimumGlyphAgreement:glyphs.length?Math.min(...glyphs.map(glyph=>glyph.agreement)):0,glyphs};
 }
