@@ -31,9 +31,17 @@ test('render stalls preserve every finish tick and deliberate playback speed rem
 });
 
 test('a suspended tab reports discarded wall time instead of pretending it was simulated',()=>{
- const budget=framePhysicsBudget(DT/2,8,2);
+ const budget=framePhysicsBudget(DT/2,8,2,{active:false});
  assert.equal(budget.acceptedWallSeconds,2);assert.equal(budget.droppedWallSeconds,6);
  assert.equal(budget.steps,480);assert.ok(Math.abs(budget.remainder-DT/2)<1e-10);
  const resumed=framePhysicsBudget(budget.remainder,.4,2);
  assert.equal(resumed.steps,96);assert.equal(resumed.droppedWallSeconds,0);
+});
+
+test('a visible GPU stall longer than two seconds preserves active race time and every physics tick',()=>{
+ const budget=framePhysicsBudget(DT/2,8,1);
+ assert.equal(budget.acceptedWallSeconds,8);assert.equal(budget.droppedWallSeconds,0);
+ assert.equal(budget.steps,960);assert.ok(Math.abs(budget.remainder-DT/2)<1e-10);
+ assert.deepEqual(simulate([3.7,4.3,6],30),simulate([1/60],30));
+ assert.deepEqual(simulate([8],90),simulate([1/60],90));
 });

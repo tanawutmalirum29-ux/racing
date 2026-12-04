@@ -20,7 +20,7 @@ import {clockSamplesMatch} from './clock-comparison.mjs';
 
 const output=process.env.NITRO_CINEMATIC_OUTPUT??'artifacts/cinematic',base=process.env.RACING_BASE_URL??'http://127.0.0.1:8000';
 mkdirSync(output,{recursive:true});
-const rules={laps:1,intensity:1,drift:true,boost:true,technique:'auto'},openingTimes=[0,1.1,2.2,3.3,4.4,5.7,6.9,7,7.2,8.33,9.4,10],raceTimes=[.5,1,2,3,3.5,15.55,17.3,29,54];
+const rules={laps:1,intensity:1,drift:true,boost:true,technique:'auto'},openingTimes=[0,.8,1.2,2.0,2.4,3.2,3.6,4.4,4.8,5.5,6.2,6.9,7,7.2,8.33,9.4,10],raceTimes=[.5,1,2,3,3.5,15.55,17.3,29,54];
 const carMesh=buildCar().body.a,bodyMin=[Infinity,Infinity,Infinity],bodyMax=[-Infinity,-Infinity,-Infinity];
 for(let i=0;i<carMesh.length;i+=11)for(let axis=0;axis<3;axis++){bodyMin[axis]=Math.min(bodyMin[axis],carMesh[i+axis]);bodyMax[axis]=Math.max(bodyMax[axis],carMesh[i+axis]);}
 const windows=[[14,19],[27,31],[52,56]],requested=new Set(raceTimes.map(time=>Math.round(time/DT)));
@@ -206,7 +206,7 @@ try{
   report.opening.push(saveFrame(frame,stem));clean(frame,stem);fixedPortrait(frame,stem);
   assert.equal(frame.time,0,'the cinematic cannot advance the official race');assert.equal(frame.introTime,time);
   assert.equal(frame.world.nearDrawDistance,360,stem+' introduces a local road feature at the normal scene distance');
-  if(time<4.4){assert.equal(frame.introStage,time<2.2?'course-corner':'course-feature');assert.ok(frame.introTitle);assert.ok(frame.introRoadRange.end-frame.introRoadRange.start<420);assert.deepEqual(frame.featuredIds,[]);assert.equal(frame.texts.some(call=>/#[0-9]+ /.test(call.text)),false);}
+  if(time<4.8){assert.equal(frame.introStage,time<1.2?'course-corner':time<2.4?'course-feature':time<3.6?'course-descent':'course-shortcut');assert.ok(frame.introTitle);assert.ok(frame.introRoadRange.end-frame.introRoadRange.start<420);assert.deepEqual(frame.featuredIds,[]);assert.equal(frame.texts.some(call=>/#[0-9]+ /.test(call.text)),false);}
   else {assert.ok(frame.featuredIds.length>0&&frame.featuredIds.length<=2,stem+' must feature visible grid cars');assert.ok(frame.featuredIds.every(id=>frame.visibleIds.includes(id)));}
   if(Math.abs(time-8.33)<.001)assert.ok(frame.bodies.some(body=>{
    const b=body.bounds;return frame.featuredIds.includes(body.id)&&b&&b.width>=48&&b.height>=12&&b.x>=0&&b.y>=0&&b.x+b.width<=1920&&b.y+b.height<=1080;
@@ -329,7 +329,7 @@ try{
  assert.equal(clip.raceStarts.length,1);assert.ok(Number.isFinite(clip.startWall));
  const startEvent=clip.raceStarts[0];assert.equal(startEvent.phase,'intro');assert.equal(startEvent.introTime,INTRO_END);assert.equal(startEvent.raceTime,0);
  assert.ok(startEvent.wall-clip.startWall>=INTRO_END*1000-5,'the actual Start action must allow the entire ten-second opening before Race.start');
- assert.deepEqual([...new Set(introFrames.map(frame=>frame.introStage))],['course-corner','course-feature','grid','focus']);assert.ok(firstRunning);assert.equal(firstRunning.introTime,INTRO_END);
+ assert.deepEqual([...new Set(introFrames.map(frame=>frame.introStage))],['course-corner','course-feature','course-descent','course-shortcut','grid','focus']);assert.ok(firstRunning);assert.equal(firstRunning.introTime,INTRO_END);
  const heldLaunch=clip.frames.filter(frame=>(frame.phase==='intro'&&frame.introTime>=7)||(frame.phase==='running'&&frame.raceTime<OPENING_HOLD_SECONDS-1e-8));
  const liveCountdown=heldLaunch.filter(frame=>frame.phase==='intro'),liveLaunch=heldLaunch.filter(frame=>frame.phase==='running');
  // CI125 painted race2.392s and then4.058s: a live render cannot prove a

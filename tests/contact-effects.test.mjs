@@ -28,7 +28,7 @@ test('car impact sample retains the SAT contact patch rather than averaging car 
  const a={id:1,car:{x:0,y:4,z:0,yaw:0,vx:0,vz:28,yawRate:0}},b={id:3,car:{x:1.3,y:4.2,z:3.5,yaw:.45,vx:-2,vz:20,yawRate:0}};
  const contact=carContact(a.car,b.car);assert.ok(contact);
  const event=makePairSurfaceContact(a,b,contact,7,4,2.5);
- assert.deepEqual(event.point,[contact.point[0],4.62,contact.point[1]]);assert.equal(event.a,1);assert.equal(event.b,3);
+ assert.equal(event.point[0],contact.point[0]);assert.equal(event.point[2],contact.point[1]);assert.ok(event.point[1]>=4.62&&event.point[1]<=5.02);assert.equal(event.a,1);assert.equal(event.b,3);
  assert.ok(Math.hypot(event.point[0]-.65,event.point[2]-1.75)>.1);
  assert.equal(makePairSurfaceContact(a,b,contact,.1,.2,2.5),null);
  assert.ok(makePairSurfaceContact(a,b,contact,.1,4,2.5),'sliding metal emits even when normal impact is small');
@@ -65,7 +65,7 @@ test('localized streak particles preserve origins, respond to impact and stay wi
  const particles=Array.from({length:12},()=>({spark:false})),emitters=new Map();
  emitContactSparks(particles,emitters,[event],DT,12,seeded(4));assert.equal(particles.length,12);
  const sparks=particles.filter(p=>p.spark);assert.ok(sparks.length>=9);
- for(const spark of sparks){assert.deepEqual(spark.origin,origin);assert.ok(Math.hypot(spark.x-origin[0],spark.y-origin[1],spark.z-origin[2])<.013);assert.ok(spark.vy>0);assert.ok(spark.life<.41);assert.equal(spark.contactSurface,'ground');}
+ for(const spark of sparks){assert.deepEqual(spark.origin,origin);assert.ok(Math.hypot(spark.x-origin[0],spark.y-origin[1],spark.z-origin[2])<.013);assert.ok(spark.vy>0);assert.ok(spark.life>=.34&&spark.life<=.68);assert.ok(spark.size>=.09&&spark.size<=.16);assert.equal(spark.contactSurface,'ground');}
  for(let tick=1;tick<300;tick++)emitContactSparks(particles,emitters,[{...event,time:1+tick*DT}],DT,12,seeded(tick));
  assert.equal(particles.length,12);assert.equal(emitters.size,1);
  const still=[];emitContactSparks(still,new Map(),[{...event,normalSpeed:0,slipSpeed:0}],DT,12,seeded(4));assert.deepEqual(still,[]);

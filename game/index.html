@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="simverse:viewport" content="1920x1080">
+<meta name="simverse:startup" content="registered">
 <meta name="theme-color" content="#0a111b">
 <meta name="description" content="Nitro Fury — ห้องผลิตรายการแข่งรถ AI สามสนาม พร้อมรีเพลย์ ไฮไลต์ และวิดีโอแนวนอนกับแนวตั้ง">
 <title>Nitro Fury — ห้องผลิตรายการแข่งรถ AI</title>
@@ -12,21 +14,21 @@
 <body>
 <main class="shell">
  <section class="stage" aria-label="สนามแข่งและพรีวิวรายการ">
-  <header class="stage-header"><div><span class="brand-mark">NF</span><strong>NITRO FURY</strong><span class="badge">AI RACING STUDIO</span></div><span id="race-label">Neon Rush · SEED 3</span></header>
+  <header class="stage-header"><div><span class="brand-mark">NF</span><strong>NITRO FURY</strong><span class="badge">RACING STUDIO</span></div><span id="race-label">การแข่ง1</span></header>
   <div class="screens">
-   <div class="master-monitor"><div class="monitor-title"><span>มาสเตอร์ 1920 × 1080</span><span id="shot-reason">ผู้กำกับอัตโนมัติ</span></div><div class="canvas-frame"><canvas id="game" width="1920" height="1080" tabindex="0" aria-label="ภาพการแข่งขันรถ AI สำหรับบันทึกแนวนอน"></canvas></div><div class="stage-footer"><span>รถทุกคันขับด้วย AI · Space พัก · V เปลี่ยนกล้อง</span><button id="unlock-audio" type="button">เปิดเสียงสด</button></div></div>
+   <div class="master-monitor"><div class="monitor-title"><span>มาสเตอร์ 1920 × 1080</span><span id="shot-reason">ผู้กำกับอัตโนมัติ</span></div><div class="canvas-frame"><canvas id="game" width="1920" height="1080" tabindex="0" aria-label="ภาพการแข่งขันรถ AI สำหรับบันทึกแนวนอน"></canvas></div><div class="stage-footer"><span>Space พัก · V เปลี่ยนกล้อง</span><button id="unlock-audio" type="button">เปิดเสียงสด</button></div></div>
    <section class="portrait-panel" id="portrait-panel" aria-label="พรีวิวคลิปแนวตั้ง" hidden><div class="monitor-title">คลิป 1080 × 1920</div><div class="portrait-frame"><canvas id="portrait-output" width="1080" height="1920" aria-label="ภาพคลิปแนวตั้ง"></canvas><div class="safe-guide" aria-hidden="true"><span>พื้นที่ปลอดภัยสำหรับชื่อและคำบรรยาย</span></div></div><p>เส้นไกด์แสดงเฉพาะพรีวิว</p></section>
   </div>
   <div class="replay-strip" id="replay-controls" hidden><button id="return-result" type="button">กลับไปผลเรซ</button><label for="replay-time">ย้อนหลัง</label><input id="replay-time" type="range" min="0" max="0" step="0.008333333333333333" value="0"><output id="replay-position">00:00.000</output></div>
   <p class="error" id="error-message" hidden></p><audio id="live-audio" playsinline></audio>
  </section>
  <aside id="controls" aria-label="ห้องควบคุมผู้ผลิตรายการ">
-  <header class="head"><div class="eyebrow">ห้องควบคุมผู้ผลิต <span id="version-label">v0.6.0</span></div><h1>สร้างเรื่องราว<br><span>จากทุกโค้ง</span></h1><p>ตั้งเรซ · ค้นหาช็อต · ถ่ายซ้ำ</p></header>
+  <header class="head"><div class="eyebrow">ห้องควบคุมผู้ผลิต <span id="version-label">v0.7.0</span></div><h1>สร้างเรื่องราว<br><span>จากทุกโค้ง</span></h1><p>ตั้งเรซ · ค้นหาช็อต · ถ่ายซ้ำ</p></header>
   <section class="readouts"><div><small>สถานะ</small><strong id="mode-status">พร้อม</strong></div><div><small>รถในช็อต</small><strong id="speed-value">0 km/h</strong></div><div><small>เวลาเรซ</small><strong id="lap-value">00:00.000</strong></div><div><small>เฟรมเรต</small><strong id="fps-value">—</strong></div></section>
   <nav class="tabs" aria-label="แผงผู้ผลิต"><button role="tab" aria-selected="true" data-panel="panel-episode" type="button">จัดรายการ</button><button role="tab" aria-selected="false" data-panel="panel-camera" type="button">ภาพ / เสียง</button><button role="tab" aria-selected="false" data-panel="panel-export" type="button">ไฮไลต์ / คลิป</button></nav>
   <div class="control-scroll">
    <section class="tab-panel" id="panel-episode">
-    <div class="group opening-card"><div class="eyebrow">NITRO FURY · RACE ONE</div><h2>การแข่ง1</h2><p class="hint">ชิงไลน์ · เบียดแซง · ดวลเส้นชัย</p><div class="field"><label for="scenario">การแข่งขัน</label><select id="scenario"></select></div><button id="load-scenario" class="wide-button" type="button">เตรียม การแข่ง1</button><div class="opening-sequence"><strong>เปิดเรซ 10 วินาที</strong><span>โค้งสำคัญ → สะพาน → ชมรถ → 3–2–1</span></div><p class="hint">กล้องสนามสลับช็อตตามรถ รับทุกจังหวะของการแข่งขัน</p><button id="restart" class="wide-button" type="button">ถ่ายการแข่งขันเดิมอีกครั้ง</button></div>
+    <div class="group opening-card"><div class="eyebrow">NITRO FURY · RACE ONE</div><h2>การแข่ง1</h2><p class="hint">ชิงไลน์ · เบียดแซง · ดวลเส้นชัย</p><div class="field"><label for="scenario">การแข่งขัน</label><select id="scenario"></select></div><button id="load-scenario" class="wide-button" type="button">เตรียม การแข่ง1</button><div class="opening-sequence"><strong>เปิดเรซ 10 วินาที</strong><span>ทางแยก → สะพาน → โค้งนีออน → ทางลัด → ชมรถ → 3–2–1</span></div><p class="hint">กล้องสนามสลับช็อตตามรถ รับทุกจังหวะของการแข่งขัน</p><button id="restart" class="wide-button" type="button">ถ่ายการแข่งขันเดิมอีกครั้ง</button></div>
     <div class="group"><h2>นักแข่ง</h2><div class="roster" id="roster"></div></div>
     <div class="group"><h2>การเล่น</h2><div class="field"><label for="speed">ความเร็วเล่น</label><input id="speed" type="number" min=".25" max="2" step=".25" value="1"></div></div>
     <div class="group"><h2>ผลการแข่งขัน</h2><p id="episode-state" class="hint">การแข่ง1 พร้อมเริ่ม</p><div class="actions"><button id="create-episode" type="button">เตรียมรายการ</button><button id="next-heat" type="button" hidden>ต่อรายการที่เปิดไว้</button></div><div id="standings"></div><div class="actions"><button id="resume-episode" type="button">เปิดรายการที่บันทึกไว้</button><button id="episode-export" type="button">ส่งออกผลรายการ</button></div></div>

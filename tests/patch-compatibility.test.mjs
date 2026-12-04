@@ -10,6 +10,7 @@ import {RaceReplay,raceMetadata} from '../game/replay.mjs';
 import {readVehicle,readDriver} from '../game/snapshot.mjs';
 import {compactHostedSnapshot,fitsHostedSnapshot} from '../game/hosted-snapshot.mjs';
 import {createEpisode,nextEpisodeRace,recordEpisodeResult,episodeStandings,restoreEpisode} from '../game/production.mjs';
+import {readBodyDamage} from '../game/body-damage.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/patch-0.5.0-production107.json',import.meta.url),'utf8'));
@@ -22,15 +23,20 @@ function compareCrossRuntimeState(actual,expected,path='race'){
   const error=Math.abs(actual-expected);assert.ok(error<=1e-9,`${path}: cross-runtime numeric error ${error}`);return error;
  }
  if(expected&&typeof expected==='object'){
-  assert.deepEqual(Object.keys(actual),Object.keys(expected),path);
+  // A pre-damage archive has no paint history. Continuing its real physics
+  // can add cosmetic scars; validate that single additive field while still
+  // comparing every historical force, pose, timer and outcome unchanged.
+  const newPaint=/\.vehicle$/.test(path)&&actual.bodyDamage!==undefined&&expected.bodyDamage===undefined;
+  if(newPaint)readBodyDamage(actual.bodyDamage);
+  assert.deepEqual(Object.keys(actual).filter(key=>!newPaint||key!=='bodyDamage'),Object.keys(expected),path);
   return Math.max(0,...Object.keys(expected).map(key=>compareCrossRuntimeState(actual[key],expected[key],path+'.'+key)));
  }
  assert.equal(actual,expected,path);return 0;
 }
 
 test('0.6 reads the explicit legacy 0.5 family while old producers cannot read authored archives',()=>{
- assert.equal(GAME_VERSION,'0.6.0');
- assert.equal(compatibleGameVersion('0.6.0','0.6.0'),true);
+ assert.equal(GAME_VERSION,'0.7.0');
+ assert.equal(compatibleGameVersion('0.6.0','0.6.0'),true);assert.equal(compatibleGameVersion('0.6.0'),true);assert.equal(compatibleGameVersion('0.7.0','0.6.0'),false);
  for(const old of ['0.5.0','0.5.1','0.5.2','0.5.3']){assert.equal(compatibleGameVersion(old),true);assert.equal(compatibleGameVersion('0.6.0',old),false);}
  for(const source of ['0.5.0','0.5.1','0.5.2','0.5.3'])for(const target of ['0.5.0','0.5.1','0.5.2','0.5.3'])assert.equal(compatibleGameVersion(source,target),true);
  for(const invalid of ['0.4.0','0.5.4','0.5.10','1.5.0','0.5.1-beta',' 0.5.0','',0.5,null,undefined,NaN,{},new String('0.5.0')]){

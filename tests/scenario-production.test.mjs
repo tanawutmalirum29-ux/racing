@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Track,DT} from '../game/physics.mjs';
 import {Race} from '../game/race.mjs';
 import {RaceReplay} from '../game/replay.mjs';
-import {RACE_ONE} from '../game/scenarios.mjs';
+import {RACE_ONE,getScenario} from '../game/scenarios.mjs';
 import {GAME_VERSION} from '../game/version.mjs';
 import {createEpisode,nextEpisodeRace,recordEpisodeResult,restoreEpisode} from '../game/production.mjs';
 
@@ -49,4 +49,18 @@ test('one authored result survives save/load without duplicate points or accepti
  for(const mutate of [x=>x.scenarioVersion++,x=>x.roster.reverse(),x=>x.rules.laps++,x=>x.results[0].scenarioVersion++]){
   const archive=structuredClone(episode);mutate(archive);assert.throws(()=>restoreEpisode(archive),/scenario|result|version|identity/i);
  }
+});
+
+
+test('0.6.0 authored v1 episodes and replays keep their old driving plan in the current producer',()=>{
+ const old=getScenario('race-one',1),track=new Track(old.trackId),race=new Race(track).reset(old.roster.length,0,1,{scenarioId:old.id,scenarioVersion:old.version});
+ const episode=createEpisode({format:'scenario',scenarioId:old.id,scenarioVersion:1,gameVersion:'0.6.0'}),heat=nextEpisodeRace(episode);
+ assert.equal(heat.scenarioVersion,1);assert.deepEqual(restoreEpisode(episode),episode);
+ race.start(true);const replay=new RaceReplay(track,{gameVersion:'0.6.0'}).begin(race);
+ while(!race.done&&race.time<100){const events=race.step(DT,{});replay.record(race,events);}
+ assert.equal(race.done,true);assert.equal(race.rank()[0].finishTime,74.43333333333864);
+ const archive=RaceReplay.restore(track,replay.save());assert.deepEqual(archive.seek(archive.duration).save(),race.save());
+ assert.equal(recordEpisodeResult(episode,race,{key:heat.key,metadata:archive.metadata}),true);
+ assert.deepEqual(restoreEpisode(episode),episode);
+ assert.throws(()=>createEpisode({format:'scenario',scenarioId:RACE_ONE.id,scenarioVersion:RACE_ONE.version,gameVersion:'0.6.0'}),/version/);
 });

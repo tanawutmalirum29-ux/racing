@@ -13,18 +13,30 @@ export const NORMAL_FIELD_HOLD_SECONDS=4.8;
 // Low rails pass below the signs; no reactive lift or zoom interrupts a duel.
 const RACE_ONE_RAILS=Object.freeze({
  'launch-duel':{behind:16,height:3,offset:-5,fov:58},
+ 'brake-counter':{behind:-17,height:4,offset:4,fov:56},
+ 'sky-merge':{behind:18,height:3.5,offset:-4,fov:56},
  'bridge-attack':{behind:-16,height:3.5,offset:-4,fov:58},
  'descent-fight':{behind:24,height:5,offset:5,fov:58},
+ 'harbor-pressure':{behind:-18,height:3.5,offset:-4,fov:58},
  'cargo-gamble':{behind:24,height:3,offset:5,fov:58},
  'final-sprint':{behind:-18,height:5,offset:5,fov:58}
 });
 // End a travelling insert where its next road camera can receive a full
 // readable passage. The jump needs a little more air; the cargo insert gives
 // the approach camera time to establish the two routes before the tunnel.
-const RACE_ONE_SHOT_SECONDS=Object.freeze({'bridge-attack':5.2,'cargo-gamble':3});
+const RACE_ONE_SHOT_SECONDS=Object.freeze({'launch-duel':6.3,'brake-counter':3.6,'sky-merge':4.5,'bridge-attack':4.2,'harbor-pressure':3.6,'cargo-gamble':4});
+const trackingDuration=(race,beat)=>race.scenario?.version===1?({'bridge-attack':5.2,'cargo-gamble':3}[beat.id]??NORMAL_FIELD_HOLD_SECONDS):(RACE_ONE_SHOT_SECONDS[beat.id]??NORMAL_FIELD_HOLD_SECONDS);
 // Hold the bridge exit while the trailing cars land. Its next useful wide
 // view is the hairpin; a brief intermediate crest shot only makes them tiny.
-const minimumFieldHold=(race,shot)=>race.scenario?.id==='race-one'&&shot.cameraId==='relay-1245'?4.4:MINIMUM_FIELD_HOLD_SECONDS;
+const minimumFieldHold=(race,shot)=>{
+ if(race.scenario?.id==='race-one'){
+  if(shot.cameraId==='relay-1245')return 4.4;
+  // Let the whole pack leave the covered section. A redundant portal shot
+  // would consume the final duel's screen time just before its actual pass.
+  if(race.scenario.version>=2&&shot.cameraId==='tunnel-duel')return 4.8;
+ }
+ return MINIMUM_FIELD_HOLD_SECONDS;
+};
 const within=(entry,range,lap)=>active(entry)&&entry.car.lap===lap&&entry.car.s>=range.start&&entry.car.s<=range.end;
 const sceneKey=(track,anchor,lap)=>`${track.trackId}:scene:${lap}:${anchor.id}`;
 
@@ -146,7 +158,7 @@ export class StoryDirector {
   const finished=rank.filter(entry=>entry.status==='finished'&&Number.isFinite(entry.finishTime)).sort((a,b)=>b.finishTime-a.finishTime||b.id-a.id);
   // The authored final duel remains on its rail until the line receiver is
   // ready. A short run-in still shows every crossing before the parked field.
-  const approach=race.scenario?.id==='race-one'?35:finishApproachMetres(race.track);
+  const approach=race.scenario?.id==='race-one'?(race.scenario.version>=2?28:35):finishApproachMetres(race.track);
   const approaching=rank.filter(entry=>active(entry)&&entry.car.lap+1>=laps&&entry.car.s>=race.track.length-approach);
   if(!this.finishSession&&!approaching.length&&!finished.length)return null;
   if(!this.finishSession)this.finishSession={id:`${race.track.trackId}:finish:${laps}`,mode:'finish',cameraId:anchor.id,zoneId:anchor.sectorId,sceneRange:scenicCameraPlan(race.track,anchor),scenic:true,finishSession:true,coverageFollow:true,startedAt:race.time,holdUntil:Number.MAX_SAFE_INTEGER,reason:'เส้นชัย',locked:false,livePositions:false};
@@ -197,7 +209,7 @@ export class StoryDirector {
    if(clearRoad(entries)&&readable&&now<this.shot.holdUntil)return this.frame(race);
    this.lastTrackingEnd=now;this.shot={ids:entries.map(entry=>entry.id),mode:'trackside',startedAt:now,holdUntil:0};this.observation=null;return null;
   }
-  if(!beat||!['side','pair','chase'].includes(beat.camera)||this.trackingBeats.has(beat.id)||now-this.lastTrackingEnd<6||now-(this.shot.startedAt??0)<minimumFieldHold(race,this.shot))return null;
+  if(!beat||!['side','pair','chase'].includes(beat.camera)||this.trackingBeats.has(beat.id)||now-this.lastTrackingEnd<MINIMUM_FIELD_HOLD_SECONDS||now-(this.shot.startedAt??0)<minimumFieldHold(race,this.shot))return null;
   // The jump is GOLDEN's close-up. The adjacent fixed bridge shot explains
   // the other route; stretching one moving lens across both hid the jump.
   const featured=beat.id==='bridge-attack'?beat.ids.slice(0,1):beat.ids;
@@ -206,7 +218,8 @@ export class StoryDirector {
   const spread=entries.length>1?Math.hypot(entries[0].car.x-entries[1].car.x,entries[0].car.z-entries[1].car.z):0;
   if(spread>25||entries.some(entry=>Math.abs(entry.car.y-entries[0].car.y)>6))return null;
   this.trackingBeats.add(beat.id);
-  this.shot={id:`${race.track.trackId}:story:${beat.id}`,cameraId:`follow-${beat.id}`,beatId:beat.id,ids:entries.map(entry=>entry.id),mode:beat.camera,cinematicTracking:true,trackingOptics:{...RACE_ONE_RAILS[beat.id]},scenic:false,worldFixed:false,reason:beat.title,livePositions:false,startedAt:now,holdUntil:now+(RACE_ONE_SHOT_SECONDS[beat.id]??NORMAL_FIELD_HOLD_SECONDS),locked:false};
+  const ids=entries.map(entry=>entry.id);
+  this.shot={id:`${race.track.trackId}:story:${beat.id}`,cameraId:`follow-${beat.id}`,beatId:beat.id,ids,mode:beat.camera,cinematicTracking:true,trackingOptics:{...RACE_ONE_RAILS[beat.id]},actionCue:{title:beat.title,ids:[...ids],beatId:beat.id},scenic:false,worldFixed:false,reason:beat.title,livePositions:false,startedAt:now,holdUntil:now+trackingDuration(race,beat),locked:false};
   return this.frame(race);
  }
  update(race,dt=0,events=[],rules={}){

@@ -21,3 +21,13 @@ test('manual locks preserve the requested off-screen car, while an empty automat
  const empty=bindSceneSubjects(entries,{...shot,locked:false},{...view,sceneVisibleIds:[99]});assert.deepEqual(empty.shot.ids,[]);assert.deepEqual(empty.view.visibleIds,[]);
  const moving=bindSceneSubjects(entries,{ids:[0,1]},view);assert.deepEqual(moving.shot.ids,[0,1]);assert.equal(moving.view,view);
 });
+
+test('an action caption survives only while its actual protagonists remain visible',()=>{
+ const actionCue={title:'แย่งไลน์ก่อนโค้ง',ids:[0,1],beatId:'launch-duel'},shot={id:'duel',cinematicTracking:true,ids:[0,1],actionCue};
+ const view={cinematicTracking:true,sceneVisibleIds:[0,1,2],eye:[1,2,3],target:[4,5,6]};
+ assert.deepEqual(bindSceneSubjects(entries,shot,view).shot.actionCue,actionCue);
+ const passing=bindSceneSubjects(entries,shot,{...view,sceneVisibleIds:[1,2]});
+ assert.deepEqual(passing.shot.ids,[1,2]);assert.equal(passing.shot.actionCue,null,'the substitute car cannot inherit a rival action');
+ assert.equal(bindSceneSubjects(entries,shot,{...view,sceneVisibleIds:[]}).shot.actionCue,null);
+ assert.deepEqual(shot.actionCue,actionCue,'rendering cannot mutate the authored story');
+});

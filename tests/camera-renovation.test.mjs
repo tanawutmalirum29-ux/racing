@@ -19,7 +19,7 @@ function visible(view,car,margin=.99){
  }
 }
 
-test('ten-second opening introduces two readable local road features, scans the grid, and settles before GO',()=>{
+test('ten-second opening introduces four distinct local road features, scans every grid row, and settles before GO',()=>{
  assert.equal(INTRO_END,10);assert.equal(TIMING_START+LAUNCH.window,10);
  for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])for(const count of [1,6,8]){
   const track=new Track(trackId),race=new Race(track).reset(count,307,1),focus=race.entries.find(e=>e.grid===0),follow=new Camera().update(focus.car,track,0,'chase'),before=JSON.stringify(race.save());
@@ -39,13 +39,13 @@ test('ten-second opening introduces two readable local road features, scans the 
     if(previous&&previous.introStage===view.introStage)assert.ok(distance(view.eye,previous.eye)<4,'motion within a deliberate shot stays continuous');
     previous=view;
    }
-   assert.deepEqual([...stages],['course-corner','course-feature','grid','focus']);
-   assert.equal(courseViews.size,2);
+   assert.deepEqual([...stages],['course-corner','course-feature','course-descent','course-shortcut','grid','focus']);
+   assert.equal(courseViews.size,4);
    for(const views of courseViews.values()){
     assert.ok(distance(views[0].eye,views.at(-1).eye)>1&&distance(views[0].eye,views.at(-1).eye)<1.5,'a short deliberate dolly shows depth without flying over the map');
     assert.equal(views[0].fov,views.at(-1).fov,'each local shot holds its lens');
    }
-   assert.notEqual(courseViews.get('course-corner')[0].introCameraId,courseViews.get('course-feature')[0].introCameraId);
+   assert.equal(new Set([...courseViews.values()].map(views=>views[0].introCameraId)).size,4,'four actual locations, not repeated angles at the same two points');
    assert.deepEqual([...seen].sort(),race.entries.map(e=>e.id).sort(),'front-to-rear pass must introduce every row');
    const last=introCamera(track,focus.car,INTRO_END,aspect,follow,race.entries),installed=launchCamera(track,aspect);assert.deepEqual(last.eye,installed.eye);assert.deepEqual(last.target,installed.target);assert.equal(last.fov,installed.fov);
    const settled=introCamera(track,focus.car,7,aspect,follow,race.entries);assert.deepEqual(settled.eye,last.eye,'the complete 3–2–1 countdown uses a still camera');

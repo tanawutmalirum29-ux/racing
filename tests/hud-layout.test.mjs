@@ -42,10 +42,10 @@ function clearIntroNames(plates,countdownWidth){
  }
 }
 test('authored eight-car opening introduces every driver one clear grid row at a time',()=>{
- const race=new Race(new Track()).resetScenario(),before=JSON.stringify(race.save()),course=openingView(race,4),seen=new Set();
+ const race=new Race(new Track()).resetScenario(),before=JSON.stringify(race.save()),course=openingView(race,1.8),seen=new Set();
  assert.equal(course.introStage,'course-feature');assert.deepEqual(course.featuredIds,[],'the bridge vignette has no driver labels');
  assert.deepEqual(introLabelLayout(race.entries.filter(e=>course.featuredIds.includes(e.id)),course.vp,{countdownWidth:0}),[]);
- for(const time of [4.4,5.2,5.7,6.6]){
+ for(const time of [4.8,5.5,6.0,6.7]){
   const view=openingView(race,time),featured=race.entries.filter(e=>view.featuredIds.includes(e.id)),plates=introLabelLayout(featured,view.vp,{countdownWidth:0});
   assert.equal(view.introStage,'grid');assert.equal(plates.length,2);
   assert.deepEqual(plates.map(p=>p.id),featured.map(e=>e.id).sort((a,b)=>a-b));clearIntroNames(plates,0);

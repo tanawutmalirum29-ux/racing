@@ -13,6 +13,7 @@ import {Race} from '../game/race.mjs';
 import {RACE_ONE} from '../game/scenarios.mjs';
 import {saveVehicle,saveDriver} from '../game/snapshot.mjs';
 import {GAME_VERSION} from '../game/version.mjs';
+import {readBodyDamage} from '../game/body-damage.mjs';
 import {INTRO_END} from '../game/launch.mjs';
 import {FINISH_HOLD_SECONDS} from '../game/finish-runout.mjs';
 import {clockSamplesMatch} from './clock-comparison.mjs';
@@ -36,10 +37,14 @@ const derivedAbsoluteBounds=Object.freeze({rpm:1e-9});
 function comparePhysicalState(actual,reference){
  const differences=[],violations=[];let numericFields=0,maximumNumericDelta=0;
  const visit=(a,b,path,key)=>{
+  if(key==='bodyDamage'){readBodyDamage(a);readBodyDamage(b);}
   if(typeof a==='number'&&typeof b==='number')numericFields++;
   if(a===b)return;
   if(typeof a==='number'&&typeof b==='number'){
-   const delta=Math.abs(a-b),bound=derivedNumbers.has(key)?derivedAbsoluteBounds[key]??1e-10:0,allowed=bound>0&&Number.isFinite(a)&&Number.isFinite(b)&&!Number.isInteger(a)&&!Number.isInteger(b)&&delta<=bound;
+   // These bounded visual accumulators derive from the same physical impulse.
+   // Panel IDs, patch counts and every competitive discrete field stay exact.
+   const cosmetic=/\.bodyDamage\.patches\.\d+\.(wear|dent)$/.test(path)&&a>=0&&a<=1&&b>=0&&b<=1;
+   const delta=Math.abs(a-b),bound=derivedNumbers.has(key)||cosmetic?derivedAbsoluteBounds[key]??1e-10:0,allowed=bound>0&&Number.isFinite(a)&&Number.isFinite(b)&&!Number.isInteger(a)&&!Number.isInteger(b)&&delta<=bound;
    maximumNumericDelta=Math.max(maximumNumericDelta,delta);const detail={path,actual:a,reference:b,delta,bound,allowed};differences.push(detail);if(!allowed)violations.push(detail);return;
   }
   if(a&&b&&typeof a==='object'&&typeof b==='object'&&Array.isArray(a)===Array.isArray(b)){

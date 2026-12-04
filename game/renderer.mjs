@@ -1,11 +1,13 @@
 import {SPEED_PADS as NEON_PADS, ISLAND as NEON_ISLAND, islandWidth, JUMP as NEON_JUMP, rampProfile, SECTORS as NEON_SECTORS} from './neon-rush.mjs';
 import {clamp,lerp,wrap,smooth,seeded,TAU,sectorAt} from './physics.mjs';
 import {INTRO_END} from './launch.mjs';
+import {OPENING_MAP_SHOTS,OPENING_GRID_START,OPENING_COUNTDOWN_START} from './opening-programme.mjs';
 import {cityLayout,footprintsOverlap} from './city-layout.mjs';
 import {renderCityStreets,renderCityArchitecture,renderCityPublicRealm,renderCityBackground} from './city-scenery.mjs';
 import {FINISH_PARKING,finishParkingBay,finishParkingBounds} from './finish-parking.mjs';
 import {scenicCameraPlan,cameraStations} from './story-director.mjs';
 import {emitContactSparks,bodyLandingCompression,landingAmplitude} from './contact-effects.mjs';
+import {bodyDamageUniforms} from './body-damage.mjs';
 
 const V=(x=0,y=0,z=0)=>[x,y,z],sub=(a,b)=>a.map((v,i)=>v-b[i]),add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,t)=>a.map(v=>v*t),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>mul(a,1/(Math.hypot(...a)||1));
 const I=()=>new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
@@ -910,19 +912,31 @@ export function buildCity(track,quality='high'){
  return m;
 }
 
+const scarShaderSource=`
+uniform highp int uScarCount;uniform highp vec4 uScars[10],uScarNormals[10];
+float scarPatch(vec3 p,vec3 normal,vec4 scar,vec3 direction){
+ vec3 delta=p-scar.xyz;
+ vec2 plane=abs(direction.x)>.5?delta.zy:abs(direction.z)>.5?delta.xy:delta.xz;
+ vec2 radius=vec2(.52+.65*scar.w,abs(direction.y)>.5?.65:.12+.18*scar.w);
+ float face=smoothstep(.05,.4,dot(normal,direction));
+ return face*(1.-smoothstep(.09,.34,abs(dot(delta,direction))))*(1.-smoothstep(.45,1.,length(plane/radius)));
+}
+`;
 const vertexSource='#version 300 es\n'+
- 'layout(location=0) in vec3 aPos;layout(location=1) in vec3 aNorm;layout(location=2) in vec3 aColor;layout(location=3) in vec2 aMat;uniform mat4 uVP,uModel;out vec3 vP,vN,vC,vObjectPos;out vec2 vM;void main(){vObjectPos=aPos;vec4 p=uModel*vec4(aPos,1.);vP=p.xyz;vN=normalize(mat3(uModel)*aNorm);vC=aColor;vM=aMat;gl_Position=uVP*p;}';
+ 'layout(location=0) in vec3 aPos;layout(location=1) in vec3 aNorm;layout(location=2) in vec3 aColor;layout(location=3) in vec2 aMat;uniform mat4 uVP,uModel;out vec3 vP,vN,vC,vObjectPos,vObjectNorm;out vec2 vM;'+scarShaderSource+
+ 'void main(){vec3 position=aPos;for(int i=0;i<10;i++){if(i>=uScarCount)break;float dent=scarPatch(aPos,aNorm,uScars[i],uScarNormals[i].xyz)*uScarNormals[i].w;position-=uScarNormals[i].xyz*dent*.16;}vObjectPos=aPos;vObjectNorm=aNorm;vec4 p=uModel*vec4(position,1.);vP=p.xyz;vN=normalize(mat3(uModel)*aNorm);vC=aColor;vM=aMat;gl_Position=uVP*p;}';
 // Share the actual sky pixels with the overview's terminal atmospheric fade.
 // Matching the gradient removes the distant ground's hard far-plane edge.
 const skyColorSource=`vec3 skyColor(vec2 uv){vec3 c=mix(uSkyHorizon,uSkyTop,smoothstep(.04,.95,uv.y));float glow=exp(-pow((uv.x-.66)*3.,2.)-pow((uv.y-.48)*6.,2.));c+=mix(vec3(.055,.020,.055),vec3(.25,.19,.07),uDay)*glow;float cloud=sin(uv.x*8.+sin(uv.y*14.))*sin(uv.y*23.+uv.x*6.);c+=mix(vec3(.018,.024,.045),vec3(.06),uDay)*max(0.,cloud)*smoothstep(.38,.65,uv.y);return c;}`;
 const fragSource=`#version 300 es
 precision highp float;
-in vec3 vP,vN,vC,vObjectPos;in vec2 vM;
+in vec3 vP,vN,vC,vObjectPos,vObjectNorm;in vec2 vM;
 uniform vec3 uEye,uCarTint,uSun,uFog,uKey;
 uniform float uAlpha,uLocal,uFlameMode,uDamage,uDay,uAmbient;
 uniform vec2 uSize;uniform vec3 uSkyTop,uSkyHorizon;uniform float uOverviewFade;
 uniform vec3 uLights[4],uTints[4],uHeadlights[4],uHeadDirs[4];uniform int uHeadCount;out vec4 outColor;
 ${skyColorSource}
+${scarShaderSource}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 void main(){
  vec3 n=normalize(vN),v=normalize(uEye-vP),l=normalize(uSun);
@@ -933,6 +947,16 @@ void main(){
  vec3 baseColor=vC;
  if(isPaint&&length(uCarTint)>.1)baseColor=uCarTint*(.65+.45*vC.r);
  if(isPaint&&uDamage>0.){float scuff=step(.78-uDamage*.30,hash(floor(vObjectPos.xz*vec2(18.,4.)+vObjectPos.y*3.)));baseColor=mix(baseColor,vec3(.10,.11,.13),uDamage*(.32+.38*scuff));metal*=1.-uDamage*.50;}
+ float scar=0.,dent=0.;for(int i=0;i<10;i++){if(i>=uScarCount)break;float mask=scarPatch(vObjectPos,normalize(vObjectNorm),uScars[i],uScarNormals[i].xyz);scar=max(scar,mask*sqrt(uScars[i].w));dent=max(dent,mask*uScarNormals[i].w);}
+ if(scar>.005&&isGlass<.5&&vM.y<.3){
+  float rake=vObjectPos.y*73.+sin(vObjectPos.z*10.+vObjectPos.x*7.)*1.7+sin(vObjectPos.z*27.)*.55;
+  float streak=smoothstep(.70,.96,sin(rake)*.5+.5),chip=hash(floor(vObjectPos.zy*vec2(14.,28.)));
+  float breakup=smoothstep(.18,.65,hash(floor(vObjectPos.zy*vec2(11.,9.))));
+  float exposed=scar*(streak*breakup*.82+smoothstep(.86,.98,chip)*.36);
+  baseColor=mix(baseColor,vec3(.07,.085,.105),scar*(.36+.27*breakup));
+  baseColor=mix(baseColor,isPaint?vec3(.63,.69,.73):vec3(.28,.30,.33),exposed*.84);metal=mix(metal,.86,exposed);
+  n=normalize(n+vec3(sin(rake)*.16,dent*.28,cos(rake)*.10)*scar);
+ }
  vec3 c=baseColor*(sky+nd*(.48+.12*uDay))*mix(vec3(1.),uKey,.22);
  vec3 refl=reflect(-v,n);
  float band=pow(max(0.,sin(refl.x*6.+refl.z*3.+1.4)),9.);
@@ -993,19 +1017,29 @@ uniform mat4 uVP;uniform vec2 uSize;out mediump vec4 vData;out mediump vec2 vDir
 void main(){
  gl_Position=uVP*vec4(aPos,1.);float size=aData.x*uSize.y/max(gl_Position.w,1.);
  vDirection=vec2(1.,0.);vWidth=.1;
- if(aData.z>.5){
-  vec4 tail=uVP*vec4(aPos-aVelocity*.045,1.);
+ if(aData.z>.5&&aData.z<1.5){
+  vec4 tail=uVP*vec4(aPos-aVelocity*.065,1.);
   vec2 travel=(gl_Position.xy/max(gl_Position.w,.1)-tail.xy/max(tail.w,.1))*.5*uSize;
   float lengthPx=length(travel);if(lengthPx>.01)vDirection=travel/lengthPx;
-  gl_PointSize=clamp(max(lengthPx,4.),4.,38.);vWidth=clamp(size*.5,.65,1.6)/gl_PointSize;
- }else gl_PointSize=clamp(size,1.,110.);
+  gl_PointSize=clamp(max(lengthPx,8.),8.,58.);vWidth=clamp(size*.62,1.1,3.2)/gl_PointSize;
+ }else if(aData.z>1.5&&aData.z<2.5)gl_PointSize=clamp(size,10.,60.);
+ else if(aData.z>2.5&&aData.z<3.5)gl_PointSize=clamp(size,3.,10.);
+ else gl_PointSize=clamp(size,1.,110.);
  vData=aData;
 }`;
 const particleFS=`#version 300 es
 precision mediump float;in vec4 vData;in vec2 vDirection;in float vWidth;out vec4 col;
 void main(){
  vec2 p=vec2(gl_PointCoord.x-.5,.5-gl_PointCoord.y);
- if(vData.z>.5){
+ if(vData.z>1.5&&vData.z<2.5){
+  float d=length(p)*2.,a=pow(max(0.,1.-d*d),2.3)*vData.y;if(a<.004)discard;
+  col=vec4(mix(vec3(1.,.28,.025),vec3(1.,.96,.73),pow(max(0.,1.-d),2.)),a);return;
+ }
+ if(vData.z>2.5&&vData.z<3.5){
+  float edge=abs(p.x)+abs(p.y*.78);if(edge>.43)discard;
+  col=vec4(mix(vec3(.14,.16,.18),vec3(.72,.68,.52),smoothstep(.14,.40,edge)),vData.y);return;
+ }
+ if(vData.z>.5&&vData.z<1.5){
   float along=dot(p,vDirection),across=dot(p,vec2(-vDirection.y,vDirection.x));
   float a=(1.-smoothstep(.35,.49,abs(along)))*(1.-smoothstep(vWidth*.25,vWidth,abs(across)))*vData.y;
   if(a<.004)discard;
@@ -1013,6 +1047,7 @@ void main(){
  }
  float d=length(p)*2.,a=pow(max(0.,1.-d*d),1.9)*vData.y;if(a<.004)discard;
  vec3 c=vec3(.67,.73,.83);
+ if(vData.z>3.5)c=vec3(.46,.40,.32);
  if(vData.w>.05){vec3 tint=vData.w<.5?vec3(1.,.50,.14):vData.w<.9?vec3(.38,.78,1.):vec3(.73,.46,1.);c=mix(c,tint,.92);}
  col=vec4(c,a);
 }`;
@@ -1584,16 +1619,22 @@ const interpolateView=(a,b,t)=>t<=0?{eye:[...a.eye],target:[...a.target],fov:a.f
 const emptyCameraObstacles=Object.freeze([]);
 const openingLocations={
  'neon-rush':[
-  {cameraId:'sky-choice',title:'Sky Link',caption:'ทางหลักและทางลัดก่อนโค้ง'},
-  {cameraId:'bridge-jump',title:'Aurora Bridge',caption:'ทางกระโดดเหนือแม่น้ำ'}
+  {cameraId:'sky-choice',title:'Sky Link',caption:'แย่งไลน์ขึ้นทางลัด'},
+  {cameraId:'bridge-jump',title:'Aurora Bridge',caption:'กระโดดข้ามสะพาน'},
+  {cameraId:'hairpin-merge',title:'Neon Hairpin',caption:'เบรกดวลโค้งลงเมือง'},
+  {cameraId:'cargo-result',title:'Cargo Alley',caption:'วัดใจก่อนทางออก'}
  ],
  'saltline-speedway':[
   {cameraId:'water-pass',title:'Waterfront Straight',caption:'ทางตรงริมผืนน้ำ'},
-  {cameraId:'service-choice',title:'Pump House Chicane',caption:'สองไลน์ผ่านสถานีสูบน้ำ'}
+  {cameraId:'sweeper-wide',title:'Salt Sweeper',caption:'โค้งกว้างรักษาความเร็ว'},
+  {cameraId:'service-choice',title:'Pump House Chicane',caption:'สองไลน์ผ่านสถานีสูบน้ำ'},
+  {cameraId:'merge-speed',title:'Merge Run',caption:'รวมไลน์ชิงทางตรง'}
  ],
  'terrace-switchback':[
   {cameraId:'brake-one',title:'Switchback One',caption:'จุดเบรกก่อนโค้งพับ'},
-  {cameraId:'two-lines',title:'Switchback Two',caption:'เลือกไลน์เข้าโค้งถัดไป'}
+  {cameraId:'two-lines',title:'Switchback Two',caption:'เลือกไลน์เข้าโค้งถัดไป'},
+  {cameraId:'third-exit',title:'Switchback Three',caption:'สวนกลับที่ทางออกโค้ง'},
+  {cameraId:'lookout-wide',title:'Ridge Run',caption:'สปรินต์บนสันเขา'}
  ]
 };
 // A track introduction is an edited set of local establishing shots. Each
@@ -1605,7 +1646,7 @@ export function openingCourseCamera(track,index,time,aspect=16/9,obstacles=empty
  const drift=mul(right,(cinematicEase(time)-.5)*1.4);
  return {...mount,eye:add(mount.eye,drift),target:add(mount.target,drift),nearClip:1,worldFixed:false,mounted:false,introTitle:location.title,introCaption:location.caption,introCameraId:anchor.id,introRoadRange:{...range}};
 }
-// Two local course vignettes, a front-to-rear grid reveal, then a clean cut
+// Four local course vignettes, a front-to-rear grid reveal, then a clean cut
 // to the settled start view. The entire 3–2–1 countdown is still and GO
 // continues that same world-space pose.
 export function introCamera(track,car,time,aspect,follow,entries=[],obstacles=emptyCameraObstacles){
@@ -1620,17 +1661,16 @@ export function introCamera(track,car,time,aspect,follow,entries=[],obstacles=em
   const envelope=[-5.6,5.6].flatMap(x=>[-8,8].flatMap(z=>[-.8,1].map(y=>add(target,add(add(mul(right,x),mul(forward,z)),[0,y,0])))));
   return {eye,target,fov:sceneLens(eye,target,envelope,aspect,50)};};
  let view,introStage,featuredIds=[];
- if(time<2.2){
-  view=openingCourseCamera(track,0,time/2.2,aspect,obstacles);introStage='course-corner';
- }else if(time<4.4){
-  view=openingCourseCamera(track,1,(time-2.2)/2.2,aspect,obstacles);introStage='course-feature';
- }else if(time<7){
-  const t=cinematicEase((time-4.4)/2.6);view=gridPose(t);introStage='grid';
+ const vignette=OPENING_MAP_SHOTS.findIndex(shot=>time<shot.end);
+ if(vignette>=0){
+  const shot=OPENING_MAP_SHOTS[vignette];view=openingCourseCamera(track,vignette,(time-shot.start)/(shot.end-shot.start),aspect,obstacles);introStage=shot.stage;
+ }else if(time<OPENING_COUNTDOWN_START){
+  const t=cinematicEase((time-OPENING_GRID_START)/(OPENING_COUNTDOWN_START-OPENING_GRID_START));view=gridPose(t);introStage='grid';
   featuredIds=closestRow(view.target);
  }else{
   view=launchCamera(track,aspect);introStage='focus';featuredIds=ids.slice();
  }
- let result=projectView({...view,mode:'intro',ids,openingSeconds:INTRO_END,introStage,featuredIds,introCut:[2.2,4.4,7].some(cut=>time>=cut&&time<cut+1/60)},aspect);
+ let result=projectView({...view,mode:'intro',ids,openingSeconds:INTRO_END,introStage,featuredIds,introCut:[...OPENING_MAP_SHOTS.map(shot=>shot.end),OPENING_COUNTDOWN_START].some(cut=>time>=cut&&time<cut+1/60)},aspect);
  const visibleIds=grid.filter(e=>pointsInFrame(result,sceneBodyPoints(e.car),.95)).map(e=>e.id);
  featuredIds=featuredIds.filter(id=>visibleIds.includes(id));
  // Labels follow cars already inside the fixed composition; changing their
@@ -1778,7 +1818,7 @@ export class Renderer {
   this.extract=program(gl,skyVS,extractFS);this.blur=program(gl,skyVS,blurFS);this.composite=program(gl,skyVS,compositeFS);
   this.exU=uniformMap(gl,this.extract,['uTex','uPixel','uDepth','uDay']);this.blurU=uniformMap(gl,this.blur,['uTex','uStep']);
   this.compU=uniformMap(gl,this.composite,['uScene','uGlow','uDepth','uInvVP','uPrevVP','uMotion','uBoost','uShutter','uHistory','uBloom','uSamples','uDay']);
-  this.u=uniformMap(gl,this.p,['uVP','uModel','uEye','uAlpha','uLocal','uFlameMode','uCarTint','uDamage','uSun','uFog','uKey','uDay','uAmbient','uSize','uSkyTop','uSkyHorizon','uOverviewFade','uLights[0]','uTints[0]','uHeadlights[0]','uHeadDirs[0]','uHeadCount']);
+  this.u=uniformMap(gl,this.p,['uVP','uModel','uEye','uAlpha','uLocal','uFlameMode','uCarTint','uDamage','uScarCount','uScars[0]','uScarNormals[0]','uSun','uFog','uKey','uDay','uAmbient','uSize','uSkyTop','uSkyHorizon','uOverviewFade','uLights[0]','uTints[0]','uHeadlights[0]','uHeadDirs[0]','uHeadCount']);
   this.targets=null;this.history=null;this.motionStats={active:false,history:false,strength:0,boost:0,shutter:0};
   this.skyU=uniformMap(gl,this.sky,['uSize','uSkyTop','uSkyHorizon','uDay']);this.su=this.skyU.uSize;
   this.pu={vp:gl.getUniformLocation(this.pp,'uVP'),size:gl.getUniformLocation(this.pp,'uSize')};this.empty=gl.createVertexArray();
@@ -1833,7 +1873,7 @@ export class Renderer {
   gl.activeTexture(gl.TEXTURE0);gl.depthMask(true);
  }
  effects(car,dt,enabled=true){const road=this.track.road(car.roadId),yaw=car.yaw,s=Math.sin(yaw),c=Math.cos(yaw),rear=(o)=>{const x=car.x-s*1.29+c*o,z=car.z-c*1.29-s*o,q=road.nearest(x,z,car.index);return [x,Math.max(car.y,q.height)+.25,z];};const rand=this.rng;this.spawn+=dt*(car.smoke*56+(car.boosting?24:0));while(this.spawn>=1){this.spawn--;if(!enabled||this.particles.length>=QUALITY[this.quality].particles)continue;const side=rand()>.5?1:-1,q=rear(side*.93),boost=car.boosting&&rand()<.45;this.particles.push({x:q[0],y:q[1],z:q[2],vx:car.vx*.11+(rand()-.5)*2-s*(boost?12:0),vy:.6+rand()*.6,vz:car.vz*.11+(rand()-.5)*2-c*(boost?12:0),age:0,life:boost?.28:.9+rand()*1.3,size:boost?.22:.32+rand()*.24,spark:false,boost,boostTint:boost?(car.nitroRemaining>0?(car.miniRemaining>0?1:.72):.32):0});}
-  for(const p of this.particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vx*=Math.exp(-dt*.8);p.vz*=Math.exp(-dt*.8);if(p.spark){p.vy-=dt*8;if(p.floor!==undefined&&p.y<p.floor+.018){p.y=p.floor+.018;p.vy=Math.abs(p.vy)*.22;p.vx*=.7;p.vz*=.7;}}}this.particles=this.particles.filter(p=>p.age<p.life);
+  for(const p of this.particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vx*=Math.exp(-dt*.8);p.vz*=Math.exp(-dt*.8);if(p.spark||p.debris){p.vy-=dt*8;if(p.floor!==undefined&&p.y<p.floor+.018){p.y=p.floor+.018;p.vy=Math.abs(p.vy)*.22;p.vx*=.7;p.vz*=.7;}}}this.particles=this.particles.filter(p=>p.age<p.life);
   if(enabled&&!car.airborne&&car.smoke>.25&&car.speed>12){const pair=[rear(-.93),rear(.93)].map(q=>[q[0],q[1]-.223,q[2]]);if(!this.lastSkid||Math.hypot(pair[0][0]-this.lastSkid[0][0],pair[0][2]-this.lastSkid[0][2])>.55){if(this.lastSkid){this.skids.push([this.lastSkid,pair]);if(this.skids.length>QUALITY[this.quality].skids)this.skids.shift();this.skidDirty=true;}this.lastSkid=pair;}}else this.lastSkid=null;
  }
  draw(mesh,model=I(),alpha=1){const gl=this.gl;gl.uniformMatrix4fv(this.u.uModel,false,model);gl.uniform1f(this.u.uAlpha,alpha);gl.bindVertexArray(mesh.vao);gl.drawArrays(gl.TRIANGLES,0,mesh.count);}
@@ -1850,7 +1890,7 @@ export class Renderer {
   spring.exhaust=exhaustVisual(car,spring.exhaust);
   const compression=car.contactLanding?bodyLandingCompression(car):spring.amplitude*Math.exp(-spring.age*8)*Math.cos(spring.age*24);
   const model=transform(car.x,car.y+.035-compression,car.z,car.yaw,pose.pitch,pose.roll);
-  gl.uniform1f(this.u.uLocal,0);gl.uniform3fv(this.u.uCarTint,[0,0,0]);
+  gl.uniform1f(this.u.uLocal,0);gl.uniform3fv(this.u.uCarTint,[0,0,0]);gl.uniform1i(this.u.uScarCount,0);
   const lift=clamp(car.y-p.height,0,15),shadowScale=I();shadowScale[0]=shadowScale[10]=1+lift*.065;
   const shadowModel=matrix(transform(car.x,(car.airborne?p.height:car.y)+.026,car.z,car.yaw,groundPose.pitch,groundPose.roll),shadowScale);
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
@@ -1862,9 +1902,12 @@ export class Renderer {
   gl.uniform3fv(this.u['uLights[0]'],new Float32Array(lights));gl.uniform3fv(this.u['uTints[0]'],new Float32Array(tints));
   gl.uniform1f(this.u.uLocal,1);gl.uniform3fv(this.u.uCarTint,tint??[0,0,0]);
   gl.uniform1f(this.u.uAmbient,(this.track.environment?.theme==='neon'?.39:.51)-tunnelExposure(this.track,car.s)*.15);
+  const scars=bodyDamageUniforms(car);gl.uniform1i(this.u.uScarCount,scars.count);
+  if(scars.count){gl.uniform4fv(this.u['uScars[0]'],scars.points);gl.uniform4fv(this.u['uScarNormals[0]'],scars.normals);}
   gl.uniform1f(this.u.uDamage,clamp((100-hp)/100,0,1));this.draw(this.car.body,model);gl.uniform1f(this.u.uDamage,0);
   const key=number+':'+style;if(!this.liveries.has(key))this.liveries.set(key,upload(gl,buildLivery(number,style)));
   this.draw(this.liveries.get(key),model);
+  gl.uniform1i(this.u.uScarCount,0);
   // Wheels stay on the road while the sprung body dives and rolls around them.
   const wheelBase=car.airborne?model:transform(car.x,car.y+.018,car.z,car.yaw,groundPose.pitch,groundPose.roll);
   for(const side of [-1,1])for(const z of [-1.30,1.27]){
@@ -1936,7 +1979,7 @@ export class Renderer {
   gl.uniform1f(this.u.uOverviewFade,view.introStage==='map'&&this.track.trackId==='neon-rush'?1:0);
   const headlights=headlightRig(roster,view.eye,this.quality==='low'?2:4);
   gl.uniform3fv(this.u['uHeadlights[0]'],headlights.positions);gl.uniform3fv(this.u['uHeadDirs[0]'],headlights.directions);gl.uniform1i(this.u.uHeadCount,day?0:headlights.count);
-  gl.uniform1f(this.u.uLocal,0);gl.uniform1f(this.u.uDamage,0);gl.uniform1f(this.u.uFlameMode,0);
+  gl.uniform1f(this.u.uLocal,0);gl.uniform1f(this.u.uDamage,0);gl.uniform1f(this.u.uFlameMode,0);gl.uniform1i(this.u.uScarCount,0);
   const planes=frustumPlanes(view.vp),overviewDistance=view.introStage==='map'&&this.track.trackId==='neon-rush'?1100:null;let visibleChunks=0,visibleTriangles=0;
   for(const chunk of this.world){
    // Road geometry lives in the near chunks at every tier. Only distant districts are culled.
@@ -1961,7 +2004,7 @@ export class Renderer {
   gl.uniform1f(this.u.uLocal,0);gl.uniform3fv(this.u.uCarTint,[0,0,0]);
   if(effects&&this.particles.length){
    const list=this.particles.slice(-QUALITY[this.quality].particles).sort((a,b)=>Math.hypot(b.x-view.eye[0],b.y-view.eye[1],b.z-view.eye[2])-Math.hypot(a.x-view.eye[0],a.y-view.eye[1],a.z-view.eye[2]));let k=0;
-   for(const p of list){const f=p.age/p.life;this.pdata.set([p.x,p.y,p.z,p.size*(p.spark?1:1+f*2.2),(1-f)*(p.spark?.95:p.boost?.42:.18),p.spark?1:0,p.boostTint||0,p.vx,p.vy,p.vz],k);k+=10;}
+   for(const p of list){const f=p.age/p.life,kind=p.flash?2:p.debris?3:p.dust?4:p.spark?1:0;this.pdata.set([p.x,p.y,p.z,p.size*(p.spark||p.flash||p.debris?1:1+f*2.2),(1-f)*(p.spark?.98:p.flash?.88:p.debris?.95:p.dust?.34:p.boost?.42:.18),kind,p.boostTint||0,p.vx,p.vy,p.vz],k);k+=10;}
    gl.useProgram(this.pp);gl.uniformMatrix4fv(this.pu.vp,false,view.vp);gl.uniform2f(this.pu.size,w,h);gl.bindVertexArray(this.pvao);gl.bindBuffer(gl.ARRAY_BUFFER,this.pbuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,this.pdata.subarray(0,k));gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.drawArrays(gl.POINTS,0,k/10);gl.depthMask(true);gl.disable(gl.BLEND);
   }
   this.post(car,effects,active,view,dt,modeKey);gl.bindVertexArray(null);

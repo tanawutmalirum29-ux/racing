@@ -8,11 +8,12 @@ import {RACE_ONE_ID,SCENARIOS,getScenario,scenarioBeat} from './scenarios.mjs';
 import {TRACKS,validateTrackReference} from './tracks.mjs';
 import {RaceReplay,raceRules} from './replay.mjs';
 import {StoryDirector,openingShot,OPENING_HOLD_SECONDS} from './story-director.mjs';
-import {GAME_VERSION,compatibleGameVersion,recordingVersions} from './version.mjs';
+import {GAME_VERSION,compatibleGameVersion,compatibleScenarioVersion,recordingVersions} from './version.mjs';
 import {createEpisode,nextEpisodeRace,episodeRace,recordEpisodeResult,episodeStandings,saveEpisode,restoreEpisode,compareShortcut} from './production.mjs';
 import {drawBroadcast,drawPortrait,timeText} from './broadcast.mjs';
 import {bindSceneSubjects} from './scene-subjects.mjs';
 import {LAUNCH,INTRO_END,TIMING_START} from './launch.mjs';
+import {advanceOpeningTime,MAX_OPENING_FRAME_SECONDS} from './opening-programme.mjs';
 import {framePhysicsBudget,MAX_FRAME_WALL_SECONDS} from './simulation-clock.mjs';
 import {CanvasCaptureFeed,flushCaptureFeeds,encoderDrainBudget,pauseAndDrainRecorders} from './capture.mjs';
 import {finishRunoutView,FINISH_RUNOUT_VERSION,FINISH_HOLD_SECONDS} from './finish-runout.mjs';
@@ -28,7 +29,7 @@ const portrait=$('portrait-output'),portraitContext=portrait.getContext('2d',{al
 const qualities={low:60,medium:80,high:120};
 const settings={autoDrive:true,scenarioId:RACE_ONE_ID,scenarioVersion:getScenario(RACE_ONE_ID).version,trackId:'neon-rush',seed:0,raceNumber:1,format:'scenario',quality:'medium',camera:'director',hud:true,inputHud:false,effects:true,technique:'auto',intensity:1,drift:true,boost:true,timeScale:1,laps:1,racers:8,volume:.8,musicVolume:0,engineVolume:1,fieldVolume:.8,audioPreset:'race',portraitPreview:false,recordPortrait:true,focus:-1,focusPair:-1};
 let roster=RACERS.map((_,id)=>id),track=new Track(settings.trackId),race=new Race(track),car=race.car,driver=race.driver;
-let renderer=null,phase='ready',paused=true,prepared=false,introTime=0,accumulator=0,last=0,error='',registered=false;
+let renderer=null,phase='ready',paused=true,prepared=false,introTime=0,accumulator=0,last=0,error='',registered=false,pageVisible=!document.hidden;
 let episode=null,activeRace=null,replay=null,replaying=false,replaySelection=null,liveState=null,rerunGrid=null,shot={ids:[0],mode:'chase',reason:'เตรียมออกตัว'};
 let physicsRules=raceRules(settings),finishedTime=0,recorders=[],downloads=[],clipEnd=null,shortcutResult=null,captureStopAt=null,recordingSession=null,captureSequence=0,captureFlushCount=0,capturePreparing=false;
 let latestCaptureFeeds=new Map(),presentedRace=race,finishHoldElapsed=null;
@@ -59,7 +60,7 @@ function countdownDigit(time){return time>=INTRO_END-3&&time<INTRO_END?Math.ceil
 function ready({keepEpisode=true}={}){
  if(captureActive())stopRecording();
  if(!keepEpisode){episode=null;activeRace=null;rerunGrid=null;}
- if(settings.scenarioId){const scenario=getScenario(settings.scenarioId);Object.assign(settings,scenario.rules,{scenarioVersion:scenario.version,trackId:scenario.trackId,seed:0,format:'scenario'});roster=[...scenario.roster];}
+ if(settings.scenarioId){const scenario=getScenario(settings.scenarioId,settings.scenarioVersion);Object.assign(settings,scenario.rules,{scenarioVersion:scenario.version,trackId:scenario.trackId,seed:0,format:'scenario'});roster=[...scenario.roster];}
  switchTrack(settings.trackId);physicsRules=raceRules(settings);
  const fixedGrid=activeRace?.grid??rerunGrid;
  const config={roster:settings.format==='duel'?roster.slice(0,2):roster,...(fixedGrid?{grid:fixedGrid}:{}),...(settings.scenarioId?{scenarioId:settings.scenarioId,scenarioVersion:settings.scenarioVersion}:{})};
@@ -91,7 +92,8 @@ function prepareRestart(){
  if(replaying&&replay){seekReplay(replaySelection?.start??0,{end:replaySelection?.end??replay.duration});prepared=true;render(0);return;}
  ready();prepared=true;render(0);
 }
-function setPause(value){if(!value&&phase==='ready')return launch();paused=phase==='finished'||!!value;accumulator=0;if(!paused)last=performance.now();syncUI();}
+function settleActiveTime(){const now=performance.now();if(!paused&&pageVisible&&!error&&last)advanceSimulation(Math.max(0,(now-last)/1000));last=now;}
+function setPause(value){if(!value&&phase==='ready')return launch();if(value)settleActiveTime();paused=phase==='finished'||!!value;if(!paused)last=performance.now();syncUI();if(value)render(0);}
 function configure(key,value){
  const physicsKeys=['trackId','seed','raceNumber','format','intensity','drift','boost','technique','laps','racers'];
  if(key==='scenarioId'){if(!running()&&!captureActive())selectScenario(value);return;}
@@ -143,7 +145,7 @@ function commitRace(){
  if(added){persistEpisode();setMessage(`จบเที่ยวที่ ${activeRace.heat} / ${activeRace.totalHeats} · บันทึกผลแล้ว${storageNotice?' · '+storageNotice:''}`);}
  else setMessage('ถ่ายเรซเดิมเสร็จแล้ว · ใช้ผลรายการเดิม');
 }
-function beginRace(){race.start(true);phase='running';accumulator=0;replay=new RaceReplay(track,{gameVersion:GAME_VERSION,rules:physicsRules,raceNumber:activeRace?.raceNumber??settings.raceNumber}).begin(race);resetAudio();syncUI();}
+function beginRace(){race.start(true);phase='running';accumulator=0;replay=new RaceReplay(track,{gameVersion:activeRace?.gameVersion??GAME_VERSION,rules:physicsRules,raceNumber:activeRace?.raceNumber??settings.raceNumber}).begin(race);resetAudio();syncUI();}
 function seekReplay(seconds,{end=null}={}){
  if(!replay)return;if(captureActive())stopRecording();const next=replay.seek(seconds);
  if(!replaying)liveState={race,phase,paused,finishedTime};
@@ -284,7 +286,7 @@ function restore(data){
  if(data.version>=4)next=Race.restore(nextTrack,data.race,vehicle,restoredDriver,st.boost,data.version);
  else{next=new Race(nextTrack);Object.assign(next.car,vehicle);Object.assign(next.driver,restoredDriver);next.time=vehicle.time;if(data.phase==='finished'){next.player.status='finished';next.player.finishTime=data.finishedTime;next.done=true;}}
  st.racers=next.entries.length;st.seed=next.seed;st.scenarioId=next.scenarioId??null;st.scenarioVersion=next.scenarioVersion??null;
- if(st.scenarioId){if(data.gameVersion!==GAME_VERSION||JSON.stringify(raceRules(st))!==JSON.stringify(raceRules(next.scenario.rules)))throw Error('Snapshot scenario rules mismatch');st.format='scenario';}else if(st.format==='scenario')st.format='race';
+ if(st.scenarioId){if(!compatibleScenarioVersion(data.gameVersion,next.scenarioVersion)||JSON.stringify(raceRules(st))!==JSON.stringify(raceRules(next.scenario.rules)))throw Error('Snapshot scenario rules mismatch');st.format='scenario';}else if(st.format==='scenario')st.format='race';
  const nextReplay=data.version===6&&data.replay?RaceReplay.restore(nextTrack,data.replay):null;
  const nextEpisode=data.version===6&&data.producer?.episode?restoreEpisode(data.producer.episode):null;
  const playingReplay=!!(nextReplay&&data.producer?.replaying),savedActive=data.version===6?data.producer?.activeRace??null:null;
@@ -380,14 +382,13 @@ function render(dt){
  appendRecordingFrame();
  renderCost=performance.now()-start;if(!paused&&phase==='running'&&renderSamples.length<18000)renderSamples.push(renderCost);
 }
-function tick(now){requestAnimationFrame(tick);const rawElapsed=last?Math.max(0,(now-last)/1000):1/60,elapsed=Math.min(rawElapsed,.25);last=now;fps=rawElapsed>0?1/rawElapsed:0;
+function advanceSimulation(rawElapsed){
  // Keep the finish scene and shared audio alive for the last car's coast.
  // This is a presentation clock: never step Race or append replay events here.
  if(finishHolding()&&!error&&!captureFlushCount){finishHoldElapsed=Math.min(FINISH_HOLD_SECONDS,finishHoldElapsed+Math.min(rawElapsed,MAX_FRAME_WALL_SECONDS));if(!finishHolding())finishRecordingAfterFrame();}
- if(!paused&&!error&&phase==='running'&&performanceSamples.length<18000)performanceSamples.push(rawElapsed*1000);
  let physicsElapsed=rawElapsed;
  if(!paused&&!error&&phase==='intro'){
-  const nextIntro=introTime+Math.min(rawElapsed,MAX_FRAME_WALL_SECONDS);introTime=Math.min(INTRO_END,nextIntro);const digit=countdownDigit(introTime);if(digit!==null)audio.countdown(digit);
+  const nextIntro=advanceOpeningTime(introTime,rawElapsed);introTime=Math.min(INTRO_END,nextIntro);const digit=countdownDigit(introTime);if(digit!==null)audio.countdown(digit);
   if(introTime>=TIMING_START)for(const e of race.entries)if(e.launchAt===null&&introTime-TIMING_START>=e.plannedLaunch)race.pressLaunch(e.id,e.plannedLaunch);
   if(introTime>=INTRO_END){beginRace();physicsElapsed=Math.max(0,nextIntro-INTRO_END);}
  }
@@ -402,6 +403,13 @@ function tick(now){requestAnimationFrame(tick);const rawElapsed=last?Math.max(0,
    if(race.done){finishedTime=race.time;phase='finished';paused=true;accumulator=0;finishHoldElapsed=0;if(!replaying)safely(commitRace);syncUI();break;}
   }
  }
+}
+// rAF timestamps can lag synchronous scene commands. Use the same monotonic
+// clock as launch/pause, and settle the last pending interval before pausing.
+function tick(){requestAnimationFrame(tick);const now=performance.now(),rawElapsed=last?Math.max(0,(now-last)/1000):1/60,elapsed=Math.min(rawElapsed,.25);last=now;fps=rawElapsed>0?1/rawElapsed:0;
+ if(document.hidden)return;
+ if(!paused&&!error&&phase==='running'&&performanceSamples.length<18000)performanceSamples.push(rawElapsed*1000);
+ advanceSimulation(rawElapsed);
  render(elapsed);
  if(captureStopAt!==null)stopRecording();
  if(now-lastUI>250){lastUI=now;$('speed-value').textContent=Math.round((presentedRace.entries.find(e=>e.id===shot.ids[0])??presentedRace.player).car.speed*3.6)+' km/h';$('fps-value').textContent=error?'—':Math.round(fps)+' fps';$('lap-value').textContent=timeText(race.time);$('shot-reason').textContent=shot.displayReason??shot.reason??'';$('replay-time').value=String(race.time);$('replay-position').textContent=timeText(race.time);if(phase==='finished'||paused)renderHighlights();}
@@ -414,9 +422,12 @@ $('import-file').addEventListener('change',async e=>{try{await importFile(e.targ
 for(const tab of document.querySelectorAll('[data-panel]'))tab.addEventListener('click',()=>{for(const b of document.querySelectorAll('[data-panel]'))b.setAttribute('aria-selected',String(b===tab));for(const panel of document.querySelectorAll('.tab-panel'))panel.hidden=panel.id!==tab.dataset.panel;});
 window.addEventListener('keydown',e=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement||e.ctrlKey||e.metaKey||e.altKey)return;if(e.code==='Space'&&!(e.target instanceof HTMLButtonElement)){e.preventDefault();setPause(!paused);}if(e.code==='KeyV'){const cams=['director','chase','trackside','pair','finish'];configure('camera',cams[(cams.indexOf(settings.camera)+1)%cams.length]);}});
 canvas.addEventListener('pointerdown',()=>audio.unlock());
+// A background tab freezes its game clock. Becoming visible starts a new
+// interval, so minutes away cannot become a giant catch-up burst.
+document.addEventListener('visibilitychange',()=>{if(pageVisible&&document.hidden)settleActiveTime();pageVisible=!document.hidden;last=performance.now();});
 resize();try{renderer=new Renderer(surface,track);resize();}catch(e){error=String(e.message||e);console.error(e);$('error-message').textContent='เปิดเกม 3D ไม่สำเร็จ: '+error;$('error-message').hidden=false;}
 surface.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;error='WebGL context lost';$('error-message').textContent='GPU หยุดทำงาน · บันทึกเซฟแล้วโหลดเกมใหม่';$('error-message').hidden=false;syncUI();});
 ready();register();requestAnimationFrame(tick);
-function perfSummary(){const stat=values=>{const a=[...values].sort((a,b)=>a-b);return {samples:a.length,meanMs:a.reduce((x,y)=>x+y,0)/Math.max(1,a.length),p95Ms:a[Math.floor((a.length-1)*.95)]??0,maxMs:a.at(-1)??0};};return {quality:settings.quality,frame:stat(performanceSamples),render:stat(renderSamples),clock:{...clockMetrics,remainderSeconds:accumulator,maxFrameWallSeconds:MAX_FRAME_WALL_SECONDS},over33ms:performanceSamples.filter(x=>x>33.34).length,over50ms:performanceSamples.filter(x=>x>50).length,estimatedMissed60HzFrames:performanceSamples.reduce((n,x)=>n+Math.max(0,Math.round(x/(1000/60))-1),0),renderer:renderer?.gpuInfo??null,userAgent:navigator.userAgent};}
+function perfSummary(){const stat=values=>{const a=[...values].sort((a,b)=>a-b);return {samples:a.length,meanMs:a.reduce((x,y)=>x+y,0)/Math.max(1,a.length),p95Ms:a[Math.floor((a.length-1)*.95)]??0,maxMs:a.at(-1)??0};};return {quality:settings.quality,frame:stat(performanceSamples),render:stat(renderSamples),clock:{...clockMetrics,remainderSeconds:accumulator,maxFrameWallSeconds:null,suspendedFrameWallSeconds:MAX_FRAME_WALL_SECONDS,introMaxFrameWallSeconds:MAX_OPENING_FRAME_SECONDS},over33ms:performanceSamples.filter(x=>x>33.34).length,over50ms:performanceSamples.filter(x=>x>50).length,estimatedMissed60HzFrames:performanceSamples.reduce((n,x)=>n+Math.max(0,Math.round(x/(1000/60))-1),0),renderer:renderer?.gpuInfo??null,userAgent:navigator.userAgent};}
 function captureFrameInfo(label){const feed=latestCaptureFeeds.get(label);if(!feed)return null;return {label,method:feed.method,lastPixelProof:feed.lastPixelProof??null,lastMatchedPixelProof:feed.acks.last?.pixelProof??null,acknowledgements:feed.acks.count,rawPng:(feed.confirmedFrame??feed.lastObservedFrame)?.toDataURL('image/png')??null,referencePng:feed.referenceFrame?.toDataURL('image/png')??null};}
 window.RacingDiagnostics=Object.freeze({getSnapshot:()=>snapshot(),getCaptureFrameInfo:captureFrameInfo,getCaptureFrame:label=>{const feed=latestCaptureFeeds.get(label);return (feed?.confirmedFrame??feed?.lastObservedFrame)?.toDataURL('image/png')??null;},getState:()=>({version:GAME_VERSION,aiPolicyVersion:AI_POLICY_VERSION,introDuration:INTRO_END,phase,paused,error,introTime,seed:race.seed,scenarioId:race.scenarioId??null,scenarioVersion:race.scenarioVersion??null,scenarioTitle:race.scenario?.title??null,scenarioBeat:scenarioBeat(race),trackId:track.trackId,trackVersion:track.version,autoDrive:true,replaying,recording:captureActive(),canvas:{width:canvas.width,height:canvas.height},portrait:{width:portrait.width,height:portrait.height,layout:portraitLayout},race:{playerHp:race.player.hp,time:race.time,count:race.entries.length,done:race.done,rendered:renderer?.racerDrawCount??0,entries:race.rank().map(e=>({id:e.id,racerId:e.racerId,number:e.number,name:e.name,color:e.color,skill:racerSkill(physicsRules.intensity,e.skill),skillOffset:e.skill,style:e.style,status:e.status,finishTime:e.finishTime,grid:e.grid,roadId:e.car.roadId,speed:e.car.speed,progress:e.car.progress,telemetry:e.telemetry}))},car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,s:car.s,height:car.y,roadId:car.roadId,airborne:car.airborne},shot:{...shot},events:replay?.events.length??0,highlights:replay?.highlights()??[],episode:episode?{format:episode.format,results:episode.results.length,standings:episodeStandings(episode)}:null,downloads:downloads.map(({url,mapUrl,nativeUrl,...d})=>d),gpu:!!renderer&&!error,registered,fps,presentation:{version:FINISH_RUNOUT_VERSION,postFinishSeconds:finishPresentationSeconds(),holdingFinish:finishHolding(),entries:presentedRace.entries.map(e=>({id:e.id,name:e.name,number:e.number,finishRunout:!!e.finishRunout,parked:!!e.finishParked,parkingPlanned:!!e.finishParkingPlanned,parkingIssue:e.finishParkingBlocked??null,crossingRecovery:e.finishCrossingRecovery??[],parkingBay:e.parkingBay??null,x:e.car.x,y:e.car.y,z:e.car.z,speed:e.car.speed,finishTime:e.finishTime}))},camera:renderer?.lastView?{eye:renderer.lastView.eye,target:renderer.lastView.target,fov:renderer.lastView.fov,mode:renderer.lastView.mode,mounted:!!renderer.lastView.mounted,worldFixed:!!renderer.lastView.worldFixed,sceneId:renderer.lastView.sceneId??null,cameraId:renderer.lastView.cameraId??null,introStage:renderer.lastView.introStage??null,introTitle:renderer.lastView.introTitle??null,introCaption:renderer.lastView.introCaption??null,cinematicTracking:!!renderer.lastView.cinematicTracking,finishStage:renderer.lastView.finishStage??null,finishPhase:renderer.lastView.finishPhase??null,readableIds:renderer.lastView.readableIds??[],maximumBodyWidth:renderer.lastView.maximumBodyWidth??0,sceneStation:renderer.lastView.sceneStation??null,sceneVisibleIds:renderer.lastView.sceneVisibleIds??[],hudIds:shot.ids,ids:renderer.lastView.ids,visibleIds:renderer.lastView.visibleIds??renderer.lastView.ids,offscreenIds:renderer.lastView.offscreenIds??[],framingReason:renderer.lastView.framingReason??null,cut:renderer.lastView.cameraCut,transitioning:renderer.lastView.transitioning}:null,world:renderer?.worldStats??null,renderStats:renderer?.renderStats??null,motion:renderer?.motionStats??null,audio:audio.mixStats??null,performance:perfSummary()})});

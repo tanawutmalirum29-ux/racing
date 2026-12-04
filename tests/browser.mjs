@@ -228,10 +228,15 @@ try{
   await page.evaluate(s=>window.__registered.snapshot.restore(s),eightCars);await control('quality',quality);await control('camera','director');
   await page.locator('#replay-time').evaluate((el,value)=>{el.value=String(value);el.dispatchEvent(new Event('input',{bubbles:true}));},15);
   const started=Date.now();await control('start');await page.waitForTimeout(8000);await control('pause',true);
-  const measured=await state();assert.equal(measured.race.count,8);assert.ok(measured.performance.frame.samples>0,'sustained eight-car run must render frames');
+  const measured=await state();
+  // Save the failing sample too: the original gate lost precisely the quality
+  // and dropped-time diagnostics needed to distinguish a stall from a pause.
+  report.eightCarPerformance.push({quality,seed:91,trackId:measured.trackId,wallSeconds:(Date.now()-started)/1000,simulationStart:15,simulationEnd:measured.race.time,phase:measured.phase,paused:measured.paused,error:measured.error,visible:await page.evaluate(()=>!document.hidden),...measured.performance});
+  writeFileSync('artifacts/eight-car-frame-performance.json',JSON.stringify({environment:report.environment,samples:report.eightCarPerformance},null,2));
+  assert.equal(measured.race.count,8);assert.ok(measured.performance.frame.samples>0,'sustained eight-car run must render frames');
   const clock=measured.performance.clock;assert.ok(Math.abs(clock.simulationSeconds-clock.acceptedWallSeconds)<1/120+.001,'slow rendering must preserve accepted wall-clock time');
   assert.ok(Math.abs(measured.race.time-15-clock.simulationSeconds)<1/120+.001);assert.ok(clock.simulationSeconds>4,'eight wall seconds must not become a sub-second race');
-  report.eightCarPerformance.push({quality,seed:91,trackId:measured.trackId,wallSeconds:(Date.now()-started)/1000,simulationStart:15,simulationEnd:measured.race.time,...measured.performance});
+  assert.equal(clock.droppedWallSeconds,0,'a visible renderer stall is not a suspended tab');
  }
  writeFileSync('artifacts/eight-car-frame-performance.json',JSON.stringify({environment:report.environment,note:'Eight real wall-clock seconds per quality on the renderer identified below. Missed60HzFrames is an estimate from frame intervals, not a browser presentation-counter reading. This is not a physical-device benchmark.',samples:report.eightCarPerformance},null,2));check('Sustained eight-car frame timing and frame-drop estimates at every quality');
  await checkPresentation(page);check('Presentation and eight-car audio probes');
