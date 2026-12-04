@@ -212,7 +212,12 @@ export class StoryDirector {
    if(clearRoad(entries)&&readable&&beforeTime(now,this.shot.holdUntil))return this.frame(race);
    this.lastTrackingEnd=now;this.shot={ids:entries.map(entry=>entry.id),mode:'trackside',startedAt:now,holdUntil:0};this.observation=null;return null;
   }
-  if(!beat||!['side','pair','chase'].includes(beat.camera)||this.trackingBeats.has(beat.id)||beforeTime(now-this.lastTrackingEnd,MINIMUM_FIELD_HOLD_SECONDS)||beforeTime(now-(this.shot.startedAt??0),minimumFieldHold(race,this.shot)))return null;
+  // The tunnel receiver may hold trailing cars longer, but the final duel
+  // receives directly once both leaders clear the roof and the shot has
+  // had its normal minimum dwell. Waiting for its extended field hold can
+  // insert an empty portal shot and spend the whole remaining run-in there.
+  const fieldHold=beat?.id==='final-sprint'&&this.shot.cameraId==='tunnel-duel'?MINIMUM_FIELD_HOLD_SECONDS:minimumFieldHold(race,this.shot);
+  if(!beat||!['side','pair','chase'].includes(beat.camera)||this.trackingBeats.has(beat.id)||beforeTime(now-this.lastTrackingEnd,MINIMUM_FIELD_HOLD_SECONDS)||beforeTime(now-(this.shot.startedAt??0),fieldHold))return null;
   // The jump is GOLDEN's close-up. The adjacent fixed bridge shot explains
   // the other route; stretching one moving lens across both hid the jump.
   const featured=beat.id==='bridge-attack'?beat.ids.slice(0,1):beat.ids;

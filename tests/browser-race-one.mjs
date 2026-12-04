@@ -185,6 +185,14 @@ try{
  const moving=proof.frames.filter(f=>f.phase==='running'&&f.camera?.cinematicTracking),fixed=proof.frames.filter(f=>f.phase==='running'&&f.camera?.worldFixed&&f.raceTime>5);
  const movingGroups=moving.reduce((groups,frame)=>{(groups[frame.camera.sceneId]??=[]).push(frame);return groups;},{}),motion=Object.entries(movingGroups).map(([id,frames])=>({id,count:frames.length,distance:Math.hypot(...frames.at(-1).camera.eye.map((v,i)=>v-frames[0].camera.eye[i])),lensDrift:Math.max(...frames.map(f=>Math.abs(f.camera.fov-frames[0].camera.fov)))}));
  check('Mixed broadcast actually includes moving car shots and fixed road receivers with steady lenses',moving.length>=3&&fixed.length>=3&&motion.some(m=>m.count>=2&&m.distance>1)&&motion.every(m=>m.lensDrift<1e-8),{movingFrames:moving.length,fixedFrames:fixed.length,motion});
+ const lastPass=actualLeaders.at(-1),finalRivals=actualLeaders.slice(-2).map(event=>event.id),duel=moving.filter(frame=>frame.shot.beatId==='final-sprint');
+ const beforePass=proof.frames.findLast(frame=>frame.phase==='running'&&frame.raceTime<lastPass.time),afterPass=proof.frames.find(frame=>frame.phase==='running'&&frame.raceTime>=lastPass.time),line=proof.frames.find(frame=>frame.phase==='running'&&frame.camera?.cameraId==='finish-all');
+ const beforeCrossing=proof.frames.findLast(frame=>frame.raceTime<finish[0].time),firstCrossing=proof.frames.find(frame=>frame.finished.some(entry=>entry.id===finish[0].id));
+ const readableRivals=frame=>frame&&finalRivals.every(id=>frame.camera?.readableIds?.includes(id));
+ check('The actual final duel keeps both rivals readable through the last pass and a timely finish handoff',
+  duel.length>=2&&duel.every(readableRivals)&&beforePass?.shot.beatId==='final-sprint'&&readableRivals(beforePass)&&readableRivals(afterPass)&&
+  line&&line.raceTime-duel[0].raceTime>=3-1e-7&&line.raceTime>lastPass.time&&beforeCrossing&&firstCrossing&&line.index<=firstCrossing.index&&firstCrossing.raceTime-beforeCrossing.raceTime<=1.1,
+  {rivals:finalRivals,lastPass,duelFrames:duel.map(frame=>({index:frame.index,time:frame.raceTime,readableIds:frame.camera.readableIds})),beforePass:beforePass?.index,afterPass:afterPass?.index,lineTime:line?.raceTime,crossingBracket:[beforeCrossing?.raceTime,firstCrossing?.raceTime]});
  const coast=proof.frames[report.keyframes['last-coast']?.frameIndex],parked=coast?.poses??[];
  check('All eight cars coast into unique bays before results while the official finish clock stays fixed',
   coast&&coast.postFinishSeconds===FINISH_HOLD_SECONDS&&coast.raceTime===expected.time&&!coast.resultCard&&parked.length===8&&new Set(parked.map(e=>e.parkingBay?.index)).size===8&&parked.every(e=>e.parked&&e.speed===0&&Math.hypot(e.x-e.parkingBay.x,e.z-e.parkingBay.z)<.05),{poses:parked,postFinishSeconds:coast?.postFinishSeconds});

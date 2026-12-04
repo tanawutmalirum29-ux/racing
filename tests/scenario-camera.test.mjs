@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {Track,DT} from '../game/physics.mjs';
 import {Race} from '../game/race.mjs';
 import {StoryDirector,openingShot} from '../game/story-director.mjs';
 import {buildCity,buildCar,carPose,CameraRig,broadcastCamera,cameraShotKey,introCamera} from '../game/renderer.mjs';
+import {bindSceneSubjects} from '../game/scene-subjects.mjs';
 
 const mesh=buildCar().body.a,min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
 for(let i=0;i<mesh.length;i+=11)for(let axis=0;axis<3;axis++){min[axis]=Math.min(min[axis],mesh[i+axis]);max[axis]=Math.max(max[axis],mesh[i+axis]);}
@@ -76,4 +78,40 @@ test('Race One mixes road receivers with restrained rail duels and preserves the
  assert.deepEqual(results[0].finishTimes,results[1].finishTimes,'camera sampling never changes the authored competition');
  assert.deepEqual(results[0].spans.map(span=>span.id),results[1].spans.map(span=>span.id),'the same story beats survive frame-rate changes');
  for(let i=0;i<results[0].spans.length;i++)assert.ok(Math.abs(results[0].spans[i].time-results[1].spans[i].time)<=1/30+1e-7,`${results[0].spans[i].id} cut timing must agree within one 30 Hz frame`);
+});
+
+test('the actual CI137 render cadence keeps the final duel readable before receiving the line',()=>{
+ const {renderTicks}=JSON.parse(readFileSync(new URL('./fixtures/race-one-ci137-render-ticks.json',import.meta.url),'utf8'));
+ const track=new Track(),race=new Race(track).resetScenario(),director=new StoryDirector(),rig=new CameraRig(),obstacles=buildCity(track,'low').cameraOccluders;
+ const frames=[],cuts=[];let tick=0,lastRender=0,key=null,preset=null,leader=null,lastPass=null,previous=null;
+ race.start(true);
+ for(const renderTick of renderTicks){
+  while(tick<renderTick){
+   race.step(DT,race.scenario.rules);tick++;
+   const next=race.rank()[0].id;if(leader!==null&&next!==leader)lastPass={time:race.time,ids:[leader,next]};leader=next;
+  }
+  const dt=(renderTick-lastRender)*DT;lastRender=renderTick;
+  const state=JSON.stringify(race.save()),shot=director.update(race,Math.min(.25,dt),[],race.scenario.rules),next=cameraShotKey(shot);
+  if(next!==key){key=next;preset=null;cuts.push({time:race.time,cameraId:shot.cameraId});}
+  const desired=broadcastCamera(track,race.entries,{...shot,avoidancePreset:preset},16/9,obstacles);if(desired.obstructionAvoided)preset=desired.avoidancePreset;
+  const view=rig.update(desired,track,race.entries,Math.min(.25,dt),16/9,{key,obstacles});director.observe(bindSceneSubjects(race.entries,shot,view).view,race);
+  const widths=Object.fromEntries(race.entries.map(entry=>[entry.id,view.sceneVisibleIds.includes(entry.id)?bodyWidth(view,entry.car):0]));
+  frames.push({time:race.time,beatId:shot.beatId,finish:!!shot.finishSession,widths});
+  if(shot.beatId==='final-sprint'){
+   assert.ok(shot.ids.every(id=>widths[id]>=80),'both final rivals must stay large enough to read their battle');
+   if(previous?.sceneId===view.sceneId)assert.ok(aimAngle(previous,view)/dt<45,'the final rail remains calm at irregular cadence');
+  }
+  assert.equal(JSON.stringify(race.save()),state,'the native cadence programme cannot change the competition');previous=view;
+ }
+ const finalCut=cuts.findIndex(cut=>cut.cameraId==='follow-final-sprint');
+ assert.ok(finalCut>0,'receive the final duel directly instead of spending its run-in on an intermediate portal view');
+ assert.equal(cuts[finalCut-1].cameraId,'tunnel-duel');
+ assert.ok(cuts[finalCut].time-cuts[finalCut-1].time>=3,'give the tunnel scene its normal minimum dwell');
+ assert.equal(cuts[finalCut+1].cameraId,'finish-all');
+ assert.ok(cuts[finalCut+1].time-cuts[finalCut].time>=3,'hold the duel long enough to follow its changing order');
+ const before=frames.findLast(frame=>frame.time<lastPass.time),after=frames.find(frame=>frame.time>=lastPass.time);
+ assert.equal(before.beatId,'final-sprint','the final observed lead change must be set up in the actual close duel');
+ assert.ok(lastPass.ids.every(id=>before.widths[id]>=80&&after.widths[id]>=48),'both real protagonists stay readable across the final pass and line handoff');
+ const firstLine=frames.find(frame=>frame.finish),firstFinish=Math.min(...race.entries.map(entry=>entry.finishTime));
+ assert.ok(firstLine.time>lastPass.time&&firstLine.time<firstFinish,'receive the line after the pass and before the first physical crossing');
 });

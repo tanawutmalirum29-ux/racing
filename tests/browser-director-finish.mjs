@@ -228,7 +228,7 @@ try{
   const mapping=JSON.parse(readFileSync(join(output,mapFile),'utf8'));
   const nativeFile=mapping.tailNormalization?.status==='trimmed'?await download(`#downloads article:nth-child(${index+1}) .native-recording-download`):null;
   assert.equal(mapping.file,videoFile);assert.equal(mapping.gameVersion,GAME_VERSION);assert.equal(mapping.presentationVersion,GAME_VERSION);assert.equal(mapping.seed,3);
-  assert.equal(mapping.captureStartup.ready,true);assert.equal(mapping.captureStartup.initialRaceTime,start);assert.equal(mapping.captureStartup.feeds.length,2);
+  assert.equal(mapping.captureStartup.ready,true);assert.ok(Math.abs(mapping.captureStartup.initialRaceTime-start)<1e-9);assert.equal(mapping.captureStartup.feeds.length,2);
   assert.ok(mapping.captureStartup.launchAtMediaTime>0&&mapping.captureStartup.launchAtMediaTime<mapping.mediaDuration);
   for(const frame of mapping.frames.filter(frame=>frame.mediaTime<mapping.captureStartup.launchAtMediaTime))assert.ok(Math.abs(frame.raceTime-start)<DT/2,'the real preparation prefix remains in the media map without advancing the race');
   assert.equal(mapping.captureFlush.confirmed,true);assert.equal(mapping.captureFlush.pixelProof?.matched,true);assert.ok(Math.abs(mapping.captureFlush.finalRaceTime-end)<DT/2);
