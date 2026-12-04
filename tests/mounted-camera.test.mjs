@@ -6,7 +6,7 @@ import {Race} from '../game/race.mjs';
 import {RaceReplay} from '../game/replay.mjs';
 import {StoryDirector,scenicCameraPlan,cameraStations} from '../game/story-director.mjs';
 import {finishRunoutView,FINISH_HOLD_SECONDS} from '../game/finish-runout.mjs';
-import {CameraRig,broadcastCamera,buildCity,cameraShotKey,racersObstructed,tunnelExposure} from '../game/renderer.mjs';
+import {Camera,CameraRig,frameCamera,broadcastCamera,buildCity,cameraShotKey,racersObstructed,tunnelExposure} from '../game/renderer.mjs';
 import {bindSceneSubjects} from '../game/scene-subjects.mjs';
 import {bodyInFrame,tunnelTriangles,tunnelRayHit} from './tunnel-camera-fixture.mjs';
 
@@ -81,6 +81,26 @@ test('mount solutions do not depend on selected HUD car, render cadence or calle
   const shot={scenic:true,id:`test:${anchor.id}`,mode:anchor.kind==='finish'?'finish':'trackside',cameraId:anchor.id,sceneRange:scenicCameraPlan(track,anchor),ids:[0]},a=broadcastCamera(track,race.entries,shot,16/9,obstacles),b=broadcastCamera(track,[...race.entries].reverse(),{...shot,ids:[7,3]},16/9,obstacles);
   assert.deepEqual(a.eye,b.eye);assert.deepEqual(a.target,b.target);assert.equal(a.fov,b.fov);assert.equal(a.sceneStation,b.sceneStation);
   for(const dt of [1/60,.25,1/15]){const rig=new CameraRig();for(let i=0;i<4;i++){const v=rig.update(i%2?a:b,track,race.entries,dt,16/9,{key:shot.id,obstacles});assert.deepEqual(v.eye,a.eye);assert.deepEqual(v.target,a.target);assert.equal(v.cameraCut,i===0);}}
+ }
+});
+
+test('Neon jump and hairpin receivers stay readable without rapid mount swaps on the reported alternative grids',()=>{
+ const track=new Track(),obstacles=buildCity(track,'low').cameraOccluders;
+ for(const [seed,intensity] of [[91,.7],[307,.86]]){
+  const race=new Race(track).reset(8,seed,intensity),director=new StoryDirector(),rig=new CameraRig(),moving=new Camera(),localRules={...rules,intensity};
+  let lastCut=-Infinity,hairpinEye=null,hairpinFrames=0,descentFrames=0;race.start(true);
+  for(let tick=1;race.time<42;tick++){
+   race.step(DT,localRules);if(tick%12)continue;
+   const shot=director.update(race,.1,[],localRules),focus=race.entries.find(e=>e.id===shot.ids[0]).car;
+   const desired=shot.scenic?broadcastCamera(track,race.entries,shot,16/9,obstacles):frameCamera({...moving.update(focus,track,.1,'chase'),mode:'chase',ids:shot.ids},race.entries);
+   const view=rig.update(desired,track,race.entries,.1,16/9,{key:cameraShotKey(shot),obstacles});director.observe(view,race);
+   if(view.cameraCut){if(race.time>=29&&shot.scenic)assert.ok(race.time-lastCut>=.399,`seed${seed}: receiving cameras cut again after${(race.time-lastCut).toFixed(3)}s at${race.time.toFixed(3)}s`);lastCut=race.time;}
+   if(race.time<29||!shot.scenic)continue;
+   assert.ok(view.sceneVisibleIds.length,`seed${seed}: empty ${shot.cameraId}`);assert.ok(view.maximumBodyWidth>=.025,'at least one complete car remains readable in the master');
+   if(shot.cameraId==='relay-1370')descentFrames++;
+   if(shot.cameraId==='hairpin-merge'){hairpinFrames++;assert.equal(view.mountPreset,'hairpin-inboard-tower');hairpinEye??=view.eye;assert.deepEqual(view.eye,hairpinEye,'the surveyed hairpin tower keeps its optical position through both routes');}
+  }
+  assert.ok(hairpinFrames>10&&descentFrames>10,'exercise the actual descents and both branch routes');
  }
 });
 

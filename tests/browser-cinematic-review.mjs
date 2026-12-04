@@ -6,6 +6,7 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import {cpus,platform} from 'node:os';
 import {Track,DT} from '../game/physics.mjs';
 import {Race} from '../game/race.mjs';
@@ -112,10 +113,18 @@ try{
   const review=window.__cinematic;window.__registered.scene.controls.find(control=>control.id==='pause').apply(true);review.recording=false;
   await new Promise((resolve,reject)=>{review.recorder.addEventListener('stop',resolve,{once:true});review.recorder.addEventListener('error',reject,{once:true});review.recorder.stop();});
   const audioTracks=review.stream.getAudioTracks().length;review.stream.getTracks().forEach(track=>track.stop());
-  const blob=new Blob(review.chunks,{type:review.recorder.mimeType}),data=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(blob);});
+  const blob=new Blob(review.chunks,{type:review.recorder.mimeType}),data=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(';base64,')[1]);reader.readAsDataURL(blob);});
   return {data,bytes:blob.size,mime:review.recorder.mimeType,audioTracks,frames:review.liveFrames};
  });
- writeFileSync(`${output}/actual-opening.webm`,Buffer.from(clip.data,'base64'));delete clip.data;report.actualOpening={file:'actual-opening.webm',...clip};persist();
+ const clipBytes=Buffer.from(clip.data,'base64');
+ assert.equal(clipBytes.length,clip.bytes,'the saved opening must contain the entire recorded Blob, including a MIME type with codec commas');
+ assert.equal(clipBytes.subarray(0,4).toString('hex'),'1a45dfa3','the saved opening has a real WebM EBML header');
+ writeFileSync(`${output}/actual-opening.webm`,clipBytes);delete clip.data;
+ const decoded=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=codec_type,width,height,nb_read_frames','-of','json',`${output}/actual-opening.webm`],{encoding:'utf8'}));
+ const video=decoded.streams.find(stream=>stream.codec_type==='video'),audio=decoded.streams.find(stream=>stream.codec_type==='audio');
+ assert.ok(video&&Number(video.nb_read_frames)>=8,'the written opening must decode actual video frames');
+ assert.equal(video.width,1920);assert.equal(video.height,1080);assert.ok(audio&&Number(audio.nb_read_frames)>0,'the written opening must decode game audio');
+ report.actualOpening={file:'actual-opening.webm',...clip,decoded};persist();
  assert.ok(clip.bytes>10000);assert.equal(clip.audioTracks,1,'the review clip includes the real game audio stream');
  const introFrames=clip.frames.filter(frame=>frame.phase==='intro');assert.ok(introFrames.length>=8);assert.ok(introFrames.at(-1).introTime>=9.7);assert.ok(introFrames.every(frame=>frame.raceTime===0));
  assert.deepEqual([...new Set(introFrames.map(frame=>frame.introStage))],['map','grid','focus']);assert.ok(clip.frames.some(frame=>frame.phase==='running'));

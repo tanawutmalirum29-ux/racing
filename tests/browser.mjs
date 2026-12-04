@@ -91,10 +91,21 @@ try{
  await page.addInitScript(()=>{window.SimVerse={register(r){window.__registered=r;}};});
  await page.goto(new URL('/game/',process.env.RACING_BASE_URL??'http://127.0.0.1:8000').href,{waitUntil:'load'});
  await page.waitForFunction(()=>window.RacingDiagnostics?.getState().gpu,undefined,{timeout:90000,polling:250});
- let s=await state();assert.equal(s.version,GAME_VERSION);assert.equal(s.seed,3);assert.equal(s.race.count,8);assert.equal(s.race.rendered,8);assert.equal(s.autoDrive,true);assert.deepEqual(s.canvas,{width:1920,height:1080});assert.equal(s.registered,true);
+ let s=await state();assert.equal(s.version,GAME_VERSION);assert.equal(s.seed,3);assert.equal(s.race.count,8);assert.equal(s.camera.introStage,'map');assert.equal(s.autoDrive,true);assert.deepEqual(s.canvas,{width:1920,height:1080});assert.equal(s.registered,true);
  assert.equal(await page.locator('#autoDrive').count(),0);assert.equal(await page.evaluate(()=>window.__registered.scene.controls.some(c=>c.id==='autoDrive')),false);
  check('All-AI producer startup and SimVerse registration',{seed:s.seed});
  await page.screenshot({path:'artifacts/producer-studio.png',fullPage:true});
+ // The ready view now surveys the map, so distant grid cars may be culled.
+ // Verify all eight rendered models at the settled grid shot instead, without
+ // advancing the competitive race or leaving the producer in a test state.
+ const gridOpening=await page.evaluate(async()=>{
+  const reg=window.__registered,saved=reg.snapshot.save();
+  reg.snapshot.restore({...saved,phase:'intro',introTime:9.4});await new Promise(requestAnimationFrame);
+  const grid=window.RacingDiagnostics.getState();reg.snapshot.restore(saved);await new Promise(requestAnimationFrame);
+  return {count:grid.race.count,rendered:grid.race.rendered,time:grid.race.time,stage:grid.camera.introStage,unchanged:JSON.stringify(reg.snapshot.save().race)===JSON.stringify(saved.race)};
+ });
+ assert.equal(gridOpening.count,8);assert.equal(gridOpening.rendered,8);assert.equal(gridOpening.time,0);assert.equal(gridOpening.stage,'focus');assert.equal(gridOpening.unchanged,true);
+ check('Map-first startup settles on all eight rendered grid cars before the clock starts',gridOpening);
  const deterministic=await page.evaluate(()=>{const reg=window.__registered,before=reg.snapshot.save();reg.scene.controls.find(c=>c.id==='camera').apply('side');reg.scene.controls.find(c=>c.id==='quality').apply('low');reg.recording.prepareRestart();const after=reg.snapshot.save();return {before:{seed:before.race.seed,race:before.race,vehicle:before.vehicle,driver:before.driver},after:{seed:after.race.seed,race:after.race,vehicle:after.vehicle,driver:after.driver},audioTracks:reg.audioStream.getAudioTracks().length,schema:reg.snapshot.schema};});
  assert.deepEqual(deterministic.after,deterministic.before);assert.equal(deterministic.audioTracks,1);assert.equal(deterministic.schema,'racing.phase01.v3');check('Camera, quality and prepareRestart preserve seeded physics and shared capture audio');
  for(const size of [{width:390,height:844},{width:844,height:390},{width:1024,height:768}]){await page.setViewportSize(size);const b=await page.locator('#game').boundingBox();assert.ok(b&&b.width>0&&b.height>0);assert.ok(Math.abs(b.width/b.height-16/9)<.025);assert.deepEqual((await state()).canvas,{width:1920,height:1080});}

@@ -79,16 +79,23 @@ export function renderCityArchitecture(mesh,track,quality,layout){
    mesh.cameraOccluders.push({center:P(u,(base+top)/2,v),half:[bw/2,(top-base)/2,bd/2],yaw,kind:'city-architecture'});
    // Continuous floor structure and coherent glazing bays give every facade a
    // scale. Large quality tiers add individual rooms, never different buildings.
-   const step=detailed?3.8:level===0?13.3:7.6,bay=detailed?3.6:level===0?9:6.8;
+   // Keep a believable floor rhythm on mobile. Coarse thirteen-metre rows
+   // turned nearby towers into blank boxes in the actual opening frames.
+   // Group adjacent rooms into wider glazing bays rather than deleting floors.
+   const nearbyLow=level===0&&building.roadDistance<80;
+   const step=detailed||nearbyLow?3.8:7.6,bay=detailed?3.6:level===0?10.8:6.8;
    if(windows)for(let y=base+2.2;y<top-1.3;y+=step)for(const side of [-1,1]){
-    const wy=Math.min(detailed?2.0:3.7,top-y-.4),hh=.13;
+    const wy=Math.min(detailed||level===0?2.0:3.7,top-y-.4),hh=level===0?.17:.13;
     for(const axis of [0,1]){
      const extent=axis?bd:bw,plane=side*((axis?bw:bd)/2+.026),usable=extent-2*cut-.7,columns=Math.max(1,Math.floor(usable/bay)),spacing=usable/columns;
      const Q=(along,yy)=>axis?[u+plane,yy,v+along]:[u+along,yy,v+plane],start=-usable/2,normal=axis?[side,0,0]:[0,0,side];
-     if(detailed||y===base+2.2)face(Q(start,y+wy/2+.16),Q(start+usable,y+wy/2+.16),Q(start+usable,y+wy/2+.16+hh),Q(start,y+wy/2+.16+hh),frame,normal);
+     if(detailed||nearbyLow||y===base+2.2)face(Q(start,y+wy/2+.16),Q(start+usable,y+wy/2+.16),Q(start+usable,y+wy/2+.16+hh),Q(start,y+wy/2+.16+hh),frame,normal);
      const rowLit=random()>.20;
      for(let k=0;k<columns;k++){
       const at=start+(k+.5)*spacing,ww=spacing*(kind==='residential'?.59:.83),r=random(),mat=rowLit&&r>.37?(variant%3===0||r>.79?warm:cool):glazing;
+      // Unlit office bays already share the glass wall's exact material. Their
+      // redundant overlay is traded for visible floor bands at the low tier.
+      if(level===0&&material===glazing&&mat===glazing)continue;
       face(Q(at-ww/2,y-wy/2),Q(at+ww/2,y-wy/2),Q(at+ww/2,y+wy/2),Q(at-ww/2,y+wy/2),mat,normal);stats.facadePanels++;
       if(detailed&&kind==='office'&&k%2===0)face(Q(at-.035,y-wy/2),Q(at+.035,y-wy/2),Q(at+.035,y+wy/2),Q(at-.035,y+wy/2),frame,normal);
      }

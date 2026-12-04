@@ -1095,6 +1095,13 @@ function receivingGroup(entries,range,shot){
 }
 function receiverMount(track,anchor,range,aspect,obstacles,entries,shot){
  const group=receivingGroup(entries,range,shot);if(!group.length)return sceneMount(track,anchor,range,aspect,obstacles);
+ if(track.trackId==='neon-rush'&&anchor.id==='hairpin-merge'){
+  // Surveyed against the full main/inside-cut trajectories at 60 Hz: the
+  // inboard tower clears both lamp rows and retains >10 m horizontal stand-off
+  // through the bend. Its optical position never changes with branch choice.
+  const station=1490,p=track.at(station),aim=track.at(1530);
+  return {eye:groundPoint(p,-8,36),target:groundPoint(aim,0,.9),fov:36*Math.PI/180,sceneStation:station,sceneRange:range,coverage:1,mountPreset:'hairpin-inboard-tower'};
+ }
  const first=group[0],clock=first.car.time??0,key=`${shot.id}:${aspect}`,source=entries[0]?.car;
  let cache=receiverMounts.get(track);if(!cache){cache=new Map();receiverMounts.set(track,cache);}
  let previous=cache.get(key);if(previous&&(previous.source!==source||previous.obstacles!==obstacles||clock<previous.clock))previous=null;
@@ -1144,7 +1151,7 @@ function panMountedScene(mount,track,entries,shot,aspect,obstacles){
    const last=finished[0],t=cinematicEase((elapsed-(mount.mountPreset==='finish-parking'?1.2:0))/2.4),follow=[last.car.x,last.car.y+.9,last.car.z];
    // Keep the line readable through the actual last crossing, then lead the
    // final car into the runout before widening towards the parked field.
-   const lineAim=mount.mountPreset==='finish-parking'?mount.target:groundPoint(track.at(8),0,.9);target=lineAim.map((v,i)=>lerp(v,follow[i],t));phase=elapsed<3.6?'last-runout':'parked';
+   const lineAim=mount.mountPreset==='finish-parking'?follow:groundPoint(track.at(8),0,.9);target=lineAim.map((v,i)=>lerp(v,follow[i],t));phase=elapsed<3.6?'last-runout':'parked';
    if(elapsed>3.6){const parked=finished.reduce((p,e)=>add(p,[e.car.x,e.car.y+.9,e.car.z]),[0,0,0]).map(v=>v/finished.length),reveal=cinematicEase((elapsed-3.6)/2);target=target.map((v,i)=>lerp(v,parked[i],reveal));}
   }
   const relevant=entries.filter(e=>(e.status==='active'||e.status==='ghost')?e.car.s>=track.length-125:e.status==='finished'&&((pending.length>0&&(shot.presentationTime??e.finishTime)-e.finishTime<1.2)||!pending.length&&(elapsed<3.6?e===finished[0]:true)));
@@ -1156,7 +1163,7 @@ function panMountedScene(mount,track,entries,shot,aspect,obstacles){
    return {...mount,target:groundPoint(track.at(lerp(40,45,reveal)),0,.85),fov:22*Math.PI/180,panMounted:true,panIds:[],finishPhase:phase,finishStage:'crossing'};
   }
   const points=relevant.flatMap(e=>sceneBodyPoints(e.car));
-  const base=mount.mountPreset==='finish-parking'?24:track.trackId==='terrace-switchback'?22:track.trackId==='neon-rush'?22:11;
+  const base=mount.mountPreset==='finish-parking'?(elapsed<3.6?12:24):track.trackId==='terrace-switchback'?22:track.trackId==='neon-rush'?22:11;
   const needed=points.length?sceneLens(mount.eye,target,points,aspect,base):base*Math.PI/180;
   return {...mount,target,fov:Math.max(base*Math.PI/180,Math.min(78*Math.PI/180,Number.isFinite(needed)?needed:mount.fov)),panMounted:true,panIds:relevant.map(e=>e.id),finishPhase:phase,finishStage:pending.length||elapsed<1.2?'crossing':'parking'};
  }
