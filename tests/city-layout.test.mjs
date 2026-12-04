@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Track} from '../game/physics.mjs';
-import {buildCity} from '../game/renderer.mjs';
-import {cityLayout,footprintCorners} from '../game/city-layout.mjs';
+import {buildCity,splitWorld,QUALITY} from '../game/renderer.mjs';
+import {cityLayout,footprintCorners,CITY_DISTRICTS} from '../game/city-layout.mjs';
 import {renderCityStreets} from '../game/city-scenery.mjs';
 import {finishParkingBay,FINISH_PARKING} from '../game/finish-parking.mjs';
 
@@ -96,4 +96,57 @@ test('architecture silhouettes and parking positions are identical across qualit
    assert.ok(bays[i].offset-bays[i].width/2>t.at(bays[i].station).width/2+2,'classified cars stop entirely beside the racing lanes');
   }
  }
+});
+
+test('authored districts, public spaces, trees and distant skyline leave every course and reserved parcel clear',()=>{
+ assert.deepEqual([...new Set(layout.buildings.map(b=>b.district))].sort(),[...CITY_DISTRICTS].sort());
+ assert.deepEqual(layout.buildings.filter(b=>b.landmark).map(b=>b.landmark).sort(),['brickworks','civic-lantern','clock-tower','curved-tower','quay-hall','split-crown']);
+ assert.ok(layout.publicSpaces.length>100);assert.ok(layout.trees.length>=140);assert.ok(layout.quays.length>=30);
+ assert.equal(new Set(layout.publicSpaces.map(p=>p.kind)).size,5);
+ // Scenery tests use independent polygon clipping and dense boundary samples,
+ // not the planner's SAT function. A canopy has the same obligation as a wall.
+ for(const part of [...layout.publicSpaces,...layout.quays,...layout.trees,...layout.background]){
+  const corners=footprintCorners(part.footprint);
+  for(const b of layout.buildings)assert.ok(overlapArea(corners,footprintCorners(b.footprint))<1e-6,'public space/canopy/skyline cannot overlap a building');
+  for(const reserved of layout.reservations)assert.ok(overlapArea(corners,footprintCorners(reserved))<1e-6,'full parking and camera venue stays clear');
+  for(let i=0;i<corners.length;i++)for(let j=0;j<=8;j++){
+   const a=corners[i],b=corners[(i+1)%corners.length],p=[a[0]+(b[0]-a[0])*j/8,a[1]+(b[1]-a[1])*j/8],road=track.nearestRoad(...p);
+   assert.ok(road.distance-road.width/2>1.5,'all scenery footprint edges clear both main and shortcut ribbons');
+   for(const street of layout.streets)assert.ok(lineDistance(p,street.a,street.b)>street.width/2+.4,'landscaping cannot cover a local street');
+  }
+ }
+ for(let i=0;i<layout.trees.length;i++)for(const other of layout.trees.slice(i+1))assert.ok(overlapArea(footprintCorners(layout.trees[i].footprint),footprintCorners(other.footprint))<1e-6,'neighbouring crowns retain their spacing');
+ for(const id of ['saltline-speedway','terrace-switchback']){
+  const t=new Track(id),plan=cityLayout(t);
+  for(const b of plan.background){
+   const corners=footprintCorners(b.footprint);
+   for(const reserved of plan.reservations)assert.ok(overlapArea(corners,footprintCorners(reserved))<1e-6);
+   for(let i=0;i<corners.length;i++)for(let j=0;j<=8;j++){
+    const a=corners[i],c=corners[(i+1)%corners.length],p=[a[0]+(c[0]-a[0])*j/8,a[1]+(c[1]-a[1])*j/8],road=t.nearestRoad(...p);
+    assert.ok(road.distance-road.width/2>1.5,`${id}: the background generator also excludes its outer course`);
+   }
+  }
+ }
+});
+
+test('rendered prop geometry fits its declared footprint and only the tiny horizon batch extends Low draw distance',()=>{
+ const world=buildCity(track,'low'),ranges=world.cityGeometryRanges;
+ assert.ok(ranges.some(r=>r.kind==='tree')&&ranges.some(r=>r.kind==='quay')&&ranges.some(r=>r.kind==='background'));
+ for(const range of ranges){
+  assert.ok(range.end>range.start,range.id+' has actual rendered geometry');
+  const f=range.footprint,c=Math.cos(f.yaw??0),s=Math.sin(f.yaw??0);
+  for(let i=range.start;i<range.end;i+=11){
+   const dx=world.a[i]-f.x,dz=world.a[i+2]-f.z,u=dx*c-dz*s,v=dx*s+dz*c;
+   assert.ok(Math.abs(u)<=f.width/2+.00001&&Math.abs(v)<=f.depth/2+.00001,`${range.kind}/${range.id}: visible geometry must fit its checked footprint`);
+  }
+ }
+ const chunks=splitWorld(world),background=chunks.filter(c=>c.background),regular=chunks.filter(c=>!c.background),count=background.reduce((n,c)=>n+c.a.length/33,0);
+ assert.equal(count,world.architectureStats.backgroundTriangles);assert.ok(count>1000&&count<=2000,'far silhouette detail has a deliberately tiny independent budget');
+ assert.equal(QUALITY.low.drawDistance,360);assert.ok(regular.every(c=>c.drawDistance===undefined),'normal city chunks keep the mobile distance limit');
+ assert.ok(background.every(c=>c.drawDistance===900));assert.ok(background.length<=28,'coarse batching bounds extra draw calls');
+ assert.equal(chunks.reduce((n,c)=>n+c.a.length,0),world.a.length,'separating the skyline neither loses nor duplicates a triangle');
+ for(const road of track.roads)for(let i=0;i<road.count;i++){
+  const p=road.node(i);assert.ok(Math.hypot(p.x,p.z)+p.width/2+10<world.backgroundTerrainInnerRadius,'the hills remain entirely outside the driven city');
+ }
+ assert.ok(world.a.length/33<220000,'the complete Low city remains near the previous mobile world budget');
 });

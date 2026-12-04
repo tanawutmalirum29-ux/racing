@@ -144,11 +144,11 @@ test('a tunnel view shows only its visible driver badge while preserving the pro
  assert.equal(JSON.stringify({race:localRace.save(),shot:localShot,view}),before,'framing metadata must not alter the race, producer selection or audio primary');
 });
 
-test('mounted scene and finish portraits keep the master composition as visible subjects change',()=>{
+test('mounted and world-fixed portraits keep the master composition as visible subjects change',()=>{
  const localRace=new Race(track).reset(2,3,1),moving=broadcastCamera(track,localRace.entries,{ids:[0],mode:'chase'},16/9);
  assert.equal(portraitCrop(localRace.entries,[0],moving,1920,1080).wide,false,'the visible car would otherwise trigger a moving portrait crop');
- for(const mode of ['trackside','finish'])for(const [sw,sh] of [[1920,1080],[1280,720],[960,540]])for(const ids of [[0],[1],[0,1],[]]){
-  const source={width:sw,height:sh},view={...moving,mode,mounted:true,sceneId:`test:${mode}`,cameraId:'fixed-station',sceneStation:0,ids,sceneVisibleIds:ids,visibleIds:ids,offscreenIds:[]};
+ for(const flags of [{mounted:true},{mounted:false,worldFixed:true}])for(const mode of ['trackside','finish'])for(const [sw,sh] of [[1920,1080],[1280,720],[960,540]])for(const ids of [[0],[1],[0,1],[]]){
+  const source={width:sw,height:sh},view={...moving,mode,...flags,sceneId:`test:${mode}`,cameraId:'fixed-station',sceneStation:0,ids,sceneVisibleIds:ids,visibleIds:ids,offscreenIds:[]};
   const localShot={ids,mode,scenic:true,displayReason:'เส้นชัย · เข้าแล้ว 1 / 2 คัน'},localState=state({race:localRace,shot:localShot,view}),before=JSON.stringify({race:localRace.save(),shot:localShot,view});
   const ctx=canvasProbe(1080,1920),crop=drawPortrait(ctx,source,localState);
   assert.deepEqual(crop,{wide:true,x:0,y:0,width:sw,height:sh,layout:'wide'});

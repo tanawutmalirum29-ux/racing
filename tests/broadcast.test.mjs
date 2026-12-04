@@ -67,12 +67,12 @@ test('portrait ready and GO hold the opening layout, captions and spatial badges
   assert.equal(ctx.texts.find(t=>t.y===1280)?.text,caption);assert.equal(ctx.texts.some(t=>t.y===206),false,'the clock starts with the race');
   const rank=race.rank();for(const [index,name] of names.entries()){const entry=race.entries.find(e=>e.name===name),badge=ctx.texts.filter(t=>t.y===1667)[index];assert.equal(badge.text,`P${rank.indexOf(entry)+1}  ${entry.symbol} #${entry.number}`);}
  }
- // This pair safely fits a close crop, so the early wide hold is intentional,
- // rather than an incidental consequence of the late-intro body-fit fallback.
- const view=broadcastCamera(track,race.entries,{...shot,mode:'pair'},16/9);assert.equal(portraitCrop(race.entries,ids,view,1920,1080).wide,false);
+ const view=broadcastCamera(track,race.entries,shot,16/9);
  assert.equal(drawPortrait(portraitContext(),source,{race,track,settings,shot,view,phase:'ready'}).wide,true);
- for(const time of [0,OPENING_HOLD_SECONDS-1/120]){race.time=time;assert.equal(drawPortrait(portraitContext(),source,{race,track,settings,shot,view,phase:'running'}).wide,true);}
- race.time=OPENING_HOLD_SECONDS;assert.equal(drawPortrait(portraitContext(),source,{race,track,settings,shot,view,phase:'running'}).wide,false,'a later safe close shot is not stuck in the opening layout');
+ for(const time of [0,OPENING_HOLD_SECONDS-1/120,OPENING_HOLD_SECONDS+2]){race.time=time;assert.equal(drawPortrait(portraitContext(),source,{race,track,settings,shot,view,phase:'running'}).wide,true,'the fixed launch camera keeps its source rectangle as cars move');}
+ const manualShot={ids,mode:'pair'},manualView=broadcastCamera(track,race.entries,manualShot,16/9);
+ assert.equal(portraitCrop(race.entries,ids,manualView,1920,1080).wide,false,'an explicitly selected close pair can still use the existing portrait crop');
+ assert.equal(drawPortrait(portraitContext(),source,{race,track,settings,shot:manualShot,view:manualView,phase:'running'}).wide,false);
  assert.deepEqual(shot.ids,ids);
 });
 test('timing calculations distinguish branched positions from actual finish timestamps',()=>{

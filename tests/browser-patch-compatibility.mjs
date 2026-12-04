@@ -31,7 +31,7 @@ const writeJSON=(name,value)=>{writeFileSync(join(output,name),JSON.stringify(va
 const check=(name,detail={})=>{report.checks.push({name,pass:true,...detail});console.log('PASS',name);};
 let browser,page;
 try{
- assert.equal(GAME_VERSION,'0.5.2');assert.equal(fixture.replay.metadata.gameVersion,'0.5.0');
+ assert.equal(GAME_VERSION,'0.5.3');assert.equal(fixture.replay.metadata.gameVersion,'0.5.0');
  assert.equal(start,70);assert.equal(Math.round(end/DT),9245);
  browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  report.environment.browser=browser.version();
@@ -88,7 +88,7 @@ try{
  }
  report.files.push(writeJSON('upgraded-compact-save.json',upgradedHost));
  await screenshot('old-compact-save-restored.png');
- check('Actual 0.5.0 compact save reopens in 0.5.2 with exact finishes and one unchanged episode result',{oldBytes:Buffer.byteLength(JSON.stringify(fixture.snapshot)),newBytes:Buffer.byteLength(JSON.stringify(upgradedHost)),finishTicks:expectedFinish,standings:oldSaveState.episode.standings});
+ check('Actual 0.5.0 compact save reopens in 0.5.3 with exact finishes and one unchanged episode result',{oldBytes:Buffer.byteLength(JSON.stringify(fixture.snapshot)),newBytes:Buffer.byteLength(JSON.stringify(upgradedHost)),finishTicks:expectedFinish,standings:oldSaveState.episode.standings});
 
  // Import through the visible production file input; do not inject a private
  // replay object or call the simulation in place of the app import path.

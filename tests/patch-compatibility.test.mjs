@@ -28,10 +28,10 @@ function compareCrossRuntimeState(actual,expected,path='race'){
  assert.equal(actual,expected,path);return 0;
 }
 
-test('presentation compatibility is an explicit 0.5.0/0.5.1/0.5.2 family, never a semver prefix or coerced value',()=>{
- assert.equal(GAME_VERSION,'0.5.2');
- for(const source of ['0.5.0','0.5.1','0.5.2'])for(const target of ['0.5.0','0.5.1','0.5.2'])assert.equal(compatibleGameVersion(source,target),true);
- for(const invalid of ['0.4.0','0.5.3','0.5.10','1.5.0','0.5.1-beta',' 0.5.0','',0.5,null,undefined,NaN,{},new String('0.5.0')]){
+test('presentation compatibility is an explicit 0.5.0/0.5.1/0.5.2/0.5.3 family, never a semver prefix or coerced value',()=>{
+ assert.equal(GAME_VERSION,'0.5.3');
+ for(const source of ['0.5.0','0.5.1','0.5.2','0.5.3'])for(const target of ['0.5.0','0.5.1','0.5.2','0.5.3'])assert.equal(compatibleGameVersion(source,target),true);
+ for(const invalid of ['0.4.0','0.5.4','0.5.10','1.5.0','0.5.1-beta',' 0.5.0','',0.5,null,undefined,NaN,{},new String('0.5.0')]){
   assert.equal(compatibleGameVersion(invalid),false,String(invalid));
   if(invalid!==undefined)assert.equal(compatibleGameVersion('0.5.0',invalid),false,String(invalid));
  }
@@ -39,7 +39,7 @@ test('presentation compatibility is an explicit 0.5.0/0.5.1/0.5.2 family, never 
  assert.throws(()=>recordingVersions('0.4.0'),/version/);
 });
 
-test('actual 0.5.0 Chromium replay resumes at 70 seconds with exact finish ticks and equivalent state in 0.5.2',t=>{
+test('actual 0.5.0 Chromium replay resumes at 70 seconds with exact finish ticks and equivalent state in 0.5.3',t=>{
  const track=new Track(fixture.replay.metadata.trackId),original=copy(fixture.replay);
  const replay=RaceReplay.restore(track,original),resumed=replay.seek(replay.startTime);
  assert.equal(replay.startTime,70);assert.equal(resumed.done,false);
@@ -63,7 +63,7 @@ test('actual 0.5.0 Chromium replay resumes at 70 seconds with exact finish ticks
 
 test('patch compatibility retains strict AI, track and snapshot checkpoint validation',()=>{
  const track=new Track(fixture.replay.metadata.trackId);
- for(const metadata of [{gameVersion:'0.4.0'},{gameVersion:'0.5.3'},{gameVersion:null},{aiPolicyVersion:'identity-3'},{trackVersion:2},{trackId:'saltline-speedway'}]){
+ for(const metadata of [{gameVersion:'0.4.0'},{gameVersion:'0.5.4'},{gameVersion:null},{aiPolicyVersion:'identity-3'},{trackVersion:2},{trackId:'saltline-speedway'}]){
   const archive=copy(fixture.replay);Object.assign(archive.metadata,metadata);
   assert.throws(()=>RaceReplay.restore(track,archive),/version/,JSON.stringify(metadata));
  }
@@ -91,7 +91,7 @@ test('actual compact 0.5.0 SimVerse scene keeps completed physics, old provenanc
  assert.deepEqual(saved,fixture.snapshot);
 });
 
-test('a 0.5.0 championship can complete its remaining races in 0.5.2 without relabelling old heats or counting twice',()=>{
+test('a 0.5.0 championship can complete its remaining races in 0.5.3 without relabelling old heats or counting twice',()=>{
  const rules={laps:1,intensity:1,drift:true,boost:true,technique:'auto'};
  let episode=createEpisode({format:'championship',roster:[0,1],seed:42,gameVersion:'0.5.0',rules});
  let firstHeat;
@@ -109,7 +109,7 @@ test('a 0.5.0 championship can complete its remaining races in 0.5.2 without rel
  assert.equal(episode.gameVersion,'0.5.0');
  assert.deepEqual(episode.results.map(heat=>heat.gameVersion),['0.5.0',GAME_VERSION,GAME_VERSION]);
  assert.equal(episodeStandings(episode).reduce((sum,row)=>sum+row.points,0),66);
- for(const change of [data=>{data.gameVersion='0.4.0';},data=>{data.results[1].gameVersion='0.5.3';},data=>{data.results[1].trackVersion=999;},data=>{data.results[1].results[0].points++;}]){
+ for(const change of [data=>{data.gameVersion='0.4.0';},data=>{data.results[1].gameVersion='0.5.4';},data=>{data.results[1].trackVersion=999;},data=>{data.results[1].results[0].points++;}]){
   const invalid=copy(episode);change(invalid);assert.throws(()=>restoreEpisode(invalid),/Invalid|version/);
  }
 });
