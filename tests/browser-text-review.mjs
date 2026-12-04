@@ -43,7 +43,7 @@ try{
      if(thaiFace.status!=='loaded'||![fonts.system,fonts.knownThai].every(f=>f.available&&f.advance>0&&f.inkPixels>0))throw Error('Thai Canvas font samples are unavailable; install fonts-noto-core before reviewing text alignment');
      const titles=['neon-rush','saltline-speedway','terrace-switchback'];
      const specs=titles.map(track=>({id:'ready-'+track,track,phase:'ready',need:[{y:455,x:960,kind:'center'}]}));
-     specs.push(...titles.map(track=>({id:'preview-'+track,track,phase:'intro',introTime:1,need:[{y:805,x:960,kind:'center'}]})),
+     specs.push(...titles.map(track=>({id:'preview-'+track,track,phase:'intro',introTime:1,need:[{y:904,x:82,kind:'left'}]})),
       ...[3,2,1].map(digit=>({id:'countdown-'+digit,phase:'intro',introTime:INTRO_END-digit+.1,need:[{y:235,x:960,kind:'center'}]})),
       {id:'go-count',phase:'intro',introTime:INTRO_END+.1,need:[{y:235,x:960,kind:'center'}]},
       {id:'paused-input-story',phase:'running',paused:true,inputHud:true,need:[{y:160,x:960,kind:'center'},{y:88,x:1866,kind:'right'}]},
@@ -105,12 +105,12 @@ try{
        const referencePixels=r.getImageData(0,0,reference.width,reference.height).data;let referenceLeft=reference.width,referenceRight=-1,referenceCount=0;
        for(let y=0;y<reference.height;y++)for(let x=0;x<reference.width;x++)if(referencePixels[(y*reference.width+x)*4+3]>32){referenceLeft=Math.min(referenceLeft,x);referenceRight=Math.max(referenceRight,x);referenceCount++;}
        if(!referenceCount)throw Error('Native left-aligned reference has no ink for '+call.text);
-       const referenceInk=expected.kind==='right'?referenceRight:(referenceLeft+referenceRight)/2;
-       const inkBias=(referenceInk-referenceOrigin)/scale-advance*(expected.kind==='right'?1:.5);
+       const referenceInk=expected.kind==='left'?referenceLeft:expected.kind==='right'?referenceRight:(referenceLeft+referenceRight)/2;
+       const inkBias=(referenceInk-referenceOrigin)/scale-advance*(expected.kind==='left'?0:expected.kind==='right'?1:.5);
        m.textAlign=call.align;nativeFill.call(m,call.text,call.x,call.y);
        const pixels=m.getImageData(0,0,mask.width,mask.height).data;let left=mask.width,right=-1,topInk=mask.height,bottomInk=-1,count=0;
        for(let y=0;y<mask.height;y++)for(let x=0;x<mask.width;x++)if(pixels[(y*mask.width+x)*4+3]>32){left=Math.min(left,x);right=Math.max(right,x);topInk=Math.min(topInk,y);bottomInk=Math.max(bottomInk,y);count++;}
-       const observed=expected.kind==='right'?right:(left+right)/2,anchor=expected.x*scale,wanted=anchor+inkBias*scale,tolerance=Math.max(3,size*scale*.12);
+       const observed=expected.kind==='left'?left:expected.kind==='right'?right:(left+right)/2,anchor=expected.x*scale,wanted=anchor+inkBias*scale,tolerance=Math.max(3,size*scale*.12);
        return {text:call.text,expected,found:count>0,left,right,inkPixels:count,observed,anchor,advance,inkBias,inkBiasMethod:'native-left-raster',reference:{origin:referenceOrigin,left:referenceLeft,right:referenceRight,inkPixels:referenceCount},wanted,error:Math.abs(observed-wanted),tolerance,pass:count>0&&Math.abs(observed-wanted)<=tolerance,drawAlign:call.align,faultTriggered:call.fault};
       });
       const forbidden=/\bSEED\b|\bRACE 1\b|AI RACERS|นักแข่ง AI|S\+|AI INPUT|THROTTLE|BRAKE|ระยะห่าง|ห่างประมาณ|ผลต่าง|นอกเฟรม|แยกเส้นทาง|ต่างเส้นทาง|เข้าแล้ว|ออกจากโค้ง|กล้องประจำ|ผู้ผลิต/;

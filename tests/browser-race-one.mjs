@@ -7,6 +7,7 @@ import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {join} from 'node:path';
 import {cpus,platform} from 'node:os';
+import {isDeepStrictEqual} from 'node:util';
 import {Track,DT} from '../game/physics.mjs';
 import {Race} from '../game/race.mjs';
 import {RACE_ONE} from '../game/scenarios.mjs';
@@ -20,6 +21,29 @@ const output=process.env.NITRO_RACE_ONE_OUTPUT??'artifacts/race-one',base=proces
 mkdirSync(output,{recursive:true});
 const writeJSON=(name,value)=>writeFileSync(join(output,name),JSON.stringify(value,null,2));
 const writePNG=(name,data)=>writeFileSync(join(output,name),Buffer.from(data.split(';base64,')[1],'base64'));
+// Chromium and Node use different V8 releases. CI128 retained every contact,
+// decision and finish tick but accumulated at most 3.96e-12 in the available
+// continuous telemetry. Compare object keys semantically, preserve array order,
+// and permit only this explicit set of derived values a 1e-10 absolute bound.
+// IDs, counts, timestamps, timers, routes and authored choices remain exact.
+const derivedNumbers=new Set(['x','y','z','vx','vy','vz','yaw','yawRate','steer','throttle','brake','drift','slip','speed','roll','pitch','ax','ay','rpm','wheelSpin','s','roadS','progress','maxSlip','maxSpeed','wallImpact','smoke','driftScore','boost','boostForce','driftCharge','hp','minimumHP','station','entrySpeed','exitSpeed','distance','targetSpeed','exitDistance','impact']);
+function comparePhysicalState(actual,reference){
+ const differences=[],violations=[];let numericFields=0,maximumNumericDelta=0;
+ const visit=(a,b,path,key)=>{
+  if(typeof a==='number'&&typeof b==='number')numericFields++;
+  if(a===b)return;
+  if(typeof a==='number'&&typeof b==='number'){
+   const delta=Math.abs(a-b),allowed=derivedNumbers.has(key)&&Number.isFinite(a)&&Number.isFinite(b)&&!Number.isInteger(a)&&!Number.isInteger(b)&&delta<=1e-10;
+   maximumNumericDelta=Math.max(maximumNumericDelta,delta);const detail={path,actual:a,reference:b,delta,allowed};differences.push(detail);if(!allowed)violations.push(detail);return;
+  }
+  if(a&&b&&typeof a==='object'&&typeof b==='object'&&Array.isArray(a)===Array.isArray(b)){
+   if(Array.isArray(a)&&a.length!==b.length)violations.push({path,actualLength:a.length,referenceLength:b.length});
+   for(const k of new Set([...Object.keys(a),...Object.keys(b)]))visit(a[k],b[k],path?path+'.'+k:k,k);return;
+  }
+  const detail={path,actual:a,reference:b,actualType:typeof a,referenceType:typeof b};differences.push(detail);violations.push(detail);
+ };
+ visit(actual,reference,'','');return {matched:violations.length===0,numericFields,maximumNumericDelta,absoluteBound:1e-10,differences,violations};
+}
 const expected=new Race(new Track(RACE_ONE.trackId)).resetScenario(RACE_ONE.id);expected.start();
 const actualEvents=[],leaders=[];let leaderId=null;
 while(!expected.done&&expected.time<120){
@@ -117,6 +141,20 @@ try{
  await page.waitForFunction(()=>{const s=window.RacingDiagnostics.getState();return s.race.done&&s.phase==='finished'&&!s.recording&&s.downloads.length===1&&!!window.__raceOneProof.keyframes.results;},undefined,{timeout:720000,polling:250});
  await page.evaluate(()=>{window.__raceOneProof.active=false;});
  const completed=await page.evaluate(()=>window.RacingDiagnostics.getState()),saved=await page.evaluate(()=>window.RacingDiagnostics.getSnapshot()),proof=await page.evaluate(()=>window.__raceOneProof.export());
+ const actualState={race:saved.race,vehicle:saved.vehicle,driver:saved.driver},referenceState={race:expected.save(),vehicle:saveVehicle(expected.car),driver:saveDriver(expected.driver)};
+ writeJSON('actual-race-one.json',actualState);
+ // The observer is inactive and MediaRecorder has stopped. This isolated race
+ // never replaces or drives the application race or its recorded presentation.
+ const browserReference=await page.evaluate(async()=>{
+  const [{Track,DT},{Race},{RACE_ONE},{saveVehicle,saveDriver}]=await Promise.all([import('/game/physics.mjs'),import('/game/race.mjs'),import('/game/scenarios.mjs'),import('/game/snapshot.mjs')]);
+  const reference=new Race(new Track(RACE_ONE.trackId)).resetScenario(RACE_ONE.id),contacts=[],leaders=[];let leader=null;reference.start();
+  while(!reference.done&&reference.time<120){
+   for(const event of reference.step(DT,RACE_ONE.rules))if(event.type==='contact')contacts.push({...event,time:reference.time});
+   const id=reference.rank()[0].id;if(id!==leader){leaders.push({id,time:reference.time});leader=id;}
+  }
+  return {state:{race:reference.save(),vehicle:saveVehicle(reference.car),driver:saveDriver(reference.driver)},contacts,leaders};
+ });
+ writeJSON('browser-reference-race-one.json',browserReference);
  report.performance=completed.performance;report.observedRenderFrames=proof.frames.length;
  report.framesFile='rendered-race-one-trace.json';writeJSON(report.framesFile,proof.frames);writeJSON('actual-race-one-events.json',proof.events);
  report.keyframes={};for(const [name,{png,...details}]of Object.entries(proof.keyframes)){const file=name+'.png';writePNG(file,png);report.keyframes[name]={...details,file};report.files.push(file);}
@@ -124,10 +162,15 @@ try{
  check('Actual live race reaches the identical eight physical finish ticks and one scenario result',
   completed.scenarioId===RACE_ONE.id&&completed.scenarioVersion===RACE_ONE.version&&completed.episode?.format==='scenario'&&completed.episode.results===1&&
   report.actualFinish.length===finish.length&&finish.every(e=>report.actualFinish.some(a=>a.id===e.id&&a.tick===e.tick)),{finish:report.actualFinish,episode:completed.episode});
- check('Live full driving state matches the independent 120 Hz authored race',
-  JSON.stringify(saved.race)===JSON.stringify(expected.save())&&JSON.stringify(saved.vehicle)===JSON.stringify(saveVehicle(expected.car))&&JSON.stringify(saved.driver)===JSON.stringify(saveDriver(expected.driver)));
+ const stateComparison=comparePhysicalState(actualState,referenceState);writeJSON('cross-engine-state-comparison.json',stateComparison);
+ check('Live full driving state matches the independent 120 Hz authored race',stateComparison.matched,
+  {numericFields:stateComparison.numericFields,maximumNumericDelta:stateComparison.maximumNumericDelta,absoluteBound:stateComparison.absoluteBound,differenceCount:stateComparison.differences.length,violations:stateComparison.violations,detailsFile:'cross-engine-state-comparison.json'});
  const actualContacts=proof.events.filter(e=>e.type==='contact'),actualLeaders=proof.events.filter(e=>e.type==='lead-change').map(({id,time})=>({id,time}));
- check('Live contacts and lead changes are generated by physics, including the late pass',JSON.stringify(actualContacts.map(e=>({a:e.a,b:e.b,impact:e.impact,time:e.time})))===JSON.stringify(actualEvents.map(e=>({a:e.a,b:e.b,impact:e.impact,time:e.time})))&&JSON.stringify(actualLeaders)===JSON.stringify(leaders),{contactOnsets:actualContacts.length,leaders:actualLeaders});
+ const contactComparison=comparePhysicalState(actualContacts,actualEvents);writeJSON('cross-engine-contact-comparison.json',contactComparison);
+ check('Live contacts and lead changes are generated by physics, including the late pass',contactComparison.matched&&isDeepStrictEqual(actualLeaders,leaders),
+  {contactOnsets:actualContacts.length,leaders:actualLeaders,maximumImpactDelta:contactComparison.maximumNumericDelta,violations:contactComparison.violations,detailsFile:'cross-engine-contact-comparison.json'});
+ check('An isolated same-browser 120 Hz reference exactly reproduces the live state, contacts and leader timeline',
+  isDeepStrictEqual(actualState,browserReference.state)&&isDeepStrictEqual(actualContacts,browserReference.contacts)&&isDeepStrictEqual(actualLeaders,browserReference.leaders));
  const intro=proof.frames.filter(f=>f.phase==='intro'),stages=[...new Set(intro.map(f=>f.camera?.introStage))],start=proof.starts[0];
  report.intro={stages,startWall:proof.startWall,startEvent:start,elapsedSeconds:start?(start.wall-proof.startWall)/1000:null};
  check('Actual Start waits ten seconds and shows separate course, feature, grid and countdown scenes',
