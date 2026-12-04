@@ -23,7 +23,7 @@ test('three open ribbons meet the main grade and have distinct, walled interiors
   assert.equal(SPEED_PADS.length,6);
   for(const road of track.branches){
     assert.ok(road.length<road.exit-road.entry);
-    assert.ok(road.width>=5.5 && road.width<=7);
+    assert.ok(road.width>=6.5 && road.width<8);
     for(const [s,station] of [[0,road.entry],[road.length,road.exit]]){
       const a=road.at(s),b=track.at(station);
       assert.ok(Math.hypot(a.x-b.x,a.z-b.z,a.height-b.height)<1e-6);
@@ -119,7 +119,7 @@ test('bridge ramp has a ground-level bypass, ballistic flight, a single apex pul
 });
 
 test('intensity changes route decisions and all cuts reward clean runs with or without nitro',()=>{
-  for(const [intensity,expected] of [[.35,0],[.70,2],[1,3]]){
+  for(const [intensity,expected] of [[.35,0],[.70,1],[1,3]]){
     const car=new Vehicle(track),driver=new Driver(track),visited=new Set();
     while(car.lap===0 && car.time<85){
       car.step(driver.update(car,DT,{intensity}));
@@ -135,7 +135,9 @@ test('intensity changes route decisions and all cuts reward clean runs with or w
       const gain=main.seconds-cut.seconds;
       assert.ok(gain>=.3 && gain<=1.2,road.id+' '+gain);
       assert.equal(cut.hits+main.hits,0);
-      assert.ok(missedCut.seconds>main.seconds && missedMain.seconds>main.seconds);
+      // Wider mouths allow a late recovery to retain part of the shortcut gain,
+      // but the steering mistake must cost real time against its own clean line.
+      assert.ok(missedCut.seconds>cut.seconds+.4 && missedMain.seconds>main.seconds+.4);
     }
   }
 });

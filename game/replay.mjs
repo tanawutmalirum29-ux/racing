@@ -1,5 +1,6 @@
+import {GAME_VERSION} from './version.mjs';
 import {DT} from './physics.mjs';
-import {Race,AI_POLICY_VERSION} from './race.mjs';
+import {Race,AI_POLICY_VERSION,racerSkill} from './race.mjs';
 import {saveVehicle,saveDriver,readVehicle,readDriver} from './snapshot.mjs';
 
 // Presentation is deliberately absent. Every saved frame is a real 120 Hz race state.
@@ -22,8 +23,8 @@ export function raceRules(settings={}){
 
 export function raceMetadata(race,settings={}){
  const rules=raceRules(settings.rules??settings);
- return Object.freeze({gameVersion:settings.gameVersion??'0.4.0',snapshotVersion:SNAPSHOT_VERSION,aiPolicyVersion:AI_POLICY_VERSION,seed:race.seed,trackId:trackId(race.track),trackVersion:trackVersion(race.track),raceNumber:String(settings.raceNumber??'1'),rules,
-  racers:race.entries.map(e=>({id:e.id,racerId:e.racerId??e.id,name:e.name,number:e.number??e.id+1,symbol:e.symbol??'◆',color:e.color,style:e.style,skill:e.skill,grid:e.grid,plannedLaunch:e.plannedLaunch}))});
+ return Object.freeze({gameVersion:settings.gameVersion??GAME_VERSION,snapshotVersion:SNAPSHOT_VERSION,aiPolicyVersion:AI_POLICY_VERSION,seed:race.seed,trackId:trackId(race.track),trackVersion:trackVersion(race.track),raceNumber:String(settings.raceNumber??'1'),rules,
+  racers:race.entries.map(e=>({id:e.id,racerId:e.racerId??e.id,name:e.name,number:e.number??e.id+1,symbol:e.symbol??'◆',color:e.color,style:e.style,skill:racerSkill(rules.intensity,e.skill),skillOffset:e.skill,grid:e.grid,plannedLaunch:e.plannedLaunch}))});
 }
 
 const TELEMETRY_LISTS=['decisions','routes','drifts','nitro'];
@@ -134,7 +135,7 @@ export class RaceReplay {
  timeline(){return {schema:'nitro-fury.timeline.v1',metadata:clone(this.metadata),startTime:this.startTime,duration:this.duration,events:clone(this.events),shots:this.highlights()};}
  save(){return {schema:REPLAY_SCHEMA,metadata:clone(this.metadata),interval:this.interval,duration:this.duration,lastTick:this.lastTick,telemetryRecords:clone(this.telemetryRecords),frames:clone(this.frames),events:clone(this.events),observer:{previous:clone([...this.previous]),pairHistory:clone([...this.pairHistory]),cooldowns:clone([...this.cooldowns])}};}
  exportJSON({timelineOnly=false}={}){return JSON.stringify(timelineOnly?this.timeline():this.save(),null,2);}
- static restore(track,data,{gameVersion='0.4.0'}={}){
+ static restore(track,data,{gameVersion=GAME_VERSION}={}){
   if(!data||data.schema!==REPLAY_SCHEMA||data.metadata?.gameVersion!==gameVersion||data.metadata?.aiPolicyVersion!==AI_POLICY_VERSION)throw Error('Replay game or AI policy version mismatch');
   if(data.metadata.trackId!==trackId(track)||data.metadata.trackVersion!==trackVersion(track))throw Error('Replay track version mismatch');
   if(!Number.isInteger(data.metadata.seed)||!bounded(data.metadata.seed,0,2**32-1)||!Number.isInteger(data.interval)||!bounded(data.interval,120,1200)||!Number.isInteger(data.lastTick)||!bounded(data.lastTick,0,216000)||!bounded(data.duration,0,1800.1)||Math.abs(data.duration/DT-data.lastTick)>.01||!Array.isArray(data.frames)||!data.frames.length||data.frames.length>1802||!Array.isArray(data.events)||data.events.length>20000)throw Error('Invalid replay archive');

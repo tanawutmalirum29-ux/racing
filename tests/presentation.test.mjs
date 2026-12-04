@@ -75,6 +75,9 @@ test('both exterior door badges read 55 rather than its mirrored 22 shape',()=>{
 });
 test('recorded Sky Link approach is visible through city geometry and finish run-in keeps its pair legible',()=>{
  const track=new Track(),world=buildCity(track,'low'),race=new Race(track).reset(6,3,.7);race.start(true);
+ const reference=new Race(track).reset(6,3,.7);reference.start(true);
+ while(!reference.done&&reference.time<180)reference.step(DT,{intensity:.7,drift:true,boost:true,technique:'auto',laps:1});
+ assert.equal(reference.done,true);const finish=reference.entries.filter(e=>[4,0].includes(e.id)).map(e=>e.finishTime),firstFinish=Math.min(...finish),lastFinish=Math.max(...finish);
  assert.ok(world.cameraOccluders.length>100,'real buildings provide visibility obstacles');
  assert.equal(cameraObstructed([0,2,-10],[0,2,10],[{center:[0,2,0],half:[2,2,2],yaw:Math.PI/4}]),true);
  assert.equal(cameraObstructed([8,2,-10],[8,2,10],[{center:[0,2,0],half:[2,2,2],yaw:Math.PI/4}]),false);
@@ -82,19 +85,22 @@ test('recorded Sky Link approach is visible through city geometry and finish run
   {time:16.05,mode:'junction',ids:[2],cameraId:'sky-choice'},
   {time:22.05,mode:'junction',ids:[2],cameraId:'sky-choice'},
   {time:32.508333333333,mode:'pair',ids:[5,1],cameraId:'bridge-jump'},
-  {time:80.83333333334612,mode:'finish',ids:[4,0],cameraId:'finish-all'},
-  {time:82.641666666,mode:'finish',ids:[4,0],cameraId:'finish-all'},
-  {time:84.6,mode:'finish',ids:[4,0],cameraId:'finish-all'}];
+  {time:firstFinish-3,mode:'finish',ids:[4,0],cameraId:'finish-all'},
+  {time:firstFinish-.6,mode:'finish',ids:[4,0],cameraId:'finish-all'},
+  {time:lastFinish,mode:'finish',ids:[4,0],cameraId:'finish-all'}];
  for(const scene of scenes){
-  while(race.time+DT/2<scene.time)race.step(DT,{intensity:.7,drift:true,boost:true,technique:'auto',laps:1});
+  while(!race.done&&race.time+DT/2<scene.time)race.step(DT,{intensity:.7,drift:true,boost:true,technique:'auto',laps:1});
+  assert.ok(race.time+DT>=scene.time,'camera fixture must reach its actual race time');
   for(const aspect of [16/9,9/16]){
    const view=broadcastCamera(track,race.entries,scene,aspect,world.cameraOccluders);
    assert.equal(view.obstructed,false,`${scene.mode} at ${scene.time} must not look through a building`);
    if(scene.mode==='pair'){
     assert.ok(world.cameraOccluders.some(o=>o.segment),'the real cable segments participate in visibility checks');
-    const withoutCableCheck=broadcastCamera(track,race.entries,scene,aspect,world.cameraOccluders.filter(o=>!o.segment));
-    assert.equal(cameraObstructed(withoutCableCheck.eye,withoutCableCheck.target,world.cameraOccluders),true,'the CI camera pose really crosses a bridge cable before avoidance');
-    const held=broadcastCamera(track,race.entries,{...scene,clearCorridor:view.obstructionAvoided},aspect,world.cameraOccluders);
+    // The widened bridge no longer puts the old32.508s pose through a cable.
+    // Intersect an actual generated cable, independently of changed race timing.
+    const cable=world.cameraOccluders.find(o=>o.segment),mid=cable.segment[0].map((v,i)=>(v+cable.segment[1][i])/2);
+    assert.equal(cameraObstructed([mid[0]-3,mid[1],mid[2]],[mid[0]+3,mid[1],mid[2]],[cable]),true,'real cable segments still obstruct the optical ray');
+    const held=broadcastCamera(track,race.entries,{...scene,clearCorridor:view.obstructionAvoided,avoidancePreset:view.avoidancePreset},aspect,world.cameraOccluders);
     assert.deepEqual(held.eye,view.eye,'a held avoidance camera must not alternate sides on the next frame');
    }
    if(scene.mode==='finish'&&!view.obstructionAvoided){

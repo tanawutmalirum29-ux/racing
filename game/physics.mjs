@@ -6,7 +6,7 @@ export {Track} from './road-network.mjs';
 export const DT=1/120;
 export const smooth=(a,b,k,dt)=>lerp(a,b,1-Math.exp(-k*dt));
 export function seeded(seed){let s=seed>>>0;return ()=>{s=(s+0x6d2b79f5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};}
-export const CAR={mass:1320,inertia:2300,lf:1.18,lr:1.38,maxForce:21000,brakeForce:22000,maxSteer:.55,drag:.45,rolling:160,grip:1.78,cf:101000,cr:106000};
+export const CAR={mass:1320,inertia:2300,lf:1.18,lr:1.38,maxForce:24500,brakeForce:24500,maxSteer:.55,drag:.45,rolling:160,grip:1.86,cf:105000,cr:110000};
 export const airPulseReady=car=>car.airborne && !car.airUsed && Math.abs(car.vy)<3;
 export class Vehicle {
  constructor(track){this.track=track;this.reset();}
@@ -120,7 +120,7 @@ export class Vehicle {
   const surface=near.grip*(this.offroad?.63:1);
   const frontLimit=c.grip*surface*frontLoad,rearLimit=c.grip*surface*rearLoad*(1-.29*this.drift);
   const fFront=-frontLimit*Math.tanh(c.cf*alphaF/frontLimit);
-  let drive=this.throttle*c.maxForce*Math.max(.16,1-(Math.max(0,u)/83)**2)*(1+clamp(cmd.launchPower??0,0,.20));
+  let drive=this.throttle*c.maxForce*Math.max(.16,1-(Math.max(0,u)/90)**2)*(1+clamp(cmd.launchPower??0,0,.20));
   updateBoost(this,cmd,dt,{speed:this.speed,slip:this.slip,safe:!this.airborne&&!this.offroad&&this.wallCooldown<=0,headingError:Math.abs(wrap(near.yaw-this.yaw))});
   // Arcade boost thrust is applied separately from the rear-tire friction budget.
   let boostDrive=0;if(this.boosting){boostDrive=this.boostForce*clamp(1-this.brake*2,0,1)*clamp(((cmd.targetSpeed??90)-this.speed+1.0)/3.2,0,1)*(cmd.drift?.15:1);}
@@ -228,16 +228,16 @@ export class Driver {
   return offset;
  }
  update(car,dt=DT,options={}){
-  // New-course solo tooling uses the same balanced policy as the race roster.
-  // Preserve the original Neon single-driver policy for historical benchmarks.
+  // Solo tooling keeps its established drift strategy on Neon; the roster
+  // always supplies an explicit style. Historical comparisons run old source.
   if(options.style===undefined&&this.track.trackId!=='neon-rush')options={...options,style:'balanced'};
   this.clock+=dt;if(this.clock<1/30)return this.command;this.clock-=1/30;
-  const sample=this.routeFor(car,options),p=sample(0),speed=car.speed,look=clamp(7+speed*.47,9,40);
+  const sample=this.routeFor(car,options),p=sample(0),speed=car.speed,look=p.width<10?clamp(5+speed*.39,8,23):clamp(7+speed*.47,9,40);
   const ahead=sample(look),pre=sample(Math.max(4,speed*.27)),later=sample(look+16);
   const intensity=options.intensity??.86,canDrift=options.drift!==false,curve=pre.curve,style=options.style??'legacy';
   const offset=(car.x-p.x)*p.rx+(car.z-p.z)*p.rz;
   const threshold=style==='drifter'?.0065:style==='technical'?.014:style==='strategist'?.0082:.008;
-  const driftRoom=style==='legacy'||(p.width>=10&&options.traffic?.sideClear!==false);
+  const driftRoom=(style==='legacy'||(p.width>=10&&options.traffic?.sideClear!==false))&&options.traffic?.driftAllowed!==false;
   const drift=canDrift&&driftRoom&&!car.airborne&&speed>14&&Math.abs(curve)>threshold&&Math.abs(p.curve)>.0035&&Math.abs(car.slip)<.65&&Math.abs(offset)<p.width/2-1.6;
   const baseOffset=this.lineOffset(car,ahead,later,look,intensity,style);
   const targetOffset=options.traffic?.offset==null?baseOffset:clamp(options.traffic.offset,-ahead.width/2+1.7,ahead.width/2-1.7);
@@ -253,7 +253,7 @@ export class Driver {
   const steer=clamp(speed<8 ? headingError*.85 : axleSlip+clamp(turnRate*speed*.0088,-.24,.24)+(rate-car.yawRate)*.09,-.55,.55);
   // Estimate safe exit distance and a braking envelope independent of the old forward speed cap.
   let straight=0,limit=91;
-  for(let ds=0;ds<=Math.max(190,speed*3.0);ds+=7){const q=sample(ds),turn=Math.abs(q.curve),safe=Math.sqrt(16.8*q.grip/Math.max(.0004,turn))*.96;limit=Math.min(limit,Math.sqrt(safe*safe+2*9.5*ds));if(ds===straight&&turn<.0065)straight+=7;}
+  for(let ds=0;ds<=Math.max(190,speed*3.0);ds+=7){const q=sample(ds),turn=Math.abs(q.curve),safe=Math.sqrt((q.width<10?16.8:19.2)*q.grip/Math.max(.0004,turn))*.96;limit=Math.min(limit,Math.sqrt(safe*safe+2*10.8*ds));if(ds===straight&&turn<.0065)straight+=7;}
   const room=straight>=Math.max(35,speed*.8)&&limit>=speed-1&&Math.abs(p.curve)<.0069,shortRoom=straight>=Math.max(12,speed*.34)&&limit>=speed-3&&Math.abs(p.curve)<.0074;
   const press=planBoost(car,{enabled:options.boost!==false,canDrift,drift,room,shortRoom,straight,headingError:Math.abs(headingError),offset},options.technique??'auto');
   if(style==='strategist'&&straight<Math.max(car.nitroStock>=2?65:105,speed*1.4))press.boost=false;
@@ -264,8 +264,11 @@ export class Driver {
   // Narrow-road styles deliberately choose grip instead of drift. Use the same
   // existing grip-only corner margin for that choice; canDrift is permission,
   // not evidence that the car is currently generating drift rotation.
-  const cornerPace=drift ? .87 : (!canDrift||style!=='legacy') && ahead.width<8 ? .88 : .94;
-  const baseTarget=Math.min(p.speed,sample(6).speed)*cornerPace*(.95+.08*intensity);
+  const cornerPace=drift ? .90 : (!canDrift||style!=='legacy') && ahead.width<8 ? .88 : .98;
+  // Spend corner-entry speed to recover an off-line narrow-road approach.
+  // This acts before the edge constraint and costs real time for a bad line.
+  const trackingPace=p.width<10?clamp(1-.32*(Math.abs(offset)/Math.max(1,p.width/2-1.2))**2,.58,1):1;
+  const baseTarget=Math.min(p.speed,sample(6).speed)*cornerPace*(.95+.08*intensity)*trackingPace;
   const extra=!drift&&options.boost!==false?(car.nitroRemaining>0||press.boost?(car.comboSequence==='CWW'?19:car.comboSequence==='WCW'?14:16):car.miniRemaining>0||press.mini?7:0):0;
   const target=Math.min(baseTarget+extra*clamp((.42-Math.abs(car.slip))/.19,0,1)*clamp((5.7-Math.abs(offset))/2.8,0,1),limit,options.traffic?.maxSpeed??Infinity);
   const error=target-speed,throttle=clamp(.14+error*.22,0,1),brake=clamp(-error*.17,0,.94);

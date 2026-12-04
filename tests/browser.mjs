@@ -1,3 +1,4 @@
+import {GAME_VERSION} from '../game/version.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
@@ -80,7 +81,7 @@ try{
  await page.addInitScript(()=>{window.SimVerse={register(r){window.__registered=r;}};});
  await page.goto(new URL('/game/',process.env.RACING_BASE_URL??'http://127.0.0.1:8000').href,{waitUntil:'load'});
  await page.waitForFunction(()=>window.RacingDiagnostics?.getState().gpu,undefined,{timeout:90000,polling:250});
- let s=await state();assert.equal(s.version,'0.4.0');assert.equal(s.seed,3);assert.equal(s.race.count,6);assert.equal(s.race.rendered,6);assert.equal(s.autoDrive,true);assert.deepEqual(s.canvas,{width:1920,height:1080});assert.equal(s.registered,true);
+ let s=await state();assert.equal(s.version,GAME_VERSION);assert.equal(s.seed,3);assert.equal(s.race.count,8);assert.equal(s.race.rendered,8);assert.equal(s.autoDrive,true);assert.deepEqual(s.canvas,{width:1920,height:1080});assert.equal(s.registered,true);
  assert.equal(await page.locator('#autoDrive').count(),0);assert.equal(await page.evaluate(()=>window.__registered.scene.controls.some(c=>c.id==='autoDrive')),false);
  check('All-AI producer startup and SimVerse registration',{seed:s.seed});
  await page.screenshot({path:'artifacts/producer-studio.png',fullPage:true});
@@ -93,7 +94,7 @@ try{
  // Restore the standard roster order using the real producer choices after the duel selection.
  for(const id of [3,4,5])await page.locator('#roster .racer-choice').nth(id).click();
  for(const id of [3,4,5])await page.locator('#roster .racer-choice').nth(id).click();
- await control('seed',3);await control('quality','low');await control('camera','director');
+ await control('seed',3);await control('intensity',70);await control('quality','low');await control('camera','director');
  assert.deepEqual((await state()).race.entries.map(e=>e.racerId).sort((a,b)=>a-b),[0,1,2,3,4,5]);
  await page.getByRole('tab',{name:'ไฮไลต์ / คลิป'}).click();await page.locator('#record-start').click();
  assert.equal((await state()).recording,true,'recording a new episode must survive its initial setup');

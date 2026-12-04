@@ -1,5 +1,6 @@
 import {clamp} from './physics.mjs';
 import {portraitFraming} from './story-director.mjs';
+import {LAUNCH,TIMING_START,INTRO_END} from './launch.mjs';
 export const OUTPUT_WIDTH=1920,OUTPUT_HEIGHT=1080;
 export const timeText=t=>{if(!Number.isFinite(t))return '—';const ms=Math.round(t*1000);return `${String(Math.floor(ms/60000)).padStart(2,'0')}:${String(Math.floor(ms/1000)%60).padStart(2,'0')}.${String(ms%1000).padStart(3,'0')}`;};
 const label=(ctx,value,x,y,size=24,color='#f1f6ff',align='left',weight=700)=>{ctx.font=`${weight} ${size}px system-ui,sans-serif`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=color;ctx.fillText(String(value),x,y);};
@@ -39,8 +40,8 @@ export function drawBroadcast(ctx,state){
  label(ctx,`${replaying?'REPLAY  ·  ':''}RACE ${settings.raceNumber}  /  SEED ${race.seed}`,54,125,17,'#adbed1');
  const lap=Math.min(settings.laps,focus.car.lap+1);label(ctx,`LAP ${lap} / ${settings.laps}`,1866,47,24,'#dfeeff','right');label(ctx,timeText(race.time),1866,88,32,'#fff','right');
  if(phase==='intro'){
-  if(introTime<3){box(ctx,540,385,840,190,'#071321d9');label(ctx,track.title??'NEON RUSH',960,450,57,'#fff','center',900);label(ctx,`${(track.length/1000).toFixed(2)} KM  ·  ${race.entries.length} AI RACERS`,960,520,25,'#84e5ff','center');}
-  else {label(ctx,introTime<8?Math.ceil(8-introTime):'READY',960,235,110,'#fff','center',900);for(const e of race.entries){const p=projectCar(e.car,view?.vp,1920,1080);if(p&&p.x>80&&p.x<1840&&p.y>220&&p.y<940){box(ctx,p.x-95,p.y-70,190,41,'#071321d9');label(ctx,`${e.symbol??'◆'} #${e.number??e.id+1} ${e.name}`,p.x,p.y-49,19,e.color,'center');}}}
+  if(introTime<LAUNCH.preview){box(ctx,540,760,840,134,'#071321d9');label(ctx,track.title??'NEON RUSH',960,805,45,'#fff','center',900);label(ctx,`${(track.length/1000).toFixed(2)} KM  ·  ${race.entries.length} AI RACERS  ·  ${settings.intensity===1?'S+':'AI'}`,960,855,24,'#84e5ff','center');}
+  else {label(ctx,introTime<TIMING_START?Math.ceil(TIMING_START-introTime):introTime<INTRO_END?'READY':'GO',960,235,110,'#fff','center',900);for(const e of race.entries){const p=projectCar(e.car,view?.vp,1920,1080);if(p&&p.x>80&&p.x<1840&&p.y>220&&p.y<940){box(ctx,p.x-95,p.y-70,190,41,'#071321d9');label(ctx,`${e.symbol??'◆'} #${e.number??e.id+1} ${e.name}`,p.x,p.y-49,19,e.color,'center');}}}
  } else if(phase==='ready'&&!prepared){box(ctx,550,395,820,180,'#071321cc');label(ctx,'พร้อมสร้างการแข่งขัน',960,455,46,'#fff','center',850);label(ctx,`${race.entries.length} นักแข่ง AI · เริ่มจากแผงผู้ผลิต`,960,523,25,'#a9d8ed','center');}
  else {
   selected.slice(0,2).forEach((e,i)=>driverBadge(ctx,e,rank.indexOf(e)+1,54+i*330,924));

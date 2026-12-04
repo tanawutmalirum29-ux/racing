@@ -1,3 +1,4 @@
+import {GAME_VERSION} from '../game/version.mjs';
 // Real historical races, observed by the new story detector without changing
 // their old physics. These reports are deliberately NOT replay archives.
 import assert from 'node:assert/strict';
@@ -16,7 +17,7 @@ assert.equal(execFileSync('git',['-C',baseline,'status','--porcelain','--untrack
 const oldPhysics=await import(pathToFileURL(resolve(baseline,'game/physics.mjs')).href),{Race:OldRace}=await import(pathToFileURL(resolve(baseline,'game/race.mjs')).href);
 const files=['game/physics.mjs','game/race.mjs','game/road-network.mjs','game/boost.mjs','game/snapshot.mjs'];
 const sourceHashes=Object.fromEntries(await Promise.all(files.map(async file=>[file,createHash('sha256').update(await readFile(resolve(baseline,file))).digest('hex')])));
-const report={schema:'nitro-fury.historical-observer.v1',gameVersion:'0.3.2',sourceCommit:commit,sourceHashes,observerVersion:'0.4.0',physicsHz:120,replayCompatible:false,method:'Old Track, Race, Driver, Vehicle and fixed-step rules run from the immutable baseline checkout. New detector observes after each step. Only a read-only sectorAt adapter is added; no seek or current-version race restore is used.',runs:[]};
+const report={schema:'nitro-fury.historical-observer.v1',gameVersion:'0.3.2',sourceCommit:commit,sourceHashes,observerVersion:GAME_VERSION,physicsHz:120,replayCompatible:false,method:'Old Track, Race, Driver, Vehicle and fixed-step rules run from the immutable baseline checkout. New detector observes after each step. Only a read-only sectorAt adapter is added; no seek or current-version race restore is used.',runs:[]};
 for(const fixture of [{seed:3,intensity:.70,cars:['VENOM','PHANTOM'],positions:[1,2],gap:.475},{seed:307,intensity:.86,cars:['COBALT','CRIMSON'],positions:[5,6],gap:.050}]){
  const track=new oldPhysics.Track();
  Object.defineProperty(track,'sectorAt',{value:s=>oldPhysics.sectorAt(s,track.length)});
@@ -30,7 +31,7 @@ for(const fixture of [{seed:3,intensity:.70,cars:['VENOM','PHANTOM'],positions:[
  const event=observer.events.find(e=>e.type==='close_finish'&&e.cars.includes(first.id)&&e.cars.includes(second.id));
  assert.ok(event,'new detector must discover the historical story');assert.deepEqual(event.details.positions,fixture.positions);assert.ok(Math.abs(event.details.gapSeconds-fixture.gap)<1e-9);
  const shots=observer.highlights(),shot=shots.find(s=>s.events.includes(event.id));assert.ok(shot);assert.ok(shot.start<=event.time-3+1e-8);
- const timeline=observer.timeline();timeline.schema='nitro-fury.historical-timeline.v1';timeline.replayCompatible=false;timeline.metadata={...timeline.metadata,gameVersion:'0.3.2',snapshotVersion:5,trackId:'neon-rush',trackVersion:'baseline-66661c6',aiPolicyVersion:'legacy-66661c6',sourceCommit:commit,observerVersion:'0.4.0'};
+ const timeline=observer.timeline();timeline.schema='nitro-fury.historical-timeline.v1';timeline.replayCompatible=false;timeline.metadata={...timeline.metadata,gameVersion:'0.3.2',snapshotVersion:5,trackId:'neon-rush',trackVersion:'baseline-66661c6',aiPolicyVersion:'legacy-66661c6',sourceCommit:commit,observerVersion:GAME_VERSION};
  report.runs.push({seed:fixture.seed,rules,rank,expectedStory:{cars:fixture.cars,positions:fixture.positions,gapSeconds:fixture.gap},detectedEvent:event,highlight:shot,highlightRank:shots.indexOf(shot)+1,timeline});
 }
 report.pass=true;

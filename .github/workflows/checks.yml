@@ -21,7 +21,7 @@ jobs:
         timeout-minutes: 3
         run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
       - name: Install Chromium and dependencies
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: npx playwright install --with-deps chromium
       - name: Install video tools and Thai fonts
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
@@ -58,7 +58,7 @@ jobs:
         timeout-minutes: 3
         run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
       - name: Install original Chromium and dependencies
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: npx playwright install --with-deps chromium
       - name: Run unmodified 66661c6 regression suite and capture same poses
         run: |
@@ -80,4 +80,38 @@ jobs:
             artifacts/reference-before/
             artifacts/historical-story-detection.json
             /tmp/nitro-fury-66661c6/artifacts/
+          if-no-files-found: ignore
+  renovation-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test runner
+        timeout-minutes: 3
+        run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
+      - name: Install Chromium and dependencies
+        timeout-minutes: 8
+        run: npx playwright install --with-deps chromium
+      - name: Install video tools and Thai fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Record previous and renovated openings through the producer UI
+        run: |
+          git worktree add --detach /tmp/nitro-fury-previous afec7b4a0f57adc69265ee403f39ae83280b4f64
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-renovation.log 2>&1 &
+          python3 -m http.server 8002 --bind 127.0.0.1 --directory /tmp/nitro-fury-previous > /tmp/racing-previous.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && curl -fsS http://127.0.0.1:8002/game/ >/dev/null && break; sleep 1; done
+          node tests/browser-renovation.mjs
+      - name: Decode actual opening files and prepare playable MP4 copies
+        run: python3 tools/verify-renovation-media.py artifacts/renovation
+      - name: Upload opening comparison and camera review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-renovation-review
+          path: artifacts/renovation/
           if-no-files-found: ignore

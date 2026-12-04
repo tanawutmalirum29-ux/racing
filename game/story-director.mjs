@@ -1,6 +1,13 @@
 // This director reads race state only. Camera choices never feed the simulation.
 const active=e=>e.status==='active'||e.status==='ghost';
 const LOCK_MODES=new Set(['chase','pair','junction','finish','side','trackside']);
+export const OPENING_HOLD_SECONDS=3;
+export function openingShot(race,focusIds=[]){
+ const grid=[...race.entries].sort((a,b)=>a.grid-b.grid||a.id-b.id);
+ const selected=[...new Set(focusIds)].filter(id=>race.entries.some(e=>e.id===id)).slice(0,2);
+ const ids=selected.length?selected:[grid[0]?.id??0,...(grid[1]?[grid[1].id]:[])];
+ return {ids,mode:'chase',reason:'ออกตัว · สู้กันตั้งแต่กริด',holdUntil:OPENING_HOLD_SECONDS,opening:true,locked:selected.length>0};
+}
 export class StoryDirector {
  constructor(){this.reset();}
  reset(){this.shot={ids:[0],mode:'chase',reason:'ออกตัว',holdUntil:0};this.locked=null;this.lockedMode=null;this.lockedReason='ล็อกช็อต';this.lastEvent=-1;this.lastPair='';this.used=new Map();return this;}
@@ -15,6 +22,7 @@ export class StoryDirector {
   const available=this.locked?.filter(id=>race.entries.some(e=>e.id===id));
   if(available?.length){this.shot={...this.shot,ids:available,mode:this.lockedMode??(available.length>1?'pair':'chase'),reason:this.lockedReason,livePositions:false,locked:true};return this.frame(race);}
   const now=race.time;
+  if(now<OPENING_HOLD_SECONDS){this.shot=openingShot(race);return this.frame(race);}
   if(now<this.shot.holdUntil&&this.shot.ids.some(id=>active(race.entries.find(e=>e.id===id)??{})))return this.frame(race);
   const rank=race.rank(),candidates=[];
   for(const event of events){

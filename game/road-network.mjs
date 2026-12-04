@@ -33,11 +33,11 @@ class Road {
     for (let i = 0; i < this.count; i++) {
       const p = this.nodes[i], a = this.node(i-3), b = this.node(i+3);
       p.curve = wrap(b.yaw-a.yaw) / (closed ? 6*this.step : b.s-a.s);
-      p.speed = Math.min(78, Math.sqrt(19*p.grip / Math.max(.0004, Math.abs(p.curve))));
+      p.speed = Math.min(84, Math.sqrt((p.width<10?18.4:21.5)*p.grip / Math.max(.0004, Math.abs(p.curve))));
     }
     for (let k = 0; k < (closed ? 2 : 1); k++) {
-      for (let i = this.count-1; i >= 0; i--) this.limitSpeed(i, i+1, 10.5);
-      for (let i = 0; i < this.count; i++) this.limitSpeed(i, i-1, 11);
+      for (let i = this.count-1; i >= 0; i--) this.limitSpeed(i, i+1, 11.5);
+      for (let i = 0; i < this.count; i++) this.limitSpeed(i, i-1, 12.5);
     }
   }
   limitSpeed(i, from, acceleration) {
@@ -93,9 +93,9 @@ export class Track extends Road {
     this.environment=definition.environment;this.cameras=definition.cameras;this.landmarks=definition.landmarks;
     this.branches = definition.cuts.map(cut => {
       const spine=cutSpine(this,cut);
-      if(cut.weave){
+      if(cut.weave||cut.bulge){
         const a=spine[0],b=spine.at(-1),distance=Math.hypot(b.x-a.x,b.z-a.z),rx=(b.z-a.z)/distance,rz=-(b.x-a.x)/distance;
-        for(let i=0;i<spine.length;i++){const t=i/(spine.length-1),offset=cut.weave*Math.sin(Math.PI*t)**2*Math.sin(2*Math.PI*t);spine[i].x+=rx*offset;spine[i].z+=rz*offset;}
+        for(let i=0;i<spine.length;i++){const t=i/(spine.length-1),offset=(cut.bulge??0)*Math.sin(Math.PI*t)**2+(cut.weave??0)*Math.sin(Math.PI*t)**2*Math.sin(2*Math.PI*t);spine[i].x+=rx*offset;spine[i].z+=rz*offset;}
       }
       const road = new Road(cut.id, spine, false, (s, len) => ({
         height:this.at(lerp(cut.entry, cut.exit, s/len)).height, width:cut.width, grip:cut.grip

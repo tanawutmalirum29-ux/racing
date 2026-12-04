@@ -1,11 +1,12 @@
+import {GAME_VERSION} from '../game/version.mjs';
 // Inspect real wall contacts from the acceptance matrix without changing inputs or RNG.
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {Track,Vehicle,DT} from '../game/physics.mjs';
 import {Race} from '../game/race.mjs';
 import {RaceReplay} from '../game/replay.mjs';
 
-const sweep=JSON.parse(readFileSync(process.argv[2]??'docs/verification/race-sweep-0.4.0.json','utf8'));
-const output='docs/verification/contact-inspection-0.4.0.json';
+const sweep=JSON.parse(readFileSync(process.argv[2]??`docs/verification/race-sweep-${GAME_VERSION}.json`,'utf8'));
+const output=`docs/verification/contact-inspection-${GAME_VERSION}.json`;
 const incidents=[];let observing=null;
 const original=Vehicle.prototype.hitWall;
 Vehicle.prototype.hitWall=function(nx,nz,penetration,samples){
@@ -21,7 +22,7 @@ function run(scenario,record=false){
  const track=new Track(scenario.trackId),grid=scenario.gridMode==='seeded'?undefined:scenario.gridMode==='reverse'?Array.from({length:scenario.count},(_,i)=>scenario.count-i-1):Array.from({length:scenario.count},(_,i)=>i);
  const roster=Array.from({length:scenario.count},(_,id)=>scenario.drivers.find(d=>d.id===id).racerId);
  const race=new Race(track).reset(scenario.count,scenario.seed,scenario.intensity,{grid,roster});race.start();
- const replay=record?new RaceReplay(track,{gameVersion:'0.4.0',raceNumber:'CONTACT-2026',...sweep.rules,intensity:scenario.intensity}).begin(race):null;
+ const replay=record?new RaceReplay(track,{gameVersion:GAME_VERSION,raceNumber:'CONTACT-2026',...sweep.rules,intensity:scenario.intensity}).begin(race):null;
  observing={race,scenario};
  while(!race.done){const events=race.step(DT,{...sweep.rules,intensity:scenario.intensity});replay?.record(race,events);}
  observing=null;
@@ -49,5 +50,5 @@ if(!exact)throw Error('Contact replay changes finish times');
 mkdirSync('artifacts/verification',{recursive:true});
 const replayFile='artifacts/verification/contact-saltline-seed2026.replay.json';writeFileSync(replayFile,replay.exportJSON());
 const review={scenario:target.trackId+' / seed '+target.seed+' / '+target.count+' cars / '+target.gridMode+' grid / '+target.intensity,focus:{id:0,name:race.player.name},start:before,end:after,event:worst,wallIncidents:reviewIncidents,finishTimesExact:exact,before:{time:beforeRace.time,car:{x:beforeRace.car.x,y:beforeRace.car.y,z:beforeRace.car.z,speed:beforeRace.car.speed,roadId:beforeRace.car.roadId},hp:beforeRace.player.hp},after:{time:afterRace.time,car:{x:afterRace.car.x,y:afterRace.car.y,z:afterRace.car.z,speed:afterRace.car.speed,roadId:afterRace.car.roadId},hp:afterRace.player.hp},results:race.rank().map(e=>({name:e.name,finishTime:e.finishTime,hp:e.hp,deaths:e.deaths})),replayFile,limitations:['Physics/state replay was inspected programmatically; this script does not claim a visual or audible browser review.']};
-writeFileSync(output,JSON.stringify({gameVersion:'0.4.0',source:sweep.source,caseCount:cases.length,impactCount:incidents.length,bySector,byStyle,review,incidents},null,2)+'\n');
+writeFileSync(output,JSON.stringify({gameVersion:GAME_VERSION,source:sweep.source,caseCount:cases.length,impactCount:incidents.length,bySector,byStyle,review,incidents},null,2)+'\n');
 console.log(JSON.stringify({output,caseCount:cases.length,impactCount:incidents.length,bySector,review:{...review,event:worst?{type:worst.type,time:worst.time,sector:worst.sector}:null,wallIncidents:undefined}},null,2));

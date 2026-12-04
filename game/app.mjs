@@ -3,10 +3,11 @@ import {readVehicle,saveVehicle,readDriver,saveDriver} from './snapshot.mjs';
 import {Renderer} from './renderer.mjs';
 import {RaceAudio} from './audio.mjs';
 import {AUDIO_PRESETS} from './audio-model.mjs';
-import {Race,RACERS,AI_POLICY_VERSION} from './race.mjs';
+import {Race,RACERS,AI_POLICY_VERSION,racerSkill} from './race.mjs';
 import {TRACKS,validateTrackReference} from './tracks.mjs';
 import {RaceReplay,raceRules} from './replay.mjs';
-import {StoryDirector} from './story-director.mjs';
+import {StoryDirector,openingShot,OPENING_HOLD_SECONDS} from './story-director.mjs';
+import {GAME_VERSION} from './version.mjs';
 import {createEpisode,nextEpisodeRace,episodeRace,recordEpisodeResult,episodeStandings,saveEpisode,restoreEpisode,compareShortcut} from './production.mjs';
 import {drawBroadcast,drawPortrait,timeText} from './broadcast.mjs';
 import {LAUNCH,INTRO_END,TIMING_START} from './launch.mjs';
@@ -17,15 +18,14 @@ import {finishRunoutView,FINISH_RUNOUT_VERSION} from './finish-runout.mjs';
 import {normalizeWebmTail} from './webm-tail.mjs';
 import {compactHostedSnapshot} from './hosted-snapshot.mjs';
 
-const GAME_VERSION='0.4.0';
 let captureFinalization=Promise.resolve();
 const OUTPUT_WIDTH=1920,OUTPUT_HEIGHT=1080;
 const $=id=>document.getElementById(id);
 const canvas=$('game'),surface=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false});
 const portrait=$('portrait-output'),portraitContext=portrait.getContext('2d',{alpha:false});
 const qualities={low:60,medium:80,high:120};
-const settings={autoDrive:true,trackId:'neon-rush',seed:3,raceNumber:1,format:'race',quality:'medium',camera:'director',hud:true,inputHud:false,effects:true,technique:'auto',intensity:.70,drift:true,boost:true,timeScale:1,laps:1,racers:6,volume:.8,musicVolume:0,engineVolume:1,fieldVolume:.8,audioPreset:'race',portraitPreview:false,recordPortrait:true,focus:-1,focusPair:-1};
-let roster=[0,1,2,3,4,5],track=new Track(settings.trackId),race=new Race(track),car=race.car,driver=race.driver;
+const settings={autoDrive:true,trackId:'neon-rush',seed:3,raceNumber:1,format:'race',quality:'medium',camera:'director',hud:true,inputHud:false,effects:true,technique:'auto',intensity:1,drift:true,boost:true,timeScale:1,laps:1,racers:8,volume:.8,musicVolume:0,engineVolume:1,fieldVolume:.8,audioPreset:'race',portraitPreview:false,recordPortrait:true,focus:-1,focusPair:-1};
+let roster=RACERS.map((_,id)=>id),track=new Track(settings.trackId),race=new Race(track),car=race.car,driver=race.driver;
 let renderer=null,phase='ready',paused=true,prepared=false,introTime=0,accumulator=0,last=0,error='',registered=false;
 let episode=null,activeRace=null,replay=null,replaying=false,replaySelection=null,liveState=null,rerunGrid=null,shot={ids:[0],mode:'chase',reason:'เตรียมออกตัว'};
 let physicsRules=raceRules(settings),finishedTime=0,recorders=[],downloads=[],clipEnd=null,shortcutResult=null,captureStopAt=null,recordingSession=null,captureSequence=0,captureFlushCount=0,capturePreparing=false;
@@ -62,7 +62,7 @@ function ready({random=false,keepEpisode=true}={}){
  const config={roster:settings.format==='duel'?roster.slice(0,2):roster,...(fixedGrid?{grid:fixedGrid}:{})};
  settings.racers=config.roster.length;useRace(new Race(track).reset(settings.racers,settings.seed,settings.intensity,config));
  phase='ready';paused=true;prepared=false;introTime=0;accumulator=0;finishedTime=0;
- replay=null;replaying=false;replaySelection=null;liveState=null;clipEnd=null;highlightLimit=30;director.reset();restoreDirectorLock();shot={ids:[0],mode:'chase',reason:'เตรียมออกตัว'};renderer?.reset();resetAudio();resetPerformance();
+ replay=null;replaying=false;replaySelection=null;liveState=null;clipEnd=null;highlightLimit=30;director.reset();restoreDirectorLock();shot=openingShot(race,settings.focus>=0?[settings.focus,settings.focusPair]:[]);renderer?.reset();resetAudio();resetPerformance();
  syncUI();render(0);
 }
 function makeEpisode(){
@@ -81,7 +81,7 @@ function launch(){
  if(replaying){if(phase==='finished'||race.done||clipEnd!==null&&race.time>=clipEnd-DT/2)seekReplay(replaySelection?.start??0,{end:replaySelection?.end??replay.duration});physicsRules=raceRules(replay.metadata.rules);paused=false;prepared=false;accumulator=0;last=performance.now();syncUI();return;}
  if(phase==='finished')ready();
  if(phase==='ready'&&!episode&&!rerunGrid)makeEpisode();
- if(phase==='ready'||prepared){phase='intro';introTime=0;prepared=false;accumulator=0;renderer?.camera.reset();}
+ if(phase==='ready'||prepared){phase='intro';introTime=0;prepared=false;accumulator=0;}
  paused=false;last=performance.now();syncUI();
 }
 function prepareRestart(){
@@ -94,7 +94,7 @@ function configure(key,value){
  if(physicsKeys.includes(key)&&running())return;
  if(captureActive()&&['quality','trackId','seed','format','raceNumber','racers'].includes(key))return;
  if(key==='quality'&&!Object.hasOwn(qualities,value))return;
- if(key==='camera'&&!['director','chase','hood','side','orbit','trackside','pair','finish'].includes(value))return;
+ if(key==='camera'&&!['director','chase','hood','side','orbit','crane','trackside','pair','finish'].includes(value))return;
  if(key==='trackId'&&!TRACKS.some(t=>t.id===value))return;
  if(key==='seed'){value=Number(value);if(!Number.isInteger(value)||value<0||value>4294967295){setMessage('seed ต้องเป็นจำนวนเต็มตั้งแต่ 0 ถึง 4294967295');syncUI();return;}}
  if(key==='raceNumber')value=clamp(Math.round(Number(value)||1),1,999999);
@@ -111,13 +111,18 @@ function configure(key,value){
  settings[key]=value;
  if(key==='audioPreset'){const preset=AUDIO_PRESETS[value];if(preset)Object.assign(settings,preset);}
  if(key==='focus'||key==='focusPair'){
-  if(settings.focus>=0)director.lock([settings.focus,...(settings.focusPair>=0&&settings.focusPair!==settings.focus?[settings.focusPair]:[])]);else director.unlock();renderer?.camera.reset();
+  if(settings.focus>=0)director.lock([settings.focus,...(settings.focusPair>=0&&settings.focusPair!==settings.focus?[settings.focusPair]:[])]);else director.unlock();if(renderer)renderer.history=null;
  }
  if(physicsKeys.includes(key)){episode=null;activeRace=null;ready({keepEpisode:false});}
  else if(key==='quality')resize();
- else if(key==='camera'){if(renderer){renderer.camera.reset();renderer.history=null;}}
+ else if(key==='camera'){if(renderer)renderer.history=null;}
  if(['volume','musicVolume','engineVolume','fieldVolume','audioPreset'].includes(key))audio.setLevels(settings);
  syncUI();if(paused)render(0);
+}
+function eliteGrid(){
+ if(running()||captureActive())return;
+ Object.assign(settings,{format:'race',racers:8,intensity:1,drift:true,boost:true,technique:'auto',timeScale:1,camera:'director',focus:-1,focusPair:-1});
+ roster=RACERS.map((_,id)=>id);ready({keepEpisode:false});setMessage('ศึก S+ พร้อมแล้ว · 8 คันทักษะสูงสุด · เปิดเรซต่อเนื่อง 10 วินาที');
 }
 function toggleRacer(id){
  if(running()||captureActive())return;
@@ -264,7 +269,7 @@ function restore(data){
  if(data.version===6&&data.gameVersion!==GAME_VERSION)throw Error('Snapshot game version mismatch');
  const reference=data.version<6?{trackId:'neon-rush',trackVersion:new Track('neon-rush').version}:data;validateTrackReference(reference);
  const nextTrack=new Track(reference.trackId),st={...settings,...data.settings,autoDrive:true,trackId:reference.trackId};
- if(!Object.hasOwn(qualities,st.quality)||!['director','chase','hood','side','orbit','trackside','pair','finish'].includes(st.camera))throw Error('Invalid display settings');
+ if(!Object.hasOwn(qualities,st.quality)||!['director','chase','hood','side','orbit','crane','trackside','pair','finish'].includes(st.camera))throw Error('Invalid display settings');
  for(const k of ['hud','inputHud','effects','drift','boost'])if(typeof st[k]!=='boolean')throw Error('Invalid '+k);
  for(const [k,min,max] of [['intensity',.35,1],['timeScale',.25,2],['laps',1,5],['volume',0,1],['musicVolume',0,1],['engineVolume',0,1],['fieldVolume',0,1]])if(!Number.isFinite(st[k])||st[k]<min||st[k]>max)throw Error('Invalid '+k);
  if(!Number.isFinite(data.introTime)||data.introTime<0||data.introTime>INTRO_END+.001||!Number.isFinite(data.finishedTime)||data.finishedTime<0)throw Error('Invalid timer');
@@ -296,6 +301,8 @@ const controls=[
  control('pause','การแข่งขัน','หยุดเวลา','boolean',()=>paused,setPause,{disabled:()=>phase==='finished'||!!error}),
  control('restart','การแข่งขัน','ถ่ายเรซเดิมอีกครั้ง','action',null,()=>ready()),
  control('random-race','การแข่งขัน','สุ่มเรซใหม่','action',null,()=>ready({random:true,keepEpisode:false})),
+ control('elite-grid','การแข่งขัน','ศึก S+ · 8 คัน','action',null,eliteGrid,{disabled:configDisabled}),
+ control('opening-duration','กล้องและภาพ','อินโทรต่อเนื่อง','status',()=>INTRO_END+' วินาที'),
  control('seed','การแข่งขัน','seed ของเรซ','number',()=>settings.seed,v=>configure('seed',v),{min:0,max:4294967295,step:1,disabled:configDisabled}),
  control('raceNumber','การแข่งขัน','หมายเลขรายการ','number',()=>settings.raceNumber,v=>configure('raceNumber',v),{min:1,max:999999,step:1,disabled:configDisabled}),
  control('track','การแข่งขัน','สนาม','select',()=>settings.trackId,v=>configure('trackId',v),{options:TRACKS.map(t=>({label:t.title,value:t.id})),disabled:configDisabled}),
@@ -305,11 +312,11 @@ const controls=[
  control('laps','กติกา','จำนวนรอบ','number',()=>settings.laps,v=>configure('laps',v),{min:1,max:5,step:1,disabled:configDisabled}),
  control('racers','กติกา','จำนวนรถ','number',()=>settings.racers,v=>configure('racers',v),{min:1,max:8,step:1,disabled:()=>configDisabled()||settings.format==='duel'}),
  control('speed','กติกา','ความเร็วเวลา','number',()=>settings.timeScale,v=>configure('timeScale',v),{min:.25,max:2,step:.25,disabled:captureActive}),
- control('intensity','กติกา','ความดุดัน (%)','number',()=>Math.round(settings.intensity*100),v=>configure('intensity',v/100),{min:35,max:100,step:1,disabled:configDisabled}),
+ control('intensity','กติกา','ระดับ AI · 100% = S+ ทุกคัน','number',()=>Math.round(settings.intensity*100),v=>configure('intensity',v/100),{min:35,max:100,step:1,disabled:configDisabled}),
  control('drift','กติกา','อนุญาตดริฟต์','boolean',()=>settings.drift,v=>configure('drift',v),{disabled:configDisabled}),
  control('nitro','กติกา','อนุญาตบูสต์','boolean',()=>settings.boost,v=>configure('boost',v),{disabled:configDisabled}),
  control('technique','กติกา','เทคนิคบูสต์','select',()=>settings.technique,v=>configure('technique',v),{options:options([['เลือกอัตโนมัติ','auto'],['เน้น WW','ww'],['เน้น CWW','cww'],['เน้น WCW','wcw']]),disabled:configDisabled}),
- control('camera','กล้องและภาพ','มุมกล้อง','select',()=>settings.camera,v=>configure('camera',v),{options:options([['ผู้กำกับอัตโนมัติ','director'],['ไล่ท้าย','chase'],['ฝากระโปรง','hood'],['ด้านข้าง','side'],['โคจร','orbit'],['ข้างสนาม','trackside'],['ตามรถคู่','pair'],['เส้นชัย','finish']])}),
+ control('camera','กล้องและภาพ','มุมกล้อง','select',()=>settings.camera,v=>configure('camera',v),{options:options([['ผู้กำกับอัตโนมัติ','director'],['ไล่ท้าย','chase'],['เครนต่ำสู่สูง','crane'],['ฝากระโปรง','hood'],['ด้านข้าง','side'],['โคจร','orbit'],['ข้างสนาม','trackside'],['ตามรถคู่','pair'],['เส้นชัย','finish']])}),
  control('quality','กล้องและภาพ','คุณภาพภาพ','select',()=>settings.quality,v=>configure('quality',v),{options:options([['Low · ประหยัด','low'],['Medium · สมดุล','medium'],['High · สูง','high']]),lockDuringRecording:true,disabled:captureActive}),
  control('hud','กล้องและภาพ','HUD ผู้ชม','boolean',()=>settings.hud,v=>configure('hud',v)),
  control('inputHud','กล้องและภาพ','ดูอินพุต AI','boolean',()=>settings.inputHud,v=>configure('inputHud',v)),
@@ -339,7 +346,7 @@ function syncUI(){
  $('replay-controls').hidden=!replay;$('replay-time').min=String(replay?.startTime??0);$('replay-time').max=String(replay?.duration??0);$('replay-time').value=String(race.time);
  $('return-result').disabled=!liveState;$('replay-export').disabled=!replay;$('timeline-export').disabled=!replay;$('episode-export').disabled=!episode;
 }
-function renderRoster(){const root=$('roster');root.replaceChildren();for(const [id,r] of RACERS.entries()){const b=document.createElement('button');b.type='button';b.className='racer-choice';b.style.setProperty('--racer',r.color);b.setAttribute('aria-pressed',String(roster.includes(id)));b.disabled=configDisabled();const name=document.createElement('strong'),style=document.createElement('small');name.textContent=`${r.symbol??'◆'} #${r.number??id+1} ${r.name}`;style.textContent={drifter:'ดริฟต์เมื่อโค้งเปิด',strategist:'เก็บไนโตรไว้ทางออก',aggressive:'ชิงช่องด้านใน',technical:'รักษาไลน์สะอาด',balanced:'ปรับตามสถานการณ์',opportunist:'รอจังหวะเปิด'}[r.style]??r.style;b.append(name,style);b.addEventListener('click',()=>toggleRacer(id));root.append(b);}}
+function renderRoster(){const root=$('roster');root.replaceChildren();for(const [id,r] of RACERS.entries()){const b=document.createElement('button');b.type='button';b.className='racer-choice';b.style.setProperty('--racer',r.color);b.setAttribute('aria-pressed',String(roster.includes(id)));b.disabled=configDisabled();const name=document.createElement('strong'),style=document.createElement('small');name.textContent=`${r.symbol??'◆'} #${r.number??id+1} ${r.name}`;style.textContent=(settings.intensity===1?'S+ · ':'')+({drifter:'ดริฟต์เมื่อโค้งเปิด',strategist:'เก็บไนโตรไว้ทางออก',aggressive:'ชิงช่องด้านใน',technical:'รักษาไลน์สะอาด',balanced:'ปรับตามสถานการณ์',opportunist:'รอจังหวะเปิด'}[r.style]??r.style);b.append(name,style);b.addEventListener('click',()=>toggleRacer(id));root.append(b);}}
 function refreshFocus(){for(const [id,key,none] of [['focus','focus','ผู้กำกับเลือก'],['focusPair','focusPair','ไม่ล็อกรถคู่']]){const root=$(id);root.replaceChildren();const auto=document.createElement('option');auto.value=-1;auto.textContent=none;root.append(auto);for(const e of race.entries){const o=document.createElement('option');o.value=e.id;o.textContent=`#${e.number??e.id+1} ${e.name}`;root.append(o);}root.value=settings[key];if(id==='focusPair')root.disabled=settings.focus<0;}}
 function refreshBranches(){const root=$('shortcut'),old=root.value;root.replaceChildren();for(const b of track.branches){const o=document.createElement('option');o.value=b.id;o.textContent=b.name;root.append(o);}if(track.branches.some(b=>b.id===old))root.value=old;}
 function renderStandings(){const root=$('standings');root.replaceChildren();if(!episode||!episode.results.length)return;const title=document.createElement('h3');title.textContent=episode.format==='duel'?'เวลารวมสองเที่ยว':'ตารางคะแนนรายการ';root.append(title);const table=document.createElement('table');table.innerHTML='<thead><tr><th>อันดับ / รถ</th><th>คะแนน</th><th>เวลารวม</th></tr></thead>';const body=document.createElement('tbody');for(const r of episodeStandings(episode)){const row=document.createElement('tr');for(const value of [`${r.position}. #${r.number} ${r.name}`,r.points,timeText(r.totalSeconds)]){const td=document.createElement('td');td.textContent=value;row.append(td);}body.append(row);if(r.advantages.length){const detail=document.createElement('p');detail.className='hint';detail.textContent=r.name+' ได้เปรียบ: '+r.advantages.slice(0,3).map(a=>`${a.sector} ${a.seconds.toFixed(3)} วินาที`).join(' · ');root.append(detail);}}table.append(body);root.append(table);}
@@ -352,11 +359,12 @@ function render(dt){
  if(!renderer||error){ctx.fillStyle='#0d1725';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.font='bold 72px system-ui';ctx.fillStyle='#7fe8ff';ctx.fillText('NITRO FURY',110,180);ctx.font='36px system-ui';ctx.fillStyle='#c2cfdf';ctx.fillText('WebGL 2 is required',110,250);return;}
  const events=replay?.events.filter(e=>e.time<=race.time+.001).slice(-24)??[];
  const viewRace=presentedRace=finishRunoutView(race);
- shot=director.update(viewRace,dt,events,physicsRules);
+ const opening=phase==='ready'||phase==='intro'||!replaying&&phase==='running'&&race.time<OPENING_HOLD_SECONDS;
+ shot=opening?openingShot(viewRace,settings.focus>=0?[settings.focus,settings.focusPair]:[]):director.update(viewRace,dt,events,physicsRules);
  const focus=viewRace.entries.find(e=>e.id===shot.ids[0])??viewRace.player;
- let selected=shot;if(settings.camera!=='director')selected={...shot,mode:settings.camera};
- const mode=phase==='intro'?'chase':phase==='ready'&&!prepared?'orbit':['chase','hood','side','orbit'].includes(selected.mode)?selected.mode:'chase';
- renderer.render(focus.car,dt,mode,settings.effects,!paused&&phase==='running',viewRace.entries,phase==='intro'?introTime:null,phase==='intro'||phase==='ready'?null:selected);
+ let selected=shot;if(settings.camera!=='director'&&!opening)selected={...shot,mode:settings.camera};
+ const mode=['chase','hood','side','orbit','crane'].includes(selected.mode)?selected.mode:'chase';
+ renderer.render(focus.car,dt,mode,settings.effects,!paused&&phase==='running',viewRace.entries,phase==='intro'?introTime:phase==='ready'?0:null,selected);
  ctx.drawImage(surface,0,0,canvas.width,canvas.height);
  // Keep the finish crossing in the recording before a results overlay replaces it.
  const state={race:viewRace,track,settings,shot:selected,phase:captureStopAt!==null?'running':phase,introTime,paused:paused&&!captureActive()&&!capturePreparing,prepared,replaying,view:renderer.lastView};drawBroadcast(ctx,state);
@@ -403,4 +411,4 @@ surface.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;e
 ready();register();requestAnimationFrame(tick);
 function perfSummary(){const stat=values=>{const a=[...values].sort((a,b)=>a-b);return {samples:a.length,meanMs:a.reduce((x,y)=>x+y,0)/Math.max(1,a.length),p95Ms:a[Math.floor((a.length-1)*.95)]??0,maxMs:a.at(-1)??0};};return {quality:settings.quality,frame:stat(performanceSamples),render:stat(renderSamples),clock:{...clockMetrics,remainderSeconds:accumulator,maxFrameWallSeconds:MAX_FRAME_WALL_SECONDS},over33ms:performanceSamples.filter(x=>x>33.34).length,over50ms:performanceSamples.filter(x=>x>50).length,estimatedMissed60HzFrames:performanceSamples.reduce((n,x)=>n+Math.max(0,Math.round(x/(1000/60))-1),0),renderer:renderer?.gpuInfo??null,userAgent:navigator.userAgent};}
 function captureFrameInfo(label){const feed=latestCaptureFeeds.get(label);if(!feed)return null;return {label,method:feed.method,lastPixelProof:feed.lastPixelProof??null,lastMatchedPixelProof:feed.acks.last?.pixelProof??null,acknowledgements:feed.acks.count,rawPng:(feed.confirmedFrame??feed.lastObservedFrame)?.toDataURL('image/png')??null,referencePng:feed.referenceFrame?.toDataURL('image/png')??null};}
-window.RacingDiagnostics=Object.freeze({getSnapshot:()=>snapshot(),getCaptureFrameInfo:captureFrameInfo,getCaptureFrame:label=>{const feed=latestCaptureFeeds.get(label);return (feed?.confirmedFrame??feed?.lastObservedFrame)?.toDataURL('image/png')??null;},getState:()=>({version:GAME_VERSION,phase,paused,error,introTime,seed:race.seed,trackId:track.trackId,trackVersion:track.version,autoDrive:true,replaying,recording:captureActive(),canvas:{width:canvas.width,height:canvas.height},portrait:{width:portrait.width,height:portrait.height,layout:portraitLayout},race:{playerHp:race.player.hp,time:race.time,count:race.entries.length,done:race.done,rendered:renderer?.racerDrawCount??0,entries:race.rank().map(e=>({id:e.id,racerId:e.racerId,number:e.number,name:e.name,color:e.color,status:e.status,finishTime:e.finishTime,grid:e.grid,roadId:e.car.roadId,speed:e.car.speed,progress:e.car.progress,telemetry:e.telemetry}))},car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,s:car.s,height:car.y,roadId:car.roadId,airborne:car.airborne},shot:{...shot},events:replay?.events.length??0,highlights:replay?.highlights()??[],episode:episode?{format:episode.format,results:episode.results.length,standings:episodeStandings(episode)}:null,downloads:downloads.map(({url,mapUrl,nativeUrl,...d})=>d),gpu:!!renderer&&!error,registered,fps,presentation:{version:FINISH_RUNOUT_VERSION,entries:presentedRace.entries.map(e=>({id:e.id,name:e.name,number:e.number,finishRunout:!!e.finishRunout,x:e.car.x,y:e.car.y,z:e.car.z,speed:e.car.speed,finishTime:e.finishTime}))},world:renderer?.worldStats??null,renderStats:renderer?.renderStats??null,motion:renderer?.motionStats??null,audio:audio.mixStats??null,performance:perfSummary()})});
+window.RacingDiagnostics=Object.freeze({getSnapshot:()=>snapshot(),getCaptureFrameInfo:captureFrameInfo,getCaptureFrame:label=>{const feed=latestCaptureFeeds.get(label);return (feed?.confirmedFrame??feed?.lastObservedFrame)?.toDataURL('image/png')??null;},getState:()=>({version:GAME_VERSION,aiPolicyVersion:AI_POLICY_VERSION,introDuration:INTRO_END,phase,paused,error,introTime,seed:race.seed,trackId:track.trackId,trackVersion:track.version,autoDrive:true,replaying,recording:captureActive(),canvas:{width:canvas.width,height:canvas.height},portrait:{width:portrait.width,height:portrait.height,layout:portraitLayout},race:{playerHp:race.player.hp,time:race.time,count:race.entries.length,done:race.done,rendered:renderer?.racerDrawCount??0,entries:race.rank().map(e=>({id:e.id,racerId:e.racerId,number:e.number,name:e.name,color:e.color,skill:racerSkill(physicsRules.intensity,e.skill),skillOffset:e.skill,style:e.style,status:e.status,finishTime:e.finishTime,grid:e.grid,roadId:e.car.roadId,speed:e.car.speed,progress:e.car.progress,telemetry:e.telemetry}))},car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,s:car.s,height:car.y,roadId:car.roadId,airborne:car.airborne},shot:{...shot},events:replay?.events.length??0,highlights:replay?.highlights()??[],episode:episode?{format:episode.format,results:episode.results.length,standings:episodeStandings(episode)}:null,downloads:downloads.map(({url,mapUrl,nativeUrl,...d})=>d),gpu:!!renderer&&!error,registered,fps,presentation:{version:FINISH_RUNOUT_VERSION,entries:presentedRace.entries.map(e=>({id:e.id,name:e.name,number:e.number,finishRunout:!!e.finishRunout,x:e.car.x,y:e.car.y,z:e.car.z,speed:e.car.speed,finishTime:e.finishTime}))},camera:renderer?.lastView?{eye:renderer.lastView.eye,target:renderer.lastView.target,fov:renderer.lastView.fov,mode:renderer.lastView.mode,ids:renderer.lastView.ids,cut:renderer.lastView.cameraCut,transitioning:renderer.lastView.transitioning}:null,world:renderer?.worldStats??null,renderStats:renderer?.renderStats??null,motion:renderer?.motionStats??null,audio:audio.mixStats??null,performance:perfSummary()})});

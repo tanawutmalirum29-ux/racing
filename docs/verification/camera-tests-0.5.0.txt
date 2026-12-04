@@ -1,0 +1,25 @@
+✔ continuous chase view across shortcut junctions at intensity 0.7 (703.146319ms)
+✔ continuous chase view across shortcut junctions at intensity 0.86 (552.256774ms)
+✔ continuous chase view across shortcut junctions at intensity 1 (459.374322ms)
+✔ ten-second opening is one continuous grid location and matches chase before GO (210.438708ms)
+✔ low-to-high camera moves are damped, frame-rate stable and never pass through the car (41.62719ms)
+✔ tracking compensates real translation immediately at 220km/h without camera lag (11.932868ms)
+✔ selected crane rises smoothly and actual opening-to-race handoff keeps the same racer (175.996087ms)
+✔ pair boom lowers before Metro roof instead of snapping down at its portal (102.72043ms)
+✔ first director handoffs keep both named cars visible and avoid safety-cut chatter (6935.859712ms)
+✔ manual side-to-crane transition holds the same visible pair without a mode cut (769.644681ms)
+✔ each course has finite road, landmark and junction geometry on Low (1617.89957ms)
+✔ quality tiers reduce rendering work while retaining the same driver meshes (1579.601049ms)
+✔ broadcast pair, fork and finish shots fit both cars on all three courses and both aspect ratios (15.581057ms)
+✔ body dives toward the nose under braking and tunnel exposure changes continuously (8.20472ms)
+✔ roof numbers sit above the curved canopy rather than disappearing inside it (142.938335ms)
+✔ both exterior door badges read 55 rather than its mirrored 22 shape (2.828551ms)
+✔ recorded Sky Link approach is visible through city geometry and finish run-in keeps its pair legible (2525.973633ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8496.080332

@@ -33,6 +33,33 @@ export async function checkPresentation(page){
   writeFileSync(`artifacts/presentation/${picture.track}-${picture.quality}.png`,Buffer.from(picture.png,'base64'));delete picture.png;
  }
  writeFileSync('artifacts/presentation/graphics-measurements.json',JSON.stringify({note:'CI software/hardware shown per sample. Three warmed frames per quality are rendering diagnostics, not a device FPS certification.',samples:pictures},null,2));
+ const renovatedViews=await page.evaluate(async()=>{
+  const [{Track,DT},{Race},{Renderer,headlightRig}]=await Promise.all([import('/game/physics.mjs'),import('/game/race.mjs'),import('/game/renderer.mjs')]);
+  const track=new Track(),race=new Race(track).reset(8,3,1);race.start(true);
+  const canvas=document.createElement('canvas'),renderer=new Renderer(canvas,track),views=[];
+  renderer.setQuality('high');renderer.resize(1920,1080);
+  const rules={intensity:1,drift:true,boost:true,technique:'auto',laps:1};
+  async function capture(name,ids,mode){
+   const identity=JSON.stringify(race.save()),focus=race.entries.find(e=>e.id===ids[0]);renderer.reset();
+   for(let frame=0;frame<3;frame++){renderer.render(focus.car,1/60,mode,true,true,race.entries,null,{mode,ids,reason:name,cameraId:name==='tunnel-duel'?'tunnel-duel':undefined});await new Promise(requestAnimationFrame);}
+   views.push({name,seed:3,intensity:1,trackVersion:track.version,raceTime:race.time,width:1920,height:1080,quality:'high',ids,mode,glError:renderer.gl.getError(),poseUnchanged:identity===JSON.stringify(race.save()),headlightIds:headlightRig(race.entries,renderer.lastView.eye,4).ids,entries:race.entries.map(e=>({id:e.id,name:e.name,number:e.number,s:e.car.s,roadId:e.car.roadId,speedKmh:e.car.speed*3.6,gear:e.car.gear,boosting:e.car.boosting,nitroRemaining:e.car.nitroRemaining})),png:canvas.toDataURL('image/png').split(',')[1]});
+  }
+  while(!race.done&&race.time<120&&views.length<3){
+   race.step(DT,rules);
+   if(race.time>=3&&!views.some(v=>v.name==='night-headlights'))await capture('night-headlights',race.rank().slice(0,2).map(e=>e.id),'pair');
+   const boost=race.entries.find(e=>e.car.nitroRemaining>0&&e.car.boosting&&e.car.speed>30);
+   if(boost&&!views.some(v=>v.name==='gt-exhaust-boost'))await capture('gt-exhaust-boost',[boost.id],'chase');
+   const tunnel=race.entries.filter(e=>track.sectorAt(e.car.s).id==='tunnel');
+   if(tunnel.length>=2&&!views.some(v=>v.name==='tunnel-duel'))await capture('tunnel-duel',tunnel.slice(0,2).map(e=>e.id),'pair');
+  }
+  renderer.dispose();renderer.gl.getExtension('WEBGL_lose_context')?.loseContext();return views;
+ });
+ assert.equal(renovatedViews.length,3,'capture actual straight, nitro and tunnel situations in the S+ race');
+ for(const view of renovatedViews){
+  assert.equal(view.glError,0);assert.equal(view.poseUnchanged,true);
+  writeFileSync(`artifacts/presentation/renovated-${view.name}.png`,Buffer.from(view.png,'base64'));delete view.png;
+ }
+ writeFileSync('artifacts/presentation/renovated-views.json',JSON.stringify({note:'Three actual 8-car seed3/intensity1 race states rendered on High; no pose modification or motion interpolation.',views:renovatedViews},null,2));
  const audio=await page.evaluate(async()=>{
   const [{Track,DT},{Race},{RaceAudio}]=await Promise.all([import('/game/physics.mjs'),import('/game/race.mjs'),import('/game/audio.mjs')]);
   const live=document.createElement('audio'),button=document.createElement('button');
