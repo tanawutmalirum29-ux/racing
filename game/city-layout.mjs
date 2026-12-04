@@ -6,6 +6,15 @@ import {finishParkingBounds} from './finish-parking.mjs';
 const WATER={left:104,right:204,start:77};
 const cache=new WeakMap();
 const mix=(a,b,t)=>a+(b-a)*t;
+export const CITY_DISTRICTS=Object.freeze(['civic','glass','waterfront','old-quarter','harbor']);
+function districtAt(track,x,z){
+ const p=track.nearestRoad(x,z),sector=track.sectorAt(track.station(track.road(p.roadId),p.s)).id;
+ if(sector==='city')return 'harbor';
+ if(z>77&&x>12&&x<310)return 'waterfront';
+ if(x>185&&z<180)return 'glass';
+ if(z< -160&&x> -245)return 'civic';
+ return 'old-quarter';
+}
 export function footprintCorners({x,z,width,depth,yaw=0}){
  const c=Math.cos(yaw),s=Math.sin(yaw);
  return [[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(([u,v])=>[x+u*width*c+v*depth*s,z-u*width*s+v*depth*c]);
@@ -50,7 +59,7 @@ function reservation(track,station,offset,width,depth,kind){
 
 export function cityLayout(track){
  if(cache.has(track))return cache.get(track);
- const rng=seeded(942077),roads=courseFootprints(track),streets=[],buildings=[],reservations=[finishParkingBounds(track)];
+ const rng=seeded(942077),roads=courseFootprints(track),streets=[],buildings=[],publicSpaces=[],trees=[],reservations=[finishParkingBounds(track)];
  // Leave the pits, the finish run-out and the whole grid apron open to cameras.
  for(const [s,side] of [[44,-1],[96,-1],[2478,1]]){const p=track.at(s);reservations.push(reservation(track,s,side*(p.width/2+10.5),15,40,'pit-venue'));}
  for(const s of [18,57,96])for(const side of [-1,1]){const p=track.at(s);reservations.push(reservation(track,s,side*(p.width/2+10),20,42,'finish-apron'));}
@@ -98,8 +107,10 @@ export function cityLayout(track){
  const accept=(candidate)=>{
   const f={...candidate,width:candidate.width+2.2,depth:candidate.depth+2.2};
   if(waterOverlap(f,2)||!courseClear(f,roads)||reservedStreet(f)||reservations.some(r=>footprintsOverlap(f,r,1.5))||buildings.some(b=>footprintsOverlap(f,b.footprint,4.5)))return false;
-  const p=track.nearestRoad(candidate.x,candidate.z),district=track.sectorAt(track.station(track.road(p.roadId),p.s)).id;
-  buildings.push({...candidate,footprint:f,district,roadDistance:p.distance,variant:Math.floor(rng()*6),windowSeed:Math.floor(rng()*2147483647)});return true;
+  const p=track.nearestRoad(candidate.x,candidate.z),district=districtAt(track,candidate.x,candidate.z);
+  const kind=district==='harbor'?'warehouse':district==='glass'&&candidate.kind!=='landmark'?'office':candidate.kind;
+  const height=kind==='warehouse'?Math.min(candidate.height,20):district==='old-quarter'&&kind!=='landmark'?Math.min(candidate.height,44):candidate.height;
+  buildings.push({...candidate,kind,height,footprint:f,district,roadDistance:p.distance,variant:Math.floor(rng()*6),windowSeed:Math.floor(rng()*2147483647)});return true;
  };
  // A few authored towers create a readable skyline, with smaller neighbouring
  // blocks growing around them instead of intersecting their podiums.
@@ -123,12 +134,87 @@ export function cityLayout(track){
   const x=(rng()-.5)*1060,z=(rng()-.5)*1060,width=15+rng()*14,depth=14+rng()*15;
   accept({x,z,width,depth,height:9+rng()*25,yaw:(rng()-.5)*.32,kind:rng()<.5?'residential':'courtyard'});
  }
- // Landmark crowns belong to accepted parcels too. If an authored tower site
- // is taken by an avenue, promote a clear neighbouring office rather than
- // forcing the old tower through a road or another building.
- for(const [sx,sz] of [[-1,-1],[1,-1],[-1,1]]){
-  const site=buildings.filter(b=>b.kind==='office'&&b.x*sx>0&&b.z*sz>0&&Math.hypot(b.x,b.z)<400).sort((a,b)=>b.height-a.height||a.roadDistance-b.roadDistance)[0];
-  if(site){site.kind='landmark';site.height=Math.max(112,site.height+27);}
+ // Authored silhouettes occupy accepted parcels: a civic lantern, a slender
+ // split-crown office, a curved glass tower, a low waterfront hall and a brick
+ // clock tower. Their broad forms survive on mobile, not only their windows.
+ for(const spec of [
+  {id:'civic-lantern',x:135,z:-310,district:'civic',height:104},
+  {id:'split-crown',x:355,z:-125,district:'glass',height:132},
+  {id:'curved-tower',x:255,z:105,district:'glass',height:91},
+  {id:'quay-hall',x:73,z:192,district:'waterfront',height:18},
+  {id:'clock-tower',x:-225,z:-45,district:'old-quarter',height:68},
+  {id:'brickworks',x:-320,z:200,district:'harbor',height:26}
+ ]){
+  const site=buildings.filter(b=>!b.landmark&&b.district===spec.district&&b.width>(spec.id==='brickworks'?20:24)&&b.depth>23&&b.roadDistance>28).sort((a,b)=>Math.hypot(a.x-spec.x,a.z-spec.z)-Math.hypot(b.x-spec.x,b.z-spec.z))[0];
+  if(site){site.kind='landmark';site.landmark=spec.id;site.height=spec.height;}
  }
- const result={streets,buildings,reservations,nodes,water:WATER};cache.set(track,result);return result;
+ // Fill the empty land deliberately. Every forecourt and garden is a checked
+ // parcel, rather than a decorative rectangle painted over roads or buildings.
+ const sceneryClear=(f,margin=.6)=>!waterOverlap(f)&&courseClear(f,roads)&&!reservedStreet(f,margin)&&!reservations.some(r=>footprintsOverlap(f,r,1))&&!buildings.some(b=>footprintsOverlap(f,b.footprint,margin))&&!publicSpaces.some(p=>footprintsOverlap(f,p.footprint,.5));
+ const addSpace=(f,district,kind)=>{
+  if(!sceneryClear(f))return false;
+  publicSpaces.push({...f,footprint:{...f},district,kind,variant:publicSpaces.length%4});return true;
+ };
+ for(const b of buildings){
+  if(b.roadDistance>175)continue;
+  for(const side of [-1,1]){
+   const forward=side*(b.depth/2+6.1),f={x:b.x+Math.sin(b.yaw)*forward,z:b.z+Math.cos(b.yaw)*forward,width:Math.min(34,b.width*.88),depth:7.6,yaw:b.yaw};
+   addSpace(f,b.district,b.district==='harbor'?'loading-yard':b.district==='waterfront'?'quay-garden':b.district==='glass'?'reflecting-garden':b.district==='civic'?'civic-plaza':'neighbourhood-garden');
+  }
+ }
+ // Long public lawns and terraces are visible from the elevated expressway.
+ // Search only nearby clear sites for each authored district; do not scatter
+ // identical props uniformly over the map.
+ for(const [x,z,w,d,district,kind] of [
+  [18,-204,42,22,'civic','civic-plaza'],[210,-170,30,24,'glass','reflecting-garden'],
+  [248,58,34,18,'glass','reflecting-garden'],[76,118,24,30,'waterfront','quay-garden'],
+  [76,350,28,54,'waterfront','quay-garden'],[234,380,28,50,'waterfront','quay-garden'],
+  [-125,318,42,26,'old-quarter','neighbourhood-garden'],[-355,59,38,28,'harbor','loading-yard']
+ ]){
+  for(const [dx,dz] of [[0,0],[-10,0],[10,0],[0,-12],[0,12],[-16,12],[16,-12]])if(addSpace({x:x+dx,z:z+dz,width:w,depth:d,yaw:0},district,kind))break;
+ }
+ const treeClear=(f)=>!waterOverlap(f)&&courseClear(f,roads)&&!reservedStreet(f,.5)&&!reservations.some(r=>footprintsOverlap(f,r,2))&&!buildings.some(b=>footprintsOverlap(f,b.footprint,.5))&&!trees.some(t=>footprintsOverlap(f,t.footprint,1));
+ const treeCounts={},treeBudget={civic:38,glass:52,waterfront:32,'old-quarter':48,harbor:0};
+ const addTree=(x,z,district,scale=1)=>{
+  if((treeCounts[district]??0)>=treeBudget[district])return;
+  const f={x,z,width:5.4*scale,depth:5.4*scale,yaw:0};
+  if(!treeClear(f))return;
+  const p=track.nearestRoad(x,z);
+  // The whole crown stays beyond the racing camera corridor. Small planted
+  // forecourts can be close to the road; a tall tree cannot consume that view.
+  if(p.distance<p.width/2+13)return;
+  trees.push({x,z,scale,district,footprint:f,variant:trees.length%5});treeCounts[district]=(treeCounts[district]??0)+1;
+ };
+ for(const p of publicSpaces)if(p.kind!=='loading-yard'){
+  const along=Math.max(p.width,p.depth),count=Math.max(1,Math.min(4,Math.floor(along/9))),axis=p.width>=p.depth?0:1;
+  for(let k=0;k<count;k++){
+   const offset=(k-(count-1)/2)*Math.min(9,along/(count+.5)),u=axis?0:offset,v=axis?offset:0;
+   if(p.kind==='reflecting-garden'&&p.width>22&&Math.abs(u)<p.width*.16+2.7&&Math.abs(v)<p.depth*.25+2.7)continue;
+   addTree(p.x+u*Math.cos(p.yaw)+v*Math.sin(p.yaw),p.z-u*Math.sin(p.yaw)+v*Math.cos(p.yaw),p.district,.86+(k%2)*.13);
+  }
+ }
+ // Street trees grow only in the sidewalk verge left between checked parcels.
+ for(const street of streets){
+  const length=Math.hypot(street.b[0]-street.a[0],street.b[1]-street.a[1]);
+  if(length<40)continue;
+  for(let d=17;d<length-14;d+=25)for(const side of [-1,1]){
+   const f=d/length,rx=(street.b[1]-street.a[1])/length,rz=-(street.b[0]-street.a[0])/length,offset=side*(street.width/2+5.5),x=mix(street.a[0],street.b[0],f)+rx*offset,z=mix(street.a[1],street.b[1],f)+rz*offset,p=track.nearestRoad(x,z),district=districtAt(track,x,z);
+   if(p.distance>115||district==='harbor'||trees.length>=185)continue;
+   addTree(x,z,district,.82);
+  }
+ }
+ // This separate low-polygon ring is a skyline, not additional racing space.
+ // Its footprint is outside the city parcels, river and every driven road.
+ const background=[],backRandom=seeded(47539);
+ for(let i=0;i<48;i++){
+  const angle=i/48*Math.PI*2,radius=760+(i%3)*43,x=Math.cos(angle)*radius,z=Math.sin(angle)*radius,width=22+backRandom()*25,depth=19+backRandom()*19,f={x,z,width:width+.12,depth:depth+.12,yaw:-angle};
+  if(waterOverlap(f,6)||!courseClear(f,roads)||reservedStreet(f,2.4)||reservations.some(r=>footprintsOverlap(f,r,8))||buildings.some(b=>footprintsOverlap(f,b.footprint,12))||background.some(b=>footprintsOverlap(f,b.footprint,8)))continue;
+  background.push({x,z,width,depth,yaw:-angle,footprint:f,height:48+Math.pow(backRandom(),.7)*110,variant:i%5});
+ }
+ const quays=[];
+ for(const side of [-1,1])for(let z=98;z<700;z+=14){
+  const x=side<0?WATER.left-4.9:WATER.right+4.9,f={x,z,width:7.8,depth:14,yaw:0};
+  if(sceneryClear(f,.2))quays.push({...f,footprint:f,walkWidth:7.2,side});
+ }
+ const result={streets,buildings,reservations,nodes,water:WATER,publicSpaces,trees,background,quays,districts:CITY_DISTRICTS};cache.set(track,result);return result;
 }

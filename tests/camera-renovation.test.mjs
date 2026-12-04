@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Track, DT } from '../game/physics.mjs';
 import { Race } from '../game/race.mjs';
-import { Camera, CameraRig, introCamera, broadcastCamera, frameCamera, buildCity, cameraObstructed, cameraShotKey, selectBroadcastAnchor, racerVisibilityPoints, racersObstructed } from '../game/renderer.mjs';
+import { Camera, CameraRig, introCamera, launchCamera, broadcastCamera, frameCamera, buildCity, cameraObstructed, cameraShotKey, selectBroadcastAnchor, racerVisibilityPoints, racersObstructed } from '../game/renderer.mjs';
 import { StoryDirector, openingShot } from '../game/story-director.mjs';
 import { bindSceneSubjects } from '../game/scene-subjects.mjs';
 import { INTRO_END, TIMING_START, LAUNCH } from '../game/launch.mjs';
@@ -33,10 +33,12 @@ test('ten-second opening tours the course, scans every grid row, and settles int
     if(previous&&previous.introStage===view.introStage)assert.ok(distance(view.eye,previous.eye)<4,'motion within a deliberate shot stays continuous');
     previous=view;
    }
-   assert.deepEqual([...stages],['map','grid','focus']);assert.ok(distance(mapEyes[0],mapEyes.at(-1))>150,'the opening must actually tour a road district');
+   assert.deepEqual([...stages],['map','grid','focus']);
+   const surveyTravel=distance(mapEyes[0],mapEyes.at(-1));
+   assert.ok(trackId==='neon-rush'?surveyTravel>2&&surveyTravel<5:surveyTravel>40&&surveyTravel<80,'the broad city view drifts gently; local course surveys keep their restrained dolly');
    assert.deepEqual([...seen].sort(),race.entries.map(e=>e.id).sort(),'front-to-rear pass must introduce every row');
-   const last=introCamera(track,focus.car,INTRO_END,aspect,follow,race.entries);assert.deepEqual(last.eye,follow.eye);assert.deepEqual(last.target,follow.target);assert.equal(last.fov,follow.fov);
-   const settled=introCamera(track,focus.car,INTRO_END-.75,aspect,follow,race.entries);assert.deepEqual(settled.eye,last.eye,'camera settles before launch input ends');
+   const last=introCamera(track,focus.car,INTRO_END,aspect,follow,race.entries),installed=launchCamera(track,aspect);assert.deepEqual(last.eye,installed.eye);assert.deepEqual(last.target,installed.target);assert.equal(last.fov,installed.fov);
+   const settled=introCamera(track,focus.car,7,aspect,follow,race.entries);assert.deepEqual(settled.eye,last.eye,'the complete 3–2–1 countdown uses a still camera');
   }
   assert.equal(JSON.stringify(race.save()),before);
  }
@@ -70,11 +72,11 @@ test('tracking compensates real translation immediately at 220km/h without camer
  }
 });
 
-test('selected crane rises smoothly and actual opening-to-race handoff keeps the same racer',()=>{
+test('countdown-to-race uses the same installed start view and the manual crane still rises smoothly',()=>{
  const track=new Track(),race=new Race(track).reset(8,307,1),entry=race.entries.find(e=>e.grid===0),camera=new Camera(),rig=new CameraRig();
  const car=entry.car,follow=camera.update(car,track,0,'chase'),opening=introCamera(track,car,INTRO_END,16/9,follow,race.entries);
  rig.update(opening,track,race.entries,0,16/9,{analytic:true});
- const handoff=rig.update({...follow,mode:'chase',ids:[entry.id]},track,race.entries,1/60);assert.ok(distance(handoff.eye,opening.eye)<1e-8);assert.equal(handoff.cameraCut,false);
+ const handoff=rig.update(broadcastCamera(track,race.entries,openingShot(race),16/9),track,race.entries,1/60);assert.ok(distance(handoff.eye,opening.eye)<1e-8);assert.deepEqual(handoff.target,opening.target);assert.equal(handoff.fov,opening.fov);
  const crane=new Camera();let previous=null,first=null,last=null,maxRelativeStep=0;
  race.start(true);
  for(let frame=0;frame<60*6;frame++){
@@ -156,12 +158,12 @@ test('course tour and front-to-rear grid pass keep their declared subjects clear
    if(view.introStage!=='map')for(const id of view.featuredIds){const entry=race.entries.find(e=>e.id===id);visible(view,entry.car,.99);assert.equal(racersObstructed(view.eye,[entry],world.cameraOccluders),false,`opening fixture occludes ${entry.name} at ${time}s`);}
    previous=view;
   }
-  const last=introCamera(track,focus.car,INTRO_END,16/9,follow,race.entries);assert.deepEqual(last.eye,follow.eye);assert.deepEqual(last.ids,selectedIds);
+  const last=introCamera(track,focus.car,INTRO_END,16/9,follow,race.entries);assert.deepEqual(last.eye,launchCamera(track).eye);assert.deepEqual(last.ids,selectedIds);
  }
  assert.equal(JSON.stringify(race.save()),before);
 });
 
-test('grid return keeps a complete featured car visible through the native 8.33-second failure',()=>{
+test('countdown is exactly stationary at 30, 60 and 120 Hz while complete featured cars remain visible',()=>{
  // Production renders one 16:9 master. Its portrait opening preserves that
  // whole scene; the native review separately checks the 9:16 exported frame.
  const aspect=16/9;
@@ -172,20 +174,22 @@ test('grid return keeps a complete featured car visible through the native 8.33-
    for(const selectedIds of [openingShot(race).ids,[0],[5]]){
     const focus=race.entries.find(e=>e.id===selectedIds[0]),shot=openingShot(race,selectedIds);
     const follow=frameCamera({...new Camera().update(focus.car,track,0,'chase',aspect),...shot},race.entries,aspect);
-    for(let frame=0;frame<=318;frame++){
-     const time=6.6+frame/120,view=introCamera(track,focus.car,time,aspect,follow,race.entries),context=`${trackId} seed${seed} ids${selectedIds} aspect${aspect} t${time}`;
-     assert.ok(view.featuredIds.length>0,`the return cannot hide every cropped car by declaring an empty featured list: ${context}`);
-     assert.ok(distance(view.eye,view.target)>=6.5-1e-7,`return boom collapses through its aim point: ${context}`);
-     assert.equal(cameraObstructed(view.eye,view.eye,world.cameraOccluders),false,`return eye enters a fixture: ${context}`);
+    const installed=launchCamera(track,aspect);
+    for(const fps of [30,60,120])for(let frame=0;frame<=fps*3;frame++){
+     const time=7+frame/fps,view=introCamera(track,focus.car,time,aspect,follow,race.entries),context=`${trackId} seed${seed} ids${selectedIds} ${fps}Hz t${time}`;
+     assert.deepEqual(view.eye,installed.eye,context);assert.deepEqual(view.target,installed.target,context);assert.equal(view.fov,installed.fov,context);assert.equal(view.worldFixed,true,context);
+     assert.ok(view.featuredIds.length>0,`a still countdown retains a visible featured car: ${context}`);
+     assert.ok(distance(view.eye,view.target)>=6.5-1e-7,context);
+     assert.equal(cameraObstructed(view.eye,view.eye,world.cameraOccluders),false,`start camera enters a fixture: ${context}`);
      const surface=track.nearest(view.eye[0],view.eye[2],focus.car.index);
-     assert.ok(view.eye[1]>surface.height+.75,`return eye crosses the road surface: ${context}`);
+     assert.ok(view.eye[1]>surface.height+.75,`start camera crosses the road surface: ${context}`);
      for(const id of view.featuredIds){
       const entry=race.entries.find(e=>e.id===id);assert.ok(view.visibleIds.includes(id),context);visible(view,entry.car,.99);
-      assert.equal(racersObstructed(view.eye,[entry],world.cameraOccluders),false,`return car is obscured by a fixture: ${context}`);
+      assert.equal(racersObstructed(view.eye,[entry],world.cameraOccluders),false,`start car is obscured by a fixture: ${context}`);
      }
     }
     const settled=introCamera(track,focus.car,9.25,aspect,follow,race.entries);
-    assert.deepEqual(settled.eye,follow.eye);assert.deepEqual(settled.target,follow.target);assert.equal(settled.fov,follow.fov);
+    assert.deepEqual(settled.eye,installed.eye);assert.deepEqual(settled.target,installed.target);assert.equal(settled.fov,installed.fov);
    }
    assert.equal(JSON.stringify(race.save()),before,'the opening cannot alter competitive state');
   }

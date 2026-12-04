@@ -57,13 +57,14 @@ function projectedBodyBounds(car,vp,width,height){
  return bounds;
 }
 export function portraitCrop(entries,ids,view,width,height,{opening=false}={}){
+ // Fixed field cameras preserve one source rectangle in both outputs. Cars
+ // and badges may move through it without adding a second tracking camera.
+ if(opening||view?.mode==='intro'||view?.mounted||view?.worldFixed)return {wide:true,x:0,y:0,width,height,layout:'wide'};
  const framing=portraitFraming(entries,ids),selected=ids.map(id=>entries.find(e=>e.id===id)).filter(Boolean),bodies=selected.map(e=>projectedBodyBounds(e.car,view?.vp,width,height)),valid=bodies.length>0&&bodies.length===ids.length&&bodies.every(Boolean);
  const cropWidth=Math.min(width,height*1080/1370),margin=cropWidth*.06;
  const min=valid?Math.min(...bodies.map(b=>b.left)):width/2,max=valid?Math.max(...bodies.map(b=>b.right)):width/2,x=clamp((min+max)/2-cropWidth/2,0,Math.max(0,width-cropWidth));
  const fit=valid&&min>=x+margin&&max<=x+cropWidth-margin&&bodies.every(b=>b.top>=0&&b.bottom<=height);
- // A mounted camera observes the road, even while different racers pass its
- // lens. Keep that whole composition stable when the HUD changes subjects.
- const wide=opening||view?.mode==='intro'||view?.mounted||framing.layout==='wide'||!fit;
+ const wide=framing.layout==='wide'||!fit;
  return {wide,x:wide?0:x,y:0,width:wide?width:cropWidth,height,layout:wide?'wide':framing.layout};
 }
 export function timeGap(a,b){

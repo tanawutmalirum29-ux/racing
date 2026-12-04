@@ -244,9 +244,9 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Install video tools and Thai fonts
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
-      - name: Record previous and renovated openings through the producer UI
+      - name: Compare 0.5.2 and the candidate through the opening and first 30 race seconds
         run: |
-          git worktree add --detach /tmp/nitro-fury-previous afec7b4a0f57adc69265ee403f39ae83280b4f64
+          git worktree add --detach /tmp/nitro-fury-previous 04aa03a97ddf95268740d2ef16045611bcaf7711
           python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-renovation.log 2>&1 &
           python3 -m http.server 8002 --bind 127.0.0.1 --directory /tmp/nitro-fury-previous > /tmp/racing-previous.log 2>&1 &
           for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && curl -fsS http://127.0.0.1:8002/game/ >/dev/null && break; sleep 1; done

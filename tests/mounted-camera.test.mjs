@@ -20,9 +20,9 @@ const widthOnScreen=(view,car)=>{
  return (Math.max(...values)-Math.min(...values))/2;
 };
 
-for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])test(`${trackId}: surveyed cameras pan with passing cars and show all eight actual finish crossings`,()=>{
+for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])test(`${trackId}: surveyed field cameras remain still and show all eight actual finish crossings`,()=>{
  const track=new Track(trackId),race=new Race(track).reset(8,3,1),replay=new RaceReplay(track,{rules}).begin(race),director=new StoryDirector(),rig=new CameraRig(),obstacles=buildCity(track,'low').cameraOccluders;
- const triangles=trackId==='neon-rush'?tunnelTriangles(track):[],scenes=new Map(),crossings=new Set();let firstFinishView=null,lastFinishView=null,finishShot=null,checks=0,minimumCrossingWidth=1;
+ const triangles=trackId==='neon-rush'?tunnelTriangles(track):[],scenes=new Map(),crossings=new Set();let firstFinishView=null,lastFinishView=null,finishShot=null,checks=0,minimumCrossingWidth=1,minimumFieldBodyDepth=Infinity;
  race.start(true);
  for(let tick=1;!race.done&&tick<180*120;tick++){
   replay.record(race,race.step(DT,rules));if(tick%2)continue;
@@ -32,9 +32,19 @@ for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])test
   director.observe(view,presentation);
   assert.equal(view.mounted,true);assert.equal(view.sceneId,shot.id);assert.deepEqual(view.ids,shot.ids);assert.equal(view.cameraId,shot.cameraId);
   const item=scenes.get(shot.id)??{cameraId:shot.cameraId,sceneId:shot.id,finishSession:!!shot.finishSession,range:shot.sceneRange,start:race.time,end:race.time,frames:0,empty:0,cuts:0,eye:view.eye,target:view.target,sceneStation:view.sceneStation,visible:0,subjects:new Set(),firstVisibleTime:null,maxEyeDelta:0,maxAimDelta:0,maxFovRate:0,lastFov:view.fov,lastPreset:view.mountPreset,lastEye:view.eye};
-  if(item.frames){item.maxEyeDelta=Math.max(item.maxEyeDelta,delta(view.eye,item.eye));item.maxAimDelta=Math.max(item.maxAimDelta,delta(view.target,item.target));item.maxFovRate=Math.max(item.maxFovRate,Math.abs(view.fov-item.lastFov)*60);if(view.mountPreset===item.lastPreset){assert.equal(view.cameraCut,false,'a held physical mount must not cut for badge changes');assert.deepEqual(view.eye,item.lastEye);}else assert.equal(view.cameraCut,true,'a new surveyed receiving mount requires a deliberate cut');}
+  if(item.frames){item.maxEyeDelta=Math.max(item.maxEyeDelta,delta(view.eye,item.eye));item.maxAimDelta=Math.max(item.maxAimDelta,delta(view.target,item.target));item.maxFovRate=Math.max(item.maxFovRate,Math.abs(view.fov-item.lastFov)*60);if(!shot.finishSession){assert.deepEqual(view.eye,item.eye);assert.deepEqual(view.target,item.target);assert.equal(view.fov,item.lastFov);assert.equal(view.worldFixed,true);}if(view.mountPreset===item.lastPreset){assert.equal(view.cameraCut,false,'a held physical mount must not cut for badge changes');assert.deepEqual(view.eye,item.lastEye);}else assert.equal(view.cameraCut,true,'a new surveyed receiving mount requires a deliberate cut');}
   item.lastFov=view.fov;item.lastPreset=view.mountPreset;item.lastEye=view.eye;item.frames++;item.end=race.time;item.cuts+=Number(view.cameraCut);item.empty+=Number(!view.sceneVisibleIds.length);item.visible+=view.sceneVisibleIds.length;if(view.sceneVisibleIds.length)item.firstVisibleTime??=race.time;
   assert.ok(view.sceneVisibleIds.length,`${shot.cameraId} at ${race.time}: director entered an empty scene`);
+  if(view.worldFixed){
+   assert.equal(view.nearClip,1,'installed field cameras reserve depth precision without changing manual or finish optics');
+   for(const entry of presentation.entries.filter(e=>view.sceneVisibleIds.includes(e.id))){
+    const c=entry.car,m=view.vp,depth=m[3]*c.x+m[7]*(c.y+.8)+m[11]*c.z+m[15]-3.25;
+    // A 3.25 m sphere encloses the whole rotated body, including the visual
+    // airborne pitch and suspension travel omitted by the flat road probes.
+    minimumFieldBodyDepth=Math.min(minimumFieldBodyDepth,depth);
+    assert.ok(depth>view.nearClip,`${shot.cameraId}: a complete visible body must stay beyond the fixed near plane`);
+   }
+  }
   const bound=bindSceneSubjects(presentation.entries,shot,view);assert.ok(bound.shot.ids.length,'real scene has an on-screen HUD subject');
   for(const id of bound.shot.ids){
    item.subjects.add(id);const e=presentation.entries.find(e=>e.id===id);assert.ok(bodyInFrame(view,e.car,.98),'complete HUD body must be inside the actual projection');assert.equal(racersObstructed(view.eye,[e],obstacles),false,'named car must not be behind a solid fixture');
@@ -52,7 +62,7 @@ for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])test
  assert.equal(race.done,true);assert.equal(crossings.size,8);assert.ok(minimumCrossingWidth>.027,'finish bodies must occupy at least 2.7% of the 1920-wide master at the line');
  const expected=new Set(cameraStations(track).map(c=>c.id));assert.ok([...scenes.values()].every(s=>expected.has(s.cameraId)));assert.ok(scenes.size>=track.cameras.length,'the action is relayed through more than the old landmark-only network');
  for(const s of scenes.values())assert.ok(s.cuts>=1);
- assert.ok([...scenes.values()].some(s=>s.maxAimDelta>10),'stationary optical positions must pan with the race, not hold an empty city view');
+ for(const scene of [...scenes.values()].filter(s=>!s.finishSession)){assert.equal(scene.maxEyeDelta,0);assert.equal(scene.maxAimDelta,0);assert.equal(scene.maxFovRate,0,'neither passing cars nor changed HUD subjects may rotate or zoom the fixed road view');}
  assert.ok([...scenes.values()].some(s=>s.subjects.size>2),'at least one mount receives more than two racers without being reselected');
  assert.equal([...scenes.values()].filter(s=>s.finishSession).length,1);
  const before=JSON.stringify(race.save());
@@ -62,7 +72,7 @@ for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])test
   assert.equal(shot.id,finishShot.id);if(postFinishSeconds<1.2){assert.deepEqual(view.eye,lastFinishView.eye);assert.equal(view.cameraCut,false);}else assert.equal(view.finishStage,'parking');assert.ok(view.sceneVisibleIds.length);if(postFinishSeconds===FINISH_HOLD_SECONDS)assert.ok(view.sceneVisibleIds.includes(race.rank().at(-1).id),'show the final car in the parked field');
  }
  assert.equal(JSON.stringify(race.save()),before);assert.ok(checks>20);
- reports.push({trackId,seed:3,count:8,rules,renderCadence:'60 Hz derived from 120 Hz fixed physics',finishTimes:race.rank().map(e=>({id:e.id,name:e.name,time:e.finishTime,tick:Math.round(e.finishTime/DT)})),crossings:[...crossings],minimumCrossingWidth,mutationChecks:checks,scenes:[...scenes.values()].map(({lastFov,subjects,...s})=>({...s,subjects:[...subjects]}))});
+ reports.push({trackId,seed:3,count:8,rules,renderCadence:'60 Hz derived from 120 Hz fixed physics',finishTimes:race.rank().map(e=>({id:e.id,name:e.name,time:e.finishTime,tick:Math.round(e.finishTime/DT)})),crossings:[...crossings],minimumCrossingWidth,minimumFieldBodyDepth,mutationChecks:checks,scenes:[...scenes.values()].map(({lastFov,subjects,...s})=>({...s,subjects:[...subjects]}))});
 });
 
 test('manual finish lock preserves the place while selected identities and reasons change',()=>{
@@ -98,7 +108,7 @@ test('Neon jump and hairpin receivers stay readable without rapid mount swaps on
    if(race.time<29||!shot.scenic)continue;
    assert.ok(view.sceneVisibleIds.length,`seed${seed}: empty ${shot.cameraId}`);assert.ok(view.maximumBodyWidth>=.025,'at least one complete car remains readable in the master');
    if(shot.cameraId==='relay-1370')descentFrames++;
-   if(shot.cameraId==='hairpin-merge'){hairpinFrames++;assert.equal(view.mountPreset,'hairpin-inboard-tower');hairpinEye??=view.eye;assert.deepEqual(view.eye,hairpinEye,'the surveyed hairpin tower keeps its optical position through both routes');}
+   if(shot.cameraId==='hairpin-merge'){hairpinFrames++;assert.equal(view.worldFixed,true);hairpinEye??=view.eye;assert.deepEqual(view.eye,hairpinEye,'the surveyed hairpin view keeps its optical position through both routes');}
   }
   assert.ok(hairpinFrames>10&&descentFrames>10,'exercise the actual descents and both branch routes');
  }

@@ -1,4 +1,4 @@
-// Actual UI capture on both immutable 0.4.0 and the candidate. Frame timing is
+// Actual UI capture on both immutable 0.5.2 and the candidate. Frame timing is
 // reported as observed; this is not a physical-device performance certification.
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ try{
   const control=(id,value)=>page.evaluate(({id,value})=>window.__registered.scene.controls.find(c=>c.id===id).apply(value),{id,value});
   const state=()=>page.evaluate(()=>window.RacingDiagnostics.getState());
   await control('quality','low');await control('racers',8);await control('intensity',100);await control('seed',3);await control('camera','director');await control('recordPortrait',label==='after');
-  const initial=await state();assert.equal(initial.race.count,8);
+  const initial=await state();assert.equal(initial.race.count,8);if(label==='before')assert.equal(initial.version,'0.5.2');
   if(label==='after'){assert.equal(initial.version,GAME_VERSION);assert.equal(initial.introDuration,10);assert.ok(initial.race.entries.every(e=>e.skill===1));const front=initial.race.entries.find(e=>e.grid===0);assert.equal(initial.shot.ids[0],front.id);}
   await page.screenshot({path:`${output}/${label}-producer.png`,fullPage:true});
   await page.evaluate(async()=>{
@@ -40,7 +40,7 @@ try{
   await page.getByRole('tab',{name:'ไฮไลต์ / คลิป'}).click();await page.locator('#record-start').click();
   // Keep the candidate recording running through its first high-speed battle.
   // The opening and action therefore come from one unmodified live S+ race.
-  const captureUntil=label==='after'?25:5;
+  const captureUntil=30;
   await page.waitForFunction(t=>window.RacingDiagnostics.getState().phase==='running'&&window.RacingDiagnostics.getState().race.time>=t,captureUntil,{timeout:180000,polling:100});
   await control('pause',true);await page.locator('#record-stop').click();
   const count=label==='after'?2:1;
@@ -103,7 +103,7 @@ try{
   assert.deepEqual(errors,[]);
   const samples=captured.samples,intervals=samples.slice(1).map((s,i)=>(s.wallTime-samples[i].wallTime)*1000).sort((a,b)=>a-b);
   const action=samples.filter(s=>s.phase==='running'&&s.raceTime>=5),unassisted=action.flatMap(s=>(s.entries??[]).filter(e=>!e.boosting&&!e.airborne&&!(e.padRemaining>0)&&!(e.airRemaining>0)&&!(e.landingRemaining>0)).map(e=>({raceTime:s.raceTime,id:e.id,speedKmh:e.speedKmh})));
-  report.runs.push({label,source:label==='before'?'afec7b4a0f57adc69265ee403f39ae83280b4f64':'candidate',version:initial.version,initial,finishedCapture:last,captureUntil,files,frameMoments:Object.fromEntries(Object.entries(captured.frames).map(([key,{png,portraitPng,...metadata}])=>[key,metadata])),fixedOpeningPoses:poses,modes,samples,action:{renderedFrames:action.length,maximumObservedKmhWithoutActiveAssist:unassisted.length?Math.max(...unassisted.map(e=>e.speedKmh)):null,note:'Observed live rendered samples with no assist currently active; earlier boosts may still affect momentum. The controlled 24-car no-assist sweep is the sustained-speed gate.'},observedFrameIntervalMs:{median:intervals[Math.floor(intervals.length*.5)]??null,p95:intervals[Math.floor(intervals.length*.95)]??null},errors});
+  report.runs.push({label,source:label==='before'?'04aa03a97ddf95268740d2ef16045611bcaf7711':'candidate',version:initial.version,initial,finishedCapture:last,captureUntil,files,frameMoments:Object.fromEntries(Object.entries(captured.frames).map(([key,{png,portraitPng,...metadata}])=>[key,metadata])),fixedOpeningPoses:poses,modes,samples,action:{renderedFrames:action.length,maximumObservedKmhWithoutActiveAssist:unassisted.length?Math.max(...unassisted.map(e=>e.speedKmh)):null,note:'Observed live rendered samples with no assist currently active; earlier boosts may still affect momentum. The controlled 24-car no-assist sweep is the sustained-speed gate.'},observedFrameIntervalMs:{median:intervals[Math.floor(intervals.length*.5)]??null,p95:intervals[Math.floor(intervals.length*.95)]??null},errors});
   writeFileSync(`${output}/browser-renovation.json`,JSON.stringify(report,null,2));
   await page.close();console.log('PASS renovation UI recording',label,files.length,'files',samples.length,'rendered samples');
  }

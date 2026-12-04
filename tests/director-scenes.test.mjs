@@ -16,7 +16,7 @@ function observer(){return {director:new StoryDirector(),cameras:new Set(),finis
 function observe(value,race,events,dt){
  const view=finishRunoutView(race),shot=race.time<OPENING_HOLD_SECONDS?openingShot(view):value.director.update(view,dt,events,rules);
  if(shot.cameraId)value.cameras.add(shot.cameraId);
- if(shot.id!==value.last){value.spans.push({id:shot.id,mode:shot.mode,cameraId:shot.cameraId,zoneId:shot.zoneId,scenic:!!shot.scenic,finishSession:!!shot.finishSession,start:race.time,end:race.time,sceneRange:shot.sceneRange,subjects:new Set()});value.last=shot.id;}
+ if(shot.id!==value.last){value.spans.push({id:shot.id,mode:shot.mode,cameraId:shot.cameraId,zoneId:shot.zoneId,scenic:!!shot.scenic,worldFixed:!!shot.worldFixed,opening:!!shot.opening,finishSession:!!shot.finishSession,start:race.time,end:race.time,sceneRange:shot.sceneRange,subjects:new Set()});value.last=shot.id;}
  const span=value.spans.at(-1);span.end=race.time;for(const id of shot.ids)span.subjects.add(id);
  if(shot.finishSession){value.finishFrames++;value.finishIds.add(shot.id);for(const id of shot.ids)value.seenFinishCars.add(id);}
  assert.ok(shot.ids.length>=1&&shot.ids.length<=2);assert.ok(shot.ids.every(id=>race.entries.some(entry=>entry.id===id)));
@@ -39,18 +39,20 @@ function actualRun(trackId){
  const value={track,race,replay,sixty,four,firstFinisher,mutationChecks};runs.set(trackId,value);return value;
 }
 
-for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])test(`${trackId}: real eight-car race schedules every authored camera scene and retains close-action shots`,()=>{
+for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])test(`${trackId}: real eight-car race covers every district with a calm fixed-camera programme`,()=>{
  const {track,sixty,four,mutationChecks}=actualRun(trackId);
  for(const trace of [sixty,four]){
-  assert.deepEqual([...trace.cameras].sort(),cameraStations(track).map(camera=>camera.id).sort(),'all course sectors must get their authored view');
-  assert.ok(trace.spans.some(span=>span.mode==='pair'&&!span.scenic),'use close action between mounted scenic views');
+  assert.ok([...trace.cameras].every(id=>cameraStations(track).some(camera=>camera.id===id)),'only surveyed physical installations may enter the programme');
+  assert.deepEqual([...new Set(trace.spans.map(span=>span.zoneId))].sort(),track.sectors.map(sector=>sector.id).sort(),'every course district receives a view');
+  assert.ok(trace.spans.every(span=>span.finishSession||span.scenic&&span.worldFixed),'automatic coverage never inserts tracking close-ups');
   const scenes=trace.spans.filter(span=>span.scenic&&!span.finishSession);
   assert.ok(scenes.some(span=>span.subjects.size>=2),'a camera must cover more than one passing racer');
   assert.equal(new Set(scenes.map(span=>span.id)).size,scenes.length,'never cut back to the same scene repeatedly on one lap');
   for(const span of scenes){
    const anchor=cameraStations(track).find(camera=>camera.id===span.cameraId);
-   assert.equal(span.zoneId,anchor.sectorId);assert.deepEqual(span.sceneRange,scenicCameraPlan(track,anchor));
-   assert.ok(span.end-span.start>=.5,'even the shortest receiving shot survives multiple samples at4Hz');
+   assert.equal(span.zoneId,anchor.sectorId);assert.deepEqual(span.sceneRange,span.opening?{start:0,end:185}:scenicCameraPlan(track,anchor));
+   const next=trace.spans[trace.spans.indexOf(span)+1];
+   assert.ok(span.end-span.start>=(next?.finishSession ? .5 : 2.5),'ordinary fixed views get a meaningful dwell; line coverage can take priority');
   }
  }
  assert.ok(mutationChecks>=2);
@@ -100,7 +102,8 @@ test('Neon camera relays cover jump and fork geography without holding one dista
    const branch=track.branches.find(road=>road.id===roadId),cover=mounted.filter(span=>span.sceneRange.end>=branch.entry&&span.sceneRange.start<=branch.exit);
    assert.ok(cover.length>=2,roadId+' needs separate approach and result views');
    assert.ok(cover.some(span=>span.sceneRange.start<branch.entry)&&cover.some(span=>span.sceneRange.end>branch.exit),'the network spans both mouths of '+roadId);
-   assert.ok(cover.every(span=>span.end-span.start<5),'a fork may not hold an empty panorama through the whole pack');
+   // Slow cars may justify a longer fixed hold. Actual body visibility at every
+   // frame is tested by mounted-camera; a time cap alone cannot prove coverage.
   }
  }
 });
