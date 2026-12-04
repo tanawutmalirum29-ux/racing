@@ -2,8 +2,8 @@
   "schema": "nitro-fury.renovation-sweep.v1",
   "gameVersion": "0.5.0",
   "aiPolicyVersion": "elite-4",
-  "physicsSha256": "cdfe53dbe40b63dade0b8422e1175a46d741a762e72ff672cc24857989ecdd3e",
-  "createdAt": "2026-12-04T03:23:25.830Z",
+  "physicsSha256": "6a95e0ba64e9c3ad4218dcab1076478f34d5cda9f1aadf03e701d852f2b74df5",
+  "createdAt": "2026-12-04T04:38:09.457Z",
   "machine": {
     "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
     "logicalCPUs": 9,
@@ -41373,7 +41373,7 @@
         1
       ]
     ],
-    "elapsedWallSeconds": 43.357911,
+    "elapsedWallSeconds": 39.8904,
     "limitations": [
       "CPU 120 Hz simulation, not rendered frame-rate or subjective camera/audio quality.",
       "200+ checks mean consecutive unassisted seconds on a straight, not a speed floor through braking zones or hairpins.",

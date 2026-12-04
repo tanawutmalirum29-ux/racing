@@ -275,7 +275,7 @@ export class Race {
   result.entries=data.entries.map((raw,id)=>{
    const m=version<5?{...raw,hp:raw?.status==='wrecked'?0:MAX_HP}:raw;
    if(!m||!range(m.hp,0,MAX_HP)||m.status==='wrecked'&&m.hp!==0||['active','ghost','finished'].includes(m.status)&&m.hp<=0||m.id!==id||!['active','ghost','wrecked','finished','dnf'].includes(m.status)||!range(m.scrape,0,2.5)||!range(m.stuck,0,6.01)||!range(m.timer,0,1.5)||!Number.isInteger(m.deaths)||m.deaths<0||!Number.isInteger(m.contacts)||m.contacts<0||!Number.isInteger(m.grid)||!range(m.grid,0,data.entries.length-1)||!range(m.lane,-5,5)||!range(m.laneHold,0,1.5)||!(m.launchAt===null||range(m.launchAt,0,LAUNCH.window))||!range(m.plannedLaunch,0,LAUNCH.window)||!range(m.launchRemaining,0,LAUNCH.boostTime)||!range(m.launchPower,0,.2)||!(m.finishTime===null||range(m.finishTime,0,data.time))||m.status==='finished'&&m.finishTime===null)throw Error('Invalid racer '+id);
-   const c=new Vehicle(track),d=new Driver(track);Object.assign(c,id===0?primary:readVehicle(m.vehicle,4,track));Object.assign(d,id===0?primaryDriver:readDriver(m.driver,4,track,allowBoost));
+   const c=new Vehicle(track),d=new Driver(track);Object.assign(c,id===0?primary:readVehicle(m.vehicle,version,track));Object.assign(d,id===0?primaryDriver:readDriver(m.driver,version,track,allowBoost));
    const racerId=m.racerId??id;if(!Number.isInteger(racerId)||!RACERS[racerId])throw Error('Invalid racer identity');
    if(m.passCooldown!==undefined&&!range(m.passCooldown,0,.8))throw Error('Invalid pass cooldown');
    const e=entry(id,c,d,racerId);for(const k of Object.keys(e))if(!['car','driver','name','number','symbol','color','tint','skill','style','telemetry'].includes(k)&&m[k]!==undefined)e[k]=m[k];

@@ -1,6 +1,6 @@
 // Reproduce the S+ field and the completely unassisted straight-speed check.
 // NITRO_SOURCE_DIR can point at the untouched 0.4.0 worktree for comparison.
-import {writeFileSync,mkdirSync,readFileSync} from 'node:fs';
+import {writeFileSync,mkdirSync,readFileSync,existsSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -12,6 +12,8 @@ const {saveVehicle,saveDriver}=await moduleAt('snapshot');
 const gameVersion=(await moduleAt('version').catch(()=>({GAME_VERSION:readFileSync(resolve(source,'game/app.mjs'),'utf8').match(/GAME_VERSION=['"]([^'"]+)/)?.[1]??'0.4.0'}))).GAME_VERSION;
 const hash=createHash('sha256');
 for(const file of ['physics','race','tracks','neon-rush','road-network','boost','collision','damage','launch','snapshot'])hash.update(file+'\n').update(readFileSync(resolve(source,'game',file+'.mjs')));
+const legacySource=resolve(source,'game/legacy-neon-rush.mjs');
+if(existsSync(legacySource))hash.update('legacy-neon-rush\n').update(readFileSync(legacySource));
 const round=x=>Math.round(x*1e6)/1e6;
 const report={schema:'nitro-fury.renovation-sweep.v1',gameVersion,aiPolicyVersion:AI_POLICY_VERSION,physicsSha256:hash.digest('hex'),createdAt:new Date().toISOString(),machine:{cpu:cpus()[0]?.model,logicalCPUs:cpus().length,platform:platform(),node:process.version},rules:{laps:1,intensity:1,drift:true,boost:true,technique:'auto',physicsDt:DT},matrix:[],speedChecks:[],problemSnapshots:[]};
 const started=performance.now(),seeds=[3,307,11,42,73,101,211,509,911,2026,4201,9001];

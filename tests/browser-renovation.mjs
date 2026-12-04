@@ -32,7 +32,7 @@ try{
      // Preparing a recorder paints a paused ready frame before launch(). Do not
      // let that frame consume the first actual opening screenshot.
      const key=s.phase==='intro'&&intro!==null&&intro!==undefined?Math.floor(intro):s.phase==='running'&&s.race.time<3?'go':null;
-     if(key!==null&&!window.__openingFrames[key])queueMicrotask(()=>{window.__openingFrames[key]={png:document.querySelector('#game').toDataURL('image/png'),intro,raceTime:s.race.time,focus:entry?.id};});
+     if(key!==null&&!window.__openingFrames[key])queueMicrotask(()=>{window.__openingFrames[key]={png:document.querySelector('#game').toDataURL('image/png'),portraitPng:document.querySelector('#portrait-output').toDataURL('image/png'),portraitLayout:window.RacingDiagnostics.getState().portrait.layout,intro,raceTime:s.race.time,focus:entry?.id};});
     }
     return result;
    };
@@ -49,6 +49,10 @@ try{
   for(const [key,frame] of Object.entries(captured.frames)){
    if(!['0','2','4','6','8','9','go'].includes(key))continue;
    const name=`${label}-opening-${key}.png`;writeFileSync(`${output}/${name}`,Buffer.from(frame.png.split(',')[1],'base64'));files.push(name);
+   if(label==='after'){
+    assert.equal(frame.portraitLayout,'wide','the portrait opening must keep a stable full-width composition through GO');
+    const portraitName=`${label}-opening-portrait-${key}.png`;writeFileSync(`${output}/${portraitName}`,Buffer.from(frame.portraitPng.split(',')[1],'base64'));files.push(portraitName);
+   }
   }
   const completedDownloads=(await state()).downloads;
   for(const [recordingLabel,orientation] of [['master-1920x1080','landscape'],...(count===2?[['portrait-1080x1920','portrait']]:[])]){
@@ -99,7 +103,7 @@ try{
   assert.deepEqual(errors,[]);
   const samples=captured.samples,intervals=samples.slice(1).map((s,i)=>(s.wallTime-samples[i].wallTime)*1000).sort((a,b)=>a-b);
   const action=samples.filter(s=>s.phase==='running'&&s.raceTime>=5),unassisted=action.flatMap(s=>(s.entries??[]).filter(e=>!e.boosting&&!e.airborne&&!(e.padRemaining>0)&&!(e.airRemaining>0)&&!(e.landingRemaining>0)).map(e=>({raceTime:s.raceTime,id:e.id,speedKmh:e.speedKmh})));
-  report.runs.push({label,source:label==='before'?'afec7b4a0f57adc69265ee403f39ae83280b4f64':'candidate',version:initial.version,initial,finishedCapture:last,captureUntil,files,frameMoments:Object.fromEntries(Object.entries(captured.frames).map(([key,{png,...metadata}])=>[key,metadata])),fixedOpeningPoses:poses,modes,samples,action:{renderedFrames:action.length,maximumObservedKmhWithoutActiveAssist:unassisted.length?Math.max(...unassisted.map(e=>e.speedKmh)):null,note:'Observed live rendered samples with no assist currently active; earlier boosts may still affect momentum. The controlled 24-car no-assist sweep is the sustained-speed gate.'},observedFrameIntervalMs:{median:intervals[Math.floor(intervals.length*.5)]??null,p95:intervals[Math.floor(intervals.length*.95)]??null},errors});
+  report.runs.push({label,source:label==='before'?'afec7b4a0f57adc69265ee403f39ae83280b4f64':'candidate',version:initial.version,initial,finishedCapture:last,captureUntil,files,frameMoments:Object.fromEntries(Object.entries(captured.frames).map(([key,{png,portraitPng,...metadata}])=>[key,metadata])),fixedOpeningPoses:poses,modes,samples,action:{renderedFrames:action.length,maximumObservedKmhWithoutActiveAssist:unassisted.length?Math.max(...unassisted.map(e=>e.speedKmh)):null,note:'Observed live rendered samples with no assist currently active; earlier boosts may still affect momentum. The controlled 24-car no-assist sweep is the sustained-speed gate.'},observedFrameIntervalMs:{median:intervals[Math.floor(intervals.length*.5)]??null,p95:intervals[Math.floor(intervals.length*.95)]??null},errors});
   writeFileSync(`${output}/browser-renovation.json`,JSON.stringify(report,null,2));
   await page.close();console.log('PASS renovation UI recording',label,files.length,'files',samples.length,'rendered samples');
  }

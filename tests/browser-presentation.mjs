@@ -38,25 +38,46 @@ export async function checkPresentation(page){
   const track=new Track(),race=new Race(track).reset(8,3,1);race.start(true);
   const canvas=document.createElement('canvas'),renderer=new Renderer(canvas,track),views=[];
   renderer.setQuality('high');renderer.resize(1920,1080);
-  const rules={intensity:1,drift:true,boost:true,technique:'auto',laps:1};
+  const rules={intensity:1,drift:true,boost:true,technique:'auto',laps:1},tunnelSector=track.sectors.find(s=>s.id==='tunnel');
   async function capture(name,ids,mode){
    const identity=JSON.stringify(race.save()),focus=race.entries.find(e=>e.id===ids[0]);renderer.reset();
    for(let frame=0;frame<3;frame++){renderer.render(focus.car,1/60,mode,true,true,race.entries,null,{mode,ids,reason:name,cameraId:name==='tunnel-duel'?'tunnel-duel':undefined});await new Promise(requestAnimationFrame);}
-   views.push({name,seed:3,intensity:1,trackVersion:track.version,raceTime:race.time,width:1920,height:1080,quality:'high',ids,mode,glError:renderer.gl.getError(),poseUnchanged:identity===JSON.stringify(race.save()),headlightIds:headlightRig(race.entries,renderer.lastView.eye,4).ids,entries:race.entries.map(e=>({id:e.id,name:e.name,number:e.number,s:e.car.s,roadId:e.car.roadId,speedKmh:e.car.speed*3.6,gear:e.car.gear,boosting:e.car.boosting,nitroRemaining:e.car.nitroRemaining})),png:canvas.toDataURL('image/png').split(',')[1]});
+   const actualView=renderer.lastView,selected=ids.map(id=>race.entries.find(e=>e.id===id)),m=actualView.vp;
+   const selectedBounds=selected.map(({id,car:c})=>{
+    const points=[];let inFront=true;
+    for(const x of [-1.3,1.3])for(const y of [.04,1.5])for(const z of [-2.6,2.6]){
+     const X=c.x+x*Math.cos(c.yaw)+z*Math.sin(c.yaw),Y=c.y+y,Z=c.z-x*Math.sin(c.yaw)+z*Math.cos(c.yaw),w=m[3]*X+m[7]*Y+m[11]*Z+m[15];
+     inFront&&=w>0;points.push({x:((m[0]*X+m[4]*Y+m[8]*Z+m[12])/w*.5+.5)*1920,y:(.5-(m[1]*X+m[5]*Y+m[9]*Z+m[13])/w*.5)*1080});
+    }
+    return {id,inFront,left:Math.min(...points.map(p=>p.x)),right:Math.max(...points.map(p=>p.x)),top:Math.min(...points.map(p=>p.y)),bottom:Math.max(...points.map(p=>p.y))};
+   });
+   const selectedSeparationMeters=selected.length===2?Math.hypot(selected[0].car.x-selected[1].car.x,selected[0].car.y-selected[1].car.y,selected[0].car.z-selected[1].car.z):null;
+   views.push({name,seed:3,intensity:1,trackVersion:track.version,raceTime:race.time,width:1920,height:1080,quality:'high',ids,mode,actualView:{ids:actualView.ids,mode:actualView.mode,eye:actualView.eye,target:actualView.target,fov:actualView.fov},selectedBounds,selectedSeparationMeters,glError:renderer.gl.getError(),poseUnchanged:identity===JSON.stringify(race.save()),headlightIds:headlightRig(race.entries,actualView.eye,4).ids,entries:race.entries.map(e=>({id:e.id,name:e.name,number:e.number,s:e.car.s,roadId:e.car.roadId,speedKmh:e.car.speed*3.6,gear:e.car.gear,boosting:e.car.boosting,nitroRemaining:e.car.nitroRemaining})),png:canvas.toDataURL('image/png').split(',')[1]});
   }
   while(!race.done&&race.time<120&&views.length<3){
    race.step(DT,rules);
    if(race.time>=3&&!views.some(v=>v.name==='night-headlights'))await capture('night-headlights',race.rank().slice(0,2).map(e=>e.id),'pair');
    const boost=race.entries.find(e=>e.car.nitroRemaining>0&&e.car.boosting&&e.car.speed>30);
    if(boost&&!views.some(v=>v.name==='gt-exhaust-boost'))await capture('gt-exhaust-boost',[boost.id],'chase');
-   const tunnel=race.entries.filter(e=>track.sectorAt(e.car.s).id==='tunnel');
-   if(tunnel.length>=2&&!views.some(v=>v.name==='tunnel-duel'))await capture('tunnel-duel',tunnel.slice(0,2).map(e=>e.id),'pair');
+   if(!views.some(v=>v.name==='tunnel-duel')){
+    const tunnel=race.entries.filter(e=>e.status==='active'&&e.car.roadId==='main'&&e.car.s>=tunnelSector.start+20&&e.car.s<=tunnelSector.end-20),pairs=[];
+    for(let i=0;i<tunnel.length;i++)for(const b of tunnel.slice(i+1)){const a=tunnel[i],distance=Math.hypot(a.car.x-b.car.x,a.car.z-b.car.z);if(distance<=8&&Math.abs(a.car.y-b.car.y)<1.4)pairs.push({a,b,distance});}
+    pairs.sort((a,b)=>a.distance-b.distance||a.a.id-b.a.id||a.b.id-b.b.id);
+    // Follow the catching car through a real close encounter. Taking the first
+    // two IDs as they reached the sector previously selected cars 62m apart.
+    if(pairs.length){const {a,b}=pairs[0];await capture('tunnel-duel',[a,b].sort((a,b)=>a.car.progress-b.car.progress).map(e=>e.id),'pair');}
+   }
   }
   renderer.dispose();renderer.gl.getExtension('WEBGL_lose_context')?.loseContext();return views;
  });
  assert.equal(renovatedViews.length,3,'capture actual straight, nitro and tunnel situations in the S+ race');
  for(const view of renovatedViews){
   assert.equal(view.glError,0);assert.equal(view.poseUnchanged,true);
+  assert.deepEqual(view.actualView.ids,view.ids,'the photographed camera must track the declared protagonists');
+  if(view.name==='tunnel-duel'){
+   assert.ok(view.selectedSeparationMeters<=8.1,'both actual cars must be close on the same tunnel deck');
+   for(const b of view.selectedBounds)assert.ok(b.inFront&&b.left>=0&&b.right<=1920&&b.top>=0&&b.bottom<=1080&&b.right-b.left>=110&&b.bottom-b.top>=65,'each tunnel protagonist must have a visible, readable body extent');
+  }
   writeFileSync(`artifacts/presentation/renovated-${view.name}.png`,Buffer.from(view.png,'base64'));delete view.png;
  }
  writeFileSync('artifacts/presentation/renovated-views.json',JSON.stringify({note:'Three actual 8-car seed3/intensity1 race states rendered on High; no pose modification or motion interpolation.',views:renovatedViews},null,2));

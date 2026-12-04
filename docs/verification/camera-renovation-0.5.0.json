@@ -643,5 +643,22 @@
     "Safety cuts remain intentional when the director selects a different pair behind the previous eye or an interpolated ray meets geometry. The actual 16 s probe records each such cut separately from continuous motion.",
     "The tunnel probe is a controlled 216 km/h camera traversal, not a completed race. The physical 220 km/h translation compensation has a separate test.",
     "Traffic visibility uses conservative car boxes and 13 surface samples. Pixel-level livery legibility and tiny geometry between samples need rendered-image review."
-  ]
+  ],
+  "postMigrationRecheck": {
+    "scope": "Original coordinate measurements above retain their original source hashes. The post-CI105 follow-up changes portrait composition and legacy save migration, not these camera source files.",
+    "cameraSourceHashesStillMatch": true,
+    "finalNodeTests": 179,
+    "finalNodePass": 179,
+    "log": "docs/verification/node-tests-0.5.0.txt",
+    "freshRaceMatrixIdenticalBeforeAndAfterMigration": true,
+    "freshNoAssistChecksIdenticalBeforeAndAfterMigration": true,
+    "currentCoreSha256": "6a95e0ba64e9c3ad4218dcab1076478f34d5cda9f1aadf03e701d852f2b74df5",
+    "currentCoreFiles": {
+      "game/race.mjs": "673e609e6e5979d8e1540ed8e22ab0a3dc9867bea3c85e6ac5e7e5d8b758c7a4",
+      "game/road-network.mjs": "ec7d951660dc500f73d94fad30cfdc97fb9bb800f443af7a43102ede70747b58",
+      "game/snapshot.mjs": "b50b6744e6d77948a1c52299051ed79b79d343fd5903ae8cd7cd8ea6dec4f372",
+      "game/legacy-neon-rush.mjs": "e6534b465004132cb3e1b2a97a03e8793f34c979e9fd7c0215bdc4bc4213bc9d",
+      "game/broadcast.mjs": "7e1547a1fa8eb98e3686ecc7bc94479979de54dc2526a1e4d098014681355e92"
+    }
+  }
 }

@@ -82,8 +82,8 @@ class Road {
 }
 
 export class Track extends Road {
-  constructor(trackId='neon-rush') {
-    const definition=getTrackDefinition(trackId);
+  constructor(trackId='neon-rush', definitionOverride=null) {
+    const registered=getTrackDefinition(trackId),definition=definitionOverride??registered;
     super('main', definition.spine(), true, (s, length) => ({
       height:definition.height(s, length), width:definition.width(s), grip:definition.grip(s)
     }));
