@@ -53,8 +53,8 @@ const downloadRecording=async (index,base,{seed,start,end}={})=>{
   return {png:output.toDataURL('image/png'),clockGlyphDice,expectedClockPixels,raceTime:window.RacingDiagnostics.getState().race.time};
  });
  const lastFrameFile=base+'-last-frame.png';writeFileSync('artifacts/'+lastFrameFile,Buffer.from(proof.png.split(',')[1],'base64'));
- if(proof.clockGlyphDice!==null){assert.ok(proof.expectedClockPixels>200);assert.ok(proof.clockGlyphDice>.92,'the final decoded video clock must match the completed race frame: '+proof.clockGlyphDice);assert.ok(Math.abs(proof.raceTime-end)<=1/120+.001);}
  const {png,...frameResult}=proof;report.playback.push({file:name,...decoded,seeks,lastFrame:{file:lastFrameFile,...frameResult}});
+ if(proof.clockGlyphDice!==null){assert.ok(proof.expectedClockPixels>200);assert.ok(proof.clockGlyphDice>.92,'the final decoded video clock must match the completed race frame: '+proof.clockGlyphDice);assert.ok(Math.abs(proof.raceTime-end)<=1/120+.001);}
  return [name,mapName];
 };
 mkdirSync('artifacts',{recursive:true});

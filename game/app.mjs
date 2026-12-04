@@ -11,7 +11,7 @@ import {createEpisode,nextEpisodeRace,episodeRace,recordEpisodeResult,episodeSta
 import {drawBroadcast,drawPortrait,timeText} from './broadcast.mjs';
 import {LAUNCH,INTRO_END,TIMING_START} from './launch.mjs';
 import {framePhysicsBudget,MAX_FRAME_WALL_SECONDS} from './simulation-clock.mjs';
-import {CanvasCaptureFeed,flushCaptureFeeds} from './capture.mjs';
+import {CanvasCaptureFeed,flushCaptureFeeds,pauseAndDrainRecorders} from './capture.mjs';
 
 const GAME_VERSION='0.4.0';
 const OUTPUT_WIDTH=1920,OUTPUT_HEIGHT=1080;
@@ -195,24 +195,27 @@ function finishRecordingAfterFrame(){if(recorders.length)captureStopAt=true;}
 function stopRecording(){
  if(!recorders.length){recordingSession=null;captureStopAt=null;return;}
  captureStopAt=null;appendRecordingFrame();
- const pending=recorders,session=recordingSession,frozen={raceTime:race.time,phase},requestedAtMediaTime=(performance.now()-session.startedAt)/1000;
+ const pending=recorders,session=recordingSession,frozen={raceTime:race.time,phase},requestedAtMediaTime=(performance.now()-session.startedAt)/1000,recentFrameIntervals=performanceSamples.slice(-120);
  recorders=[];recordingSession=null;captureFlushCount++;
  // A seek or a new result screen may follow immediately. Each private feed keeps
  // the final rendered pixels; silence its audio tail while those pixels flush.
  for(const recorder of pending)for(const track of recorder.captureFeed.stream.getAudioTracks())track.enabled=false;
- syncUI();setMessage('กำลังยืนยันเฟรมสุดท้ายของไฟล์วิดีโอ…');
+ syncUI();setMessage('กำลังส่งภาพสุดท้ายและรอตัวเข้ารหัสปิดไฟล์…');
  (async()=>{
-  let acknowledgements=[],flushError=null;
-  try{acknowledgements=await flushCaptureFeeds(pending.map(recorder=>recorder.captureFeed));}catch(error){flushError=String(error.message??error);}
-  const stoppedAt=performance.now();session.mediaDuration=(stoppedAt-session.startedAt)/1000;session.captureFlush={};
+  let acknowledgements=[],drain=null,flushError=null;
+  try{
+   acknowledgements=await flushCaptureFeeds(pending.map(recorder=>recorder.captureFeed));
+   drain=await pauseAndDrainRecorders(pending,{frameIntervalsMs:recentFrameIntervals});
+  }catch(error){flushError=String(error.message??error);}
+  const stoppedAt=performance.now();session.mediaDuration=((drain?.pausedAt??stoppedAt)-session.startedAt)/1000;session.captureFlush={};
   const finalFrameMediaTime=acknowledgements.length?Math.max(...acknowledgements.map(frame=>(frame.at-session.startedAt)/1000)):null;
   if(finalFrameMediaTime!==null&&finalFrameMediaTime>session.frames.at(-1).mediaTime)session.frames.push({mediaTime:finalFrameMediaTime,...frozen});
   for(const [index,recorder] of pending.entries()){
    const acknowledgement=acknowledgements[index];
-   session.captureFlush[recorder.captureLabel]={confirmed:!flushError,method:recorder.captureFeed.method,rounds:2,requestedAtMediaTime,finalRaceTime:frozen.raceTime,finalFrameMediaTime:acknowledgement?(acknowledgement.at-session.startedAt)/1000:null,...(flushError?{error:flushError}:{})};
+   session.captureFlush[recorder.captureLabel]={confirmed:!flushError,confirmationScope:'captured-track',encodedFileVerified:false,method:recorder.captureFeed.method,rounds:2,requestedAtMediaTime,finalRaceTime:frozen.raceTime,finalFrameMediaTime:acknowledgement?(acknowledgement.at-session.startedAt)/1000:null,pausedAtMediaTime:drain?(drain.pausedAt-session.startedAt)/1000:null,encoderDrainMs:drain?.encoderDrainMs??0,recentFrameP95Ms:drain?.recentFrameP95Ms??null,encoderDrainWallSeconds:drain?(drain.drainedAt-drain.pausedAt)/1000:0,...(flushError?{error:flushError}:{})};
   }
   for(const recorder of pending)if(recorder.state!=='inactive')recorder.stop();
-  captureFlushCount--;syncUI();if(flushError)setMessage('ไฟล์บันทึกแล้ว แต่ยังยืนยันเฟรมสุดท้ายไม่ได้: '+flushError);
+  captureFlushCount--;syncUI();if(flushError)setMessage('ไฟล์บันทึกแล้ว แต่ส่งภาพสุดท้ายเข้าตัวบันทึกไม่สำเร็จ: '+flushError);
  })().catch(error=>{captureFlushCount=Math.max(0,captureFlushCount-1);for(const recorder of pending)if(recorder.state!=='inactive')recorder.stop();syncUI();setMessage('ปิดการบันทึกไม่สำเร็จ: '+error.message);});
 }
 function renderDownloads(){
@@ -225,9 +228,9 @@ function renderDownloads(){
   map.className='recording-map-download';map.href=item.mapUrl;map.download=item.mapFile;map.textContent='ดาวน์โหลดเวลาจับคู่เรซกับไฟล์ JSON';
   video.controls=true;video.playsInline=true;video.preload='none';video.src=item.url;
   box.append(a,map,video);root.append(box);
-  if(!item.captureFlush.confirmed){const warning=document.createElement('p');warning.className='hint';warning.textContent='ยังยืนยันเฟรมสุดท้ายไม่ได้ กรุณาตรวจท้ายคลิปก่อนนำไปใช้';box.append(warning);}
+  if(!item.captureFlush.confirmed){const warning=document.createElement('p');warning.className='hint';warning.textContent='ส่งภาพสุดท้ายเข้าตัวบันทึกไม่สำเร็จ กรุณาตรวจท้ายคลิปก่อนนำไปใช้';box.append(warning);}
  }
- if(downloads.length)setMessage(downloads.at(-1).captureFlush.confirmed?'ไฟล์พร้อมแล้ว · เปิดฟังและดูตัวอย่างด้านล่างก่อนดาวน์โหลด':'ไฟล์พร้อมดาวน์โหลด แต่ยังยืนยันเฟรมสุดท้ายไม่ได้ กรุณาตรวจท้ายคลิป');
+ if(downloads.length)setMessage(downloads.at(-1).captureFlush.confirmed?'ไฟล์พร้อมแล้ว · เปิดตรวจภาพ เสียง และท้ายคลิปด้านล่างก่อนดาวน์โหลด':'ไฟล์พร้อมดาวน์โหลด แต่ส่งภาพสุดท้ายเข้าตัวบันทึกไม่สำเร็จ กรุณาตรวจท้ายคลิป');
 }
 function snapshot(){
  return {version:6,gameVersion:GAME_VERSION,trackId:track.trackId,trackVersion:track.version,vehicle:saveVehicle(car),driver:saveDriver(driver),race:race.save(),phase,paused,introTime,finishedTime,settings:{...settings,autoDrive:true},producer:{roster:[...roster],episode:episode?saveEpisode(episode):null,activeRace:activeRace?{...activeRace}:null,rerunGrid:rerunGrid?[...rerunGrid]:null,replaying,replaySelection,live:liveState?{race:liveState.race.save(),vehicle:saveVehicle(liveState.race.car),driver:saveDriver(liveState.race.driver),phase:liveState.phase,finishedTime:liveState.finishedTime}:null},replay:replay?.save()??null};

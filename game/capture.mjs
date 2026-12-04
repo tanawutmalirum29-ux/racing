@@ -75,3 +75,22 @@ export async function flushCaptureFeeds(feeds,{timeoutMs=8000}={}){
  for(let round=0;round<2;round++)frames=await Promise.all(feeds.map(feed=>feed.frameAfterPaint(Math.max(1,deadline-performance.now()))));
  return frames.map((frame,index)=>({...frame,method:feeds[index].method}));
 }
+
+export function encoderDrainBudget(frameIntervalsMs=[]){
+ const recent=frameIntervalsMs.slice(-120).filter(value=>Number.isFinite(value)&&value>0).sort((a,b)=>a-b);
+ const p95Ms=recent[Math.floor((recent.length-1)*.95)]??0;
+ // CI exposed about four rendered frames still queued at encoder shutdown.
+ // Pause input while those jobs run; the budget is bounded and is not evidence
+ // of encoded-frame delivery. The decoded-file acceptance check supplies that.
+ return {encoderDrainMs:Math.min(4000,Math.max(2000,p95Ms*4)),recentFrameP95Ms:p95Ms};
+}
+
+export async function pauseAndDrainRecorders(recorders,{frameIntervalsMs=[],now=()=>performance.now(),wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+ const pausedAt=now(),budget=encoderDrainBudget(frameIntervalsMs);
+ for(const recorder of recorders){
+  if(recorder.state==='recording')recorder.pause();
+  else if(recorder.state!=='paused')throw Error('An encoder stopped before its queued frames could drain');
+ }
+ await wait(budget.encoderDrainMs);
+ return {pausedAt,drainedAt:now(),...budget};
+}
