@@ -8,6 +8,7 @@ import subprocess
 import sys
 from media_probe import av_packet_alignment, duration_info, probe
 from recording_map import map_shot, validate_recording_map
+from verify_tail import audit_tail
 
 root = Path(sys.argv[1] if len(sys.argv) > 1 else 'artifacts')
 
@@ -61,6 +62,10 @@ for path in paths:
         raise RuntimeError('audio packet/decoded duration mismatch '+str(path)+' '+str(delta))
     recording_path = path.with_name(path.stem+'-recording-map.json')
     recording = validate_recording_map(json.loads(recording_path.read_text(encoding='utf-8')), filename=path.name, media_duration=duration, metadata=timeline['metadata'])
+    normalization = recording.get('tailNormalization', {})
+    tail_audit = None
+    if normalization.get('status') == 'trimmed':
+        tail_audit = audit_tail(root/'raw-native'/path.name, path, normalization, video['index'], sound['index'])
     is_live = path.name.startswith('live-seed3-')
     kind = 'live-race' if is_live else path.stem.split('-')[1]
     if is_live:
@@ -75,7 +80,7 @@ for path in paths:
     output = path.with_suffix('.mp4')
     subprocess.run(['ffmpeg','-v','error','-y','-i',str(path),'-map','0:v:0','-map','0:a:0','-c:v','libx264','-preset','veryfast','-crf','20','-pix_fmt','yuv420p','-r','30','-c:a','aac','-b:a','192k','-movflags','+faststart',str(output)],check=True)
     converted = probe(output)
-    report['files'].append({'file':path.name,'kind':kind,'portableFile':output.name,'width':video['width'],'height':video['height'],'sourceVideo':video['codec_name'],'sourceAudio':sound['codec_name'],'duration':duration,'durationMeasurement':timing,'avPacketAlignment':alignment,'audioPacketDecodedDurationDifference':delta,'signal':signal,'portableDuration':duration_info(output,converted)['seconds'],'recordingMap':{'file':recording_path.name,'frames':len(recording['frames']),'mediaDuration':recording['mediaDuration'],'durationDifference':abs(recording['mediaDuration']-duration),'shotId':shot_id,'mappedShot':mapped_shot,'validated':True},'decoded':True,'verified':True})
+    report['files'].append({'file':path.name,'kind':kind,'portableFile':output.name,'width':video['width'],'height':video['height'],'sourceVideo':video['codec_name'],'sourceAudio':sound['codec_name'],'duration':duration,'durationMeasurement':timing,'avPacketAlignment':alignment,'audioPacketDecodedDurationDifference':delta,'signal':signal,'portableDuration':duration_info(output,converted)['seconds'],'recordingMap':{'file':recording_path.name,'frames':len(recording['frames']),'mediaDuration':recording['mediaDuration'],'durationDifference':abs(recording['mediaDuration']-duration),'shotId':shot_id,'mappedShot':mapped_shot,'validated':True},'decoded':True,'verified':True,'tailNormalization':normalization,'tailAudit':tail_audit})
     print('VERIFIED',path.name,round(duration,3),signal['peakDBFS'],'dBFS')
 # A tested post-production path for a SimVerse master, using an actual fork clip.
 master = root/'sample-junction-landscape.webm'

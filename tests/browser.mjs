@@ -23,6 +23,11 @@ const downloadRecording=async (index,base,{seed,start,end}={})=>{
  const promise=page.waitForEvent('download');await page.locator('#downloads .video-download').nth(index).click();const download=await promise,name=base+'.webm';await download.saveAs('artifacts/'+name);
  const mapPromise=page.waitForEvent('download');await page.locator('#downloads .recording-map-download').nth(index).click();const mapDownload=await mapPromise,mapName=base+'-recording-map.json',mapPath='artifacts/'+mapName;await mapDownload.saveAs(mapPath);
  const mapping=JSON.parse(readFileSync(mapPath,'utf8'));
+ if(mapping.tailNormalization?.status==='trimmed'){
+  const native=page.locator('#downloads article').nth(index).locator('.native-recording-download');assert.equal(await native.count(),1,'a normalized recording must retain its native source');
+  mkdirSync('artifacts/raw-native',{recursive:true});const original=page.waitForEvent('download');await native.click();await (await original).saveAs('artifacts/raw-native/'+name);
+  assert.ok(mapping.tailNormalization.silenceProof?.silent);assert.ok(mapping.nativeMediaDuration>mapping.mediaDuration);
+ }
  const rawProof=await page.evaluate(async ({label,expectedTime})=>{
   const png=window.RacingDiagnostics.getCaptureFrame(label);if(!png)return null;
   const image=new Image();image.src=png;await image.decode();const output=document.createElement('canvas');output.width=image.width;output.height=image.height;const context=output.getContext('2d');context.drawImage(image,0,0);

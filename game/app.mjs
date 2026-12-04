@@ -14,7 +14,10 @@ import {framePhysicsBudget,MAX_FRAME_WALL_SECONDS} from './simulation-clock.mjs'
 import {CanvasCaptureFeed,flushCaptureFeeds,encoderDrainBudget,pauseAndDrainRecorders} from './capture.mjs';
 import {finishRunoutView,FINISH_RUNOUT_VERSION} from './finish-runout.mjs';
 
+import {normalizeWebmTail} from './webm-tail.mjs';
+
 const GAME_VERSION='0.4.0';
+let captureFinalization=Promise.resolve();
 const OUTPUT_WIDTH=1920,OUTPUT_HEIGHT=1080;
 const $=id=>document.getElementById(id);
 const canvas=$('game'),surface=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false});
@@ -172,10 +175,20 @@ function recorderFor(target,label,session){
  let recorder;try{recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:label.startsWith('master')?14000000:10000000,audioBitsPerSecond:192000});}catch(error){feed.close();throw error;}
  const chunks=[];recorder.captureFeed=feed;recorder.captureSource=target;recorder.captureLabel=label;latestCaptureFeeds.set(label,feed);
  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+ let completeCapture;
+ recorder.captureDone=new Promise(resolve=>{completeCapture=resolve;});
  recorder.onstop=()=>{
-  const blob=new Blob(chunks,{type:mimeType}),url=URL.createObjectURL(blob),file=`nitro-fury-${captureSeed}-${session.captureId}-${label}.${mimeType.includes('mp4')?'mp4':'webm'}`;
-  const {startedAt,captureFlush,...timing}=session,map={...timing,file,captureFlush:captureFlush?.[label]??{confirmed:false,error:'Capture did not complete its final-frame check'}},mapFile=file.replace(/\.[^.]+$/,'-recording-map.json'),mapUrl=URL.createObjectURL(new Blob([JSON.stringify(map,null,2)],{type:'application/json'}));
-  downloads.push({url,file,bytes:blob.size,label,mimeType,mapUrl,mapFile,mappedFrames:map.frames.length,mediaDuration:map.mediaDuration,captureFlush:map.captureFlush});feed.close();renderDownloads();
+  const original=new Blob(chunks,{type:mimeType});feed.close();
+  // Process one orientation at a time to avoid decoding two long audio files
+  // concurrently on mobile. The source remains available if a suffix is removed.
+  captureFinalization=captureFinalization.then(async()=>{
+   const {startedAt,captureFlush,...timing}=session,confirmation=captureFlush?.[label]??{confirmed:false,error:'Capture did not complete its final-frame check'};
+   const result=confirmation.confirmed?await normalizeWebmTail(original,{mutedAt:confirmation.requestedAtMediaTime,minimumMediaTime:timing.frames.at(-1).mediaTime,originalMediaDuration:timing.mediaDuration}):{blob:original,receipt:{status:'refused',reason:'final captured frame was not confirmed'}};
+   const {blob,receipt}=result,trimmed=receipt.status==='trimmed',url=URL.createObjectURL(blob),file='nitro-fury-'+captureSeed+'-'+session.captureId+'-'+label+(mimeType.includes('mp4')?'.mp4':'.webm');
+   const map={...timing,file,captureFlush:confirmation,tailNormalization:receipt,...(trimmed?{nativeMediaDuration:timing.mediaDuration,mediaDuration:receipt.outputDuration}:{})},mapFile=file.replace(/\.[^.]+$/,'-recording-map.json'),mapUrl=URL.createObjectURL(new Blob([JSON.stringify(map,null,2)],{type:'application/json'}));
+   const nativeUrl=trimmed?URL.createObjectURL(original):null,nativeFile=trimmed?file.replace(/\.[^.]+$/,'-native.webm'):null;
+   downloads.push({url,file,bytes:blob.size,label,mimeType,mapUrl,mapFile,nativeUrl,nativeFile,mappedFrames:map.frames.length,mediaDuration:map.mediaDuration,captureFlush:map.captureFlush,tailNormalization:receipt});renderDownloads();
+  }).catch(error=>setMessage('จัดไฟล์บันทึกไม่สำเร็จ: '+error.message)).finally(completeCapture);
  };
  recorder.onerror=e=>setMessage('บันทึกไม่สำเร็จ: '+(e.error?.message??'MediaRecorder error'));
  // These are finalized local files, not a live stream. Omitting timeslice lets
@@ -218,6 +231,7 @@ function stopRecording(){
    session.captureFlush[recorder.captureLabel]={confirmed:!flushError,confirmationScope:'captured-track',encodedFileVerified:false,method:recorder.captureFeed.method,rounds:acknowledgement?.rawFramesConfirmed??0,requestedAtMediaTime,finalRaceTime:frozen.raceTime,finalFrameMediaTime:acknowledgement?(acknowledgement.at-session.startedAt)/1000:null,pixelProof:acknowledgement?.pixelProof??recorder.captureFeed.lastPixelProof??null,lastMatchedPixelProof:recorder.captureFeed.acks.last?.pixelProof??null,holdMs:acknowledgement?.holdMs??0,heldMs:acknowledgement?.heldMs??0,pacedFrames:acknowledgement?.pacedFrames??0,proofRequests:acknowledgement?.proofRequests??0,lastRequestedMediaTime:acknowledgement?(acknowledgement.lastRequestedAt-session.startedAt)/1000:null,pausedAtMediaTime:drain?(drain.pausedAt-session.startedAt)/1000:null,encoderDrainMs:drain?.encoderDrainMs??0,recentFrameP95Ms:drain?.recentFrameP95Ms??null,encoderDrainWallSeconds:drain?(drain.drainedAt-drain.pausedAt)/1000:0,...(flushError?{error:flushError}:{})};
   }
   for(const recorder of pending)if(recorder.state!=='inactive')recorder.stop();
+  await Promise.all(pending.map(recorder=>recorder.captureDone));
   captureFlushCount--;syncUI();if(flushError)setMessage('ไฟล์บันทึกแล้ว แต่ส่งภาพสุดท้ายเข้าตัวบันทึกไม่สำเร็จ: '+flushError);
  })().catch(error=>{captureFlushCount=Math.max(0,captureFlushCount-1);for(const recorder of pending)if(recorder.state!=='inactive')recorder.stop();syncUI();setMessage('ปิดการบันทึกไม่สำเร็จ: '+error.message);});
 }
@@ -231,6 +245,8 @@ function renderDownloads(){
   map.className='recording-map-download';map.href=item.mapUrl;map.download=item.mapFile;map.textContent='ดาวน์โหลดเวลาจับคู่เรซกับไฟล์ JSON';
   video.controls=true;video.playsInline=true;video.preload='none';video.src=item.url;
   box.append(a,map,video);root.append(box);
+  if(item.nativeUrl){const native=document.createElement('a');native.className='native-recording-download';native.href=item.nativeUrl;native.download=item.nativeFile;native.textContent='ดาวน์โหลดไฟล์ดิบก่อนตัดเสียงเงียบส่วนท้าย';box.append(native);}
+  if(item.tailNormalization?.status==='refused'){const warning=document.createElement('p');warning.className='hint';warning.textContent='ไม่ได้ตัดช่วงเสียงท้ายอัตโนมัติ · กรุณาตรวจภาพและเสียงท้ายคลิป';box.append(warning);}
   if(!item.captureFlush.confirmed){const warning=document.createElement('p');warning.className='hint';warning.textContent='ส่งภาพสุดท้ายเข้าตัวบันทึกไม่สำเร็จ กรุณาตรวจท้ายคลิปก่อนนำไปใช้';box.append(warning);}
  }
  if(downloads.length)setMessage(downloads.at(-1).captureFlush.confirmed?'ไฟล์พร้อมแล้ว · เปิดตรวจภาพ เสียง และท้ายคลิปด้านล่างก่อนดาวน์โหลด':'ไฟล์พร้อมดาวน์โหลด แต่ส่งภาพสุดท้ายเข้าตัวบันทึกไม่สำเร็จ กรุณาตรวจท้ายคลิป');
@@ -381,4 +397,4 @@ surface.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;e
 ready();register();requestAnimationFrame(tick);
 function perfSummary(){const stat=values=>{const a=[...values].sort((a,b)=>a-b);return {samples:a.length,meanMs:a.reduce((x,y)=>x+y,0)/Math.max(1,a.length),p95Ms:a[Math.floor((a.length-1)*.95)]??0,maxMs:a.at(-1)??0};};return {quality:settings.quality,frame:stat(performanceSamples),render:stat(renderSamples),clock:{...clockMetrics,remainderSeconds:accumulator,maxFrameWallSeconds:MAX_FRAME_WALL_SECONDS},over33ms:performanceSamples.filter(x=>x>33.34).length,over50ms:performanceSamples.filter(x=>x>50).length,estimatedMissed60HzFrames:performanceSamples.reduce((n,x)=>n+Math.max(0,Math.round(x/(1000/60))-1),0),renderer:renderer?.gpuInfo??null,userAgent:navigator.userAgent};}
 function captureFrameInfo(label){const feed=latestCaptureFeeds.get(label);if(!feed)return null;return {label,method:feed.method,lastPixelProof:feed.lastPixelProof??null,lastMatchedPixelProof:feed.acks.last?.pixelProof??null,acknowledgements:feed.acks.count,rawPng:(feed.confirmedFrame??feed.lastObservedFrame)?.toDataURL('image/png')??null,referencePng:feed.referenceFrame?.toDataURL('image/png')??null};}
-window.RacingDiagnostics=Object.freeze({getCaptureFrameInfo:captureFrameInfo,getCaptureFrame:label=>{const feed=latestCaptureFeeds.get(label);return (feed?.confirmedFrame??feed?.lastObservedFrame)?.toDataURL('image/png')??null;},getState:()=>({version:GAME_VERSION,phase,paused,error,introTime,seed:race.seed,trackId:track.trackId,trackVersion:track.version,autoDrive:true,replaying,recording:captureActive(),canvas:{width:canvas.width,height:canvas.height},portrait:{width:portrait.width,height:portrait.height,layout:portraitLayout},race:{playerHp:race.player.hp,time:race.time,count:race.entries.length,done:race.done,rendered:renderer?.racerDrawCount??0,entries:race.rank().map(e=>({id:e.id,racerId:e.racerId,number:e.number,name:e.name,color:e.color,status:e.status,finishTime:e.finishTime,grid:e.grid,roadId:e.car.roadId,speed:e.car.speed,progress:e.car.progress,telemetry:e.telemetry}))},car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,s:car.s,height:car.y,roadId:car.roadId,airborne:car.airborne},shot:{...shot},events:replay?.events.length??0,highlights:replay?.highlights()??[],episode:episode?{format:episode.format,results:episode.results.length,standings:episodeStandings(episode)}:null,downloads:downloads.map(({url,mapUrl,...d})=>d),gpu:!!renderer&&!error,registered,fps,presentation:{version:FINISH_RUNOUT_VERSION,entries:presentedRace.entries.map(e=>({id:e.id,name:e.name,number:e.number,finishRunout:!!e.finishRunout,x:e.car.x,y:e.car.y,z:e.car.z,speed:e.car.speed,finishTime:e.finishTime}))},world:renderer?.worldStats??null,renderStats:renderer?.renderStats??null,motion:renderer?.motionStats??null,audio:audio.mixStats??null,performance:perfSummary()})});
+window.RacingDiagnostics=Object.freeze({getCaptureFrameInfo:captureFrameInfo,getCaptureFrame:label=>{const feed=latestCaptureFeeds.get(label);return (feed?.confirmedFrame??feed?.lastObservedFrame)?.toDataURL('image/png')??null;},getState:()=>({version:GAME_VERSION,phase,paused,error,introTime,seed:race.seed,trackId:track.trackId,trackVersion:track.version,autoDrive:true,replaying,recording:captureActive(),canvas:{width:canvas.width,height:canvas.height},portrait:{width:portrait.width,height:portrait.height,layout:portraitLayout},race:{playerHp:race.player.hp,time:race.time,count:race.entries.length,done:race.done,rendered:renderer?.racerDrawCount??0,entries:race.rank().map(e=>({id:e.id,racerId:e.racerId,number:e.number,name:e.name,color:e.color,status:e.status,finishTime:e.finishTime,grid:e.grid,roadId:e.car.roadId,speed:e.car.speed,progress:e.car.progress,telemetry:e.telemetry}))},car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,s:car.s,height:car.y,roadId:car.roadId,airborne:car.airborne},shot:{...shot},events:replay?.events.length??0,highlights:replay?.highlights()??[],episode:episode?{format:episode.format,results:episode.results.length,standings:episodeStandings(episode)}:null,downloads:downloads.map(({url,mapUrl,nativeUrl,...d})=>d),gpu:!!renderer&&!error,registered,fps,presentation:{version:FINISH_RUNOUT_VERSION,entries:presentedRace.entries.map(e=>({id:e.id,name:e.name,number:e.number,finishRunout:!!e.finishRunout,x:e.car.x,y:e.car.y,z:e.car.z,speed:e.car.speed,finishTime:e.finishTime}))},world:renderer?.worldStats??null,renderStats:renderer?.renderStats??null,motion:renderer?.motionStats??null,audio:audio.mixStats??null,performance:perfSummary()})});
