@@ -663,8 +663,15 @@ export function buildCity(track,quality='high'){
     }
     if(i%11===0&&!tunnel&&start===i&&end===i+1){
      const lamp=lampAt(track,i,side,road),y=lamp.position[1]-a.height,o=edgeA+side*.55;
-     beam(m,groundPoint(a,o,.2),groundPoint(a,o,y+.15),.14,.14,steel);
-     beam(m,groundPoint(a,o,y+.15),groundPoint(a,edgeA-side*.65,y+.15),.13,.13,steel);
+     const foot=groundPoint(a,o,.2),elbow=groundPoint(a,o,y+.15),tip=groundPoint(a,edgeA-side*.65,y+.15);
+     beam(m,foot,elbow,.14,.14,steel);beam(m,elbow,tip,.13,.13,steel);
+     // These thin beams do not use Mesh.box's broad-solid registration. They
+     // still cover a car's nose/windscreen from a trackside camera, so give the
+     // director the same geometry rather than treating the shoulder as empty.
+     m.cameraOccluders.push(
+      {segment:[foot,elbow],radius:Math.SQRT2*.07,kind:'street-lamp-pole',roadId:road.id,station:a.s,side},
+      {segment:[elbow,tip],radius:Math.SQRT2*.065,kind:'street-lamp-arm',roadId:road.id,station:a.s,side}
+     );
      m.box(...lamp.position,.66,.15,.62,lightPalette[Math.floor(i/11)%4===1?1:0],a.yaw);
     }
     if(main && start===i && end===i+1 && i%16===0 && Math.abs(a.curve)>.009 && side===-Math.sign(a.curve)){
@@ -975,15 +982,20 @@ export function selectBroadcastAnchor(track,entries,shot={}){
 // Broad solid geometry is enough to reject a camera looking through a city block.
 // Keep this render-only; neither camera quality nor visibility affects the race.
 export function cameraObstructed(eye,target,obstacles=[]){
+ const lo=eye.map((v,i)=>Math.min(v,target[i])),hi=eye.map((v,i)=>Math.max(v,target[i]));
  for(const box of obstacles){
   if(box.segment){
-   const [a,b]=box.segment,u=sub(target,eye),v=sub(b,a),r=sub(eye,a),uu=dot(u,u),vv=dot(v,v),uv=dot(u,v),ur=dot(u,r),vr=dot(v,r),denominator=uu*vv-uv*uv;
+   const [a,b]=box.segment,radius=box.radius+.22;
+   if(a.some((v,i)=>Math.max(v,b[i])+radius<lo[i]||Math.min(v,b[i])-radius>hi[i]))continue;
+   const u=sub(target,eye),v=sub(b,a),r=sub(eye,a),uu=dot(u,u),vv=dot(v,v),uv=dot(u,v),ur=dot(u,r),vr=dot(v,r),denominator=uu*vv-uv*uv;
    let along=denominator>1e-8?clamp((uv*vr-ur*vv)/denominator,0,1):0,across=vv>1e-8?(uv*along+vr)/vv:0;
    if(across<0){across=0;along=clamp(-ur/Math.max(uu,1e-8),0,1);}else if(across>1){across=1;along=clamp((uv-ur)/Math.max(uu,1e-8),0,1);}
    const separation=sub(add(eye,mul(u,along)),add(a,mul(v,across)));
    if(Math.hypot(...separation)<box.radius+.22)return true;
    continue;
   }
+  const radius=box.half[0]+box.half[2]+.24;
+  if(box.center[0]+radius<lo[0]||box.center[0]-radius>hi[0]||box.center[2]+radius<lo[2]||box.center[2]-radius>hi[2]||box.center[1]+box.half[1]+.12<lo[1]||box.center[1]-box.half[1]-.12>hi[1])continue;
   const c=Math.cos(box.yaw??0),s=Math.sin(box.yaw??0),local=p=>{const x=p[0]-box.center[0],z=p[2]-box.center[2];return [x*c-z*s,p[1]-box.center[1],x*s+z*c];};
   const a=local(eye),b=local(target);let near=.005,far=.995;
   for(let axis=0;axis<3&&near<=far;axis++){
@@ -996,6 +1008,11 @@ export function cameraObstructed(eye,target,obstacles=[]){
  }
  return false;
 }
+export function racerVisibilityPoints(car){
+ const point=(x,y,z)=>[car.x+x*Math.cos(car.yaw)+z*Math.sin(car.yaw),car.y+y,car.z-x*Math.sin(car.yaw)+z*Math.cos(car.yaw)];
+ return [...[-.95,0,.95].flatMap(x=>[-1.9,0,1.9].map(z=>point(x,.78,z))),...[-.45,.45].flatMap(x=>[-.5,.5].map(z=>point(x,1.16,z)))];
+}
+export function racersObstructed(eye,entries,obstacles=[]){return entries.some(e=>racerVisibilityPoints(e.car).some(target=>cameraObstructed(eye,target,obstacles)));}
 export function broadcastCamera(track,entries,shot={},aspect=16/9,obstacles=[]){
  const selected=(shot.ids??[]).map(id=>entries.find(e=>e.id===id)).filter(Boolean);
  if(!selected.length&&entries[0])selected.push(entries[0]);
@@ -1003,7 +1020,7 @@ export function broadcastCamera(track,entries,shot={},aspect=16/9,obstacles=[]){
  let center=selected.reduce((a,e)=>add(a,[e.car.x,e.car.y+.85,e.car.z]),[0,0,0]).map(x=>x/selected.length);
  const focus=selected[0].car,road=track.road(focus.roadId),p=road.at(focus.roadS),tunnel=region(track,focus.s).id==='tunnel',tunnelBlend=cameraTunnelBlend(track,focus.s);
  const anchor=selectBroadcastAnchor(track,entries,shot),anchorPoint=track.at(anchor.station);
- let eye,mode=shot.mode??'pair',corridor=false,obstructionAvoided=false,avoidancePreset=shot.avoidancePreset??null;
+ let eye,mode=shot.mode??'pair',corridor=false,obstructionAvoided=false,avoidancePreset=shot.avoidancePreset??null,fixedCameraOffset=shot.fixedCameraOffset??null;
  const framedPoints=selected.map(e=>[e.car.x,e.car.y+.85,e.car.z]);
  const dynamic=mode==='pair';
  if(dynamic){
@@ -1023,17 +1040,25 @@ export function broadcastCamera(track,entries,shot={},aspect=16/9,obstacles=[]){
   const back=road.at(focus.roadS-22),spread=Math.max(...framedPoints.map(p=>Math.hypot(p[0]-center[0],p[2]-center[2])));
   eye=groundPoint(back,-Math.sign(branch?.side??1)*Math.min(2.4,back.width*.2),0);eye[1]=Math.max(back.height,center[1])+13+spread*.24;corridor=true;
  }else{
-  // The finish boom is above the inside shoulder, ahead of the roadside lamp poles.
-  const offset=mode==='finish'?Math.sign(anchor.offset)*Math.min(Math.abs(anchor.offset),anchorPoint.width/2-1.6):anchor.offset;
+  // Fixed trackside and finish eyes stay inside the lamp-pole line.
+  const offset=['finish','trackside'].includes(mode)?clamp(mode==='trackside'&&Number.isFinite(fixedCameraOffset)?fixedCameraOffset:anchor.offset,-anchorPoint.width/2+1.6,anchorPoint.width/2-1.6):anchor.offset;
+  if(mode==='trackside')fixedCameraOffset=offset;
   eye=groundPoint(anchorPoint,offset,mode==='finish'?Math.max(6,anchor.height):anchor.height);
  }
- const visibilityPoints=[center,...selected.flatMap(e=>{const c=e.car;return [[c.x,c.y+.8,c.z],...[-1,1].flatMap(x=>[-2,2].map(z=>[c.x+x*Math.cos(c.yaw)+z*Math.sin(c.yaw),c.y+.8,c.z-x*Math.sin(c.yaw)+z*Math.cos(c.yaw)]))];})];
+ const visibilityPoints=[center,...selected.flatMap(e=>racerVisibilityPoints(e.car))];
  const blocked=candidate=>visibilityPoints.some(target=>cameraObstructed(candidate,target,obstacles));
  // Reserve clear sightlines ahead of a moving boom. Waiting until a gantry
  // intersects today's ray produced alternating low/high safety cuts.
  const futureFocus=road.at(focus.roadS+Math.max(0,focus.speed)*.8),travel=[futureFocus.x-p.x,futureFocus.height-p.height,futureFocus.z-p.z];
  const futurePoints=selected.map(e=>{const r=track.road(e.car.roadId),a=r.at(e.car.roadS),b=r.at(e.car.roadS+Math.max(0,e.car.speed)*.8);return [e.car.x+b.x-a.x,e.car.y+.8+b.height-a.height,e.car.z+b.z-a.z];});
  const blockedAhead=candidate=>[.0625,.15,.3125,.625,1].some(f=>futurePoints.some((target,i)=>{const c=selected[i].car,current=[c.x,c.y+.8,c.z];return cameraObstructed(add(candidate,mul(travel,f)),current.map((v,k)=>lerp(v,target[k],f)),obstacles);}));
+ if(mode==='trackside'&&!shot.clearCorridor&&blocked(eye)){
+  // A fixed roadside view can use the other shoulder of the same camera station
+  // instead of climbing into a drone shot to escape a lamp along the inside bend.
+  const limit=anchorPoint.width/2-1.6,offsets=[-fixedCameraOffset,-Math.sign(fixedCameraOffset||1)*limit*.5,0,fixedCameraOffset*.5];
+  const clear=offsets.map(offset=>({offset,eye:groundPoint(anchorPoint,offset,anchor.height)})).find(candidate=>!blocked(candidate.eye));
+  if(clear){eye=clear.eye;fixedCameraOffset=clear.offset;}
+ }
  if(shot.clearCorridor||blocked(eye)||dynamic&&blockedAhead(eye)){
   // Hold the fallback for the shot once selected; pan with the racers instead of cutting
   // back and forth when a building edge crosses the optical axis.
@@ -1069,7 +1094,7 @@ export function broadcastCamera(track,entries,shot={},aspect=16/9,obstacles=[]){
   else{const away=norm(sub(eye,center));eye=add(eye,mul(away,Math.max(2,Math.hypot(...sub(eye,center))*.13)));if(tunnel)eye[1]=Math.min(eye[1],p.height+5.4);}
  }
  vp=matrix(perspective(fov,aspect,.10,1500),lookAt(eye,center));
- return {eye,target:center,fov,vp,mode,ids:selected.map(e=>e.id),cameraId:anchor.id,clearCorridor:corridor,obstructionAvoided,avoidancePreset,obstructed:blocked(eye)};
+ return {eye,target:center,fov,vp,mode,ids:selected.map(e=>e.id),cameraId:anchor.id,clearCorridor:corridor,obstructionAvoided,avoidancePreset,fixedCameraOffset,obstructed:blocked(eye)};
 }
 export class Camera {
  constructor(){this.reset();}
@@ -1140,22 +1165,51 @@ const cinematicEase=value=>{const t=clamp(value,0,1);return t*t*t*(t*(t*6-15)+10
 const distanceBetween=(a,b)=>Math.hypot(...sub(a,b));
 const projectView=(view,aspect)=>({...view,vp:matrix(perspective(view.fov,aspect,.10,1500),lookAt(view.eye,view.target))});
 const interpolateView=(a,b,t)=>t<=0?{eye:[...a.eye],target:[...a.target],fov:a.fov}:t>=1?{eye:[...b.eye],target:[...b.target],fov:b.fov}:{eye:a.eye.map((v,i)=>lerp(v,b.eye[i],t)),target:a.target.map((v,i)=>lerp(v,b.target[i],t)),fov:lerp(a.fov,b.fov,t)};
-// One spatially continuous opening on the real grid: low hero -> grid crane -> launch.
+// One spatially continuous opening: three-quarter -> grid crane -> launch.
+// Front protagonists use the front crane; rear selections get an outside-shoulder
+// reveal so neither foreground traffic nor the start gantry hides their body.
 // The last countdown seconds already use the exact chase pose, so GO never pulls back.
 export function introCamera(track,car,time,aspect,follow,entries=[]){
  const road=track.road(car.roadId),p=road.at(car.roadS),forward=[Math.sin(p.yaw),0,Math.cos(p.yaw)],right=[p.rx,0,p.rz];
  const grid=entries.length?entries:[{id:0,car}],ids=follow.ids?.length?[...follow.ids]:[grid.find(e=>e.car===car)?.id??grid[0].id];
- const target=[car.x,car.y+.78,car.z],lowEye=add([car.x,car.y+1.4,car.z],add(mul(forward,-9.2),mul(right,3.8)));
+ const target=[car.x,car.y+.78,car.z],front=Math.max(0,...grid.map(e=>dot(sub([e.car.x,e.car.y,e.car.z],target),forward)));
+ const lane=dot(sub([car.x,car.y,car.z],[p.x,p.height,p.z]),right),rearFocus=front>3;
+ // A manually selected rear-row racer is introduced from its outside shoulder;
+ // looking through every row from the front would hide its nose behind traffic.
+ const heroSide=rearFocus?Math.sign(lane||1)*(p.width/2-1.7)-lane:3.8;
+ const lowEye=add([car.x,car.y+(rearFocus?2.5:1.85),car.z],add(mul(forward,rearFocus?7:front+10.5),mul(right,heroSide)));
  const low={eye:lowEye,target,fov:54*Math.PI/180};
  const gridCenter=grid.reduce((v,e)=>add(v,[e.car.x,e.car.y+.8,e.car.z]),[0,0,0]).map(v=>v/grid.length);
- const rear=Math.max(0,...grid.map(e=>dot(sub(target,[e.car.x,e.car.y,e.car.z]),forward)));
- const wideEye=add([car.x,car.y+8.6,car.z],add(mul(forward,-rear-13.5),mul(right,3.5)));
- const wide={eye:wideEye,target:gridCenter,fov:58*Math.PI/180};
+ const wideEye=rearFocus?add(add(gridCenter,[0,13.7,0]),mul(right,Math.sign(lane||1)*(p.width/2-1.7))):add([car.x,car.y+14.5,car.z],add(mul(forward,front+17.5),mul(right,6.5)));
+ // Bias the aim toward the protagonist while retaining the full grid above it;
+ // the lower third remains clear for the opening title.
+ const wide={eye:wideEye,target:rearFocus?add(gridCenter,[0,-.45,0]):gridCenter.map((v,i)=>lerp(v,target[i],.78)),fov:(rearFocus?62:58)*Math.PI/180};
  // Even a short or reordered roster is framed from its actual car positions.
- if(aspect<1){wide.eye=add(wide.eye,mul(norm(sub(wide.eye,wide.target)),10+rear*.35));wide.fov=64*Math.PI/180;low.fov=62*Math.PI/180;}
+ if(aspect<1){wide.fov=64*Math.PI/180;low.fov=62*Math.PI/180;}
  let view;
  if(time<LAUNCH.preview)view=interpolateView(low,wide,cinematicEase(time/LAUNCH.preview));
- else view=interpolateView(wide,follow,cinematicEase((time-(LAUNCH.preview+.55))/(TIMING_START-LAUNCH.preview-1.05)));
+ else{
+  const t=cinematicEase((time-(LAUNCH.preview+.55))/(TIMING_START-LAUNCH.preview-1.05));view=interpolateView(wide,follow,t);
+  if(rearFocus){
+   view.fov+=20*Math.PI/180*4*t*(1-t);
+   // Keep the selected rear car centered as the boom returns along its outside
+   // shoulder; only extend the final chase look after the eye has settled.
+   view.eye=add(view.eye,mul(right,(t*t-t)*dot(sub(follow.eye,wide.eye),right)));
+   const aimIn=cinematicEase((time-(LAUNCH.preview+.55))/1.8),aimOut=cinematicEase((time-(TIMING_START-.5))/.7);
+   view.target=wide.target.map((v,i)=>lerp(lerp(v,target[i],aimIn),follow.target[i],aimOut));
+  }
+  if(t>0&&t<1&&!rearFocus){
+   // Arc around the car instead of flying directly over its look target. A
+   // vertical lookAt crosses the up-vector singularity and flips the horizon.
+   const a=sub(wide.eye,target),b=sub(follow.eye,target),start=Math.atan2(a[0],a[2]),yaw=start+wrap(Math.atan2(b[0],b[2])-start)*t;
+   const radius=lerp(Math.hypot(a[0],a[2]),Math.hypot(b[0],b[2]),t);
+   view.eye=[target[0]+Math.sin(yaw)*radius,view.eye[1],target[2]+Math.cos(yaw)*radius];
+  }
+ }
+ // Apply the same C2 shoulder easing to both establishing poses and the arc,
+ // so entering/leaving the arc cannot suddenly clamp an otherwise valid eye.
+ const surface=road.nearest(view.eye[0],view.eye[2],car.index,false,40),limit=surface.width/2-1.25,band=Math.min(4,limit*.5);
+ if(Math.abs(surface.offset)>limit-band){const desiredOffset=Math.sign(surface.offset)*(limit-band+band*Math.tanh((Math.abs(surface.offset)-(limit-band))/band)),correction=surface.offset-desiredOffset;view.eye[0]-=surface.rx*correction;view.eye[2]-=surface.rz*correction;}
  return projectView({...view,mode:'intro',ids,openingSeconds:INTRO_END},aspect);
 }
 // Fit the actual body extents. A two-car opening uses their shared aim point;
@@ -1222,14 +1276,14 @@ export class CameraRig {
   let view=projectView({...desired,eye,target,fov:this.fov,transitioning:remaining>.12||Math.abs(this.fov-desired.fov)>.004,cameraCut:this.cut},aspect);
   if(!analytic&&desired.mode!=='hood'){
    const fitted=frameCamera(view,entries,aspect,{recenter:false,margin:.97});
-   const blocked=selected.some(e=>cameraObstructed(view.eye,[e.car.x,e.car.y+.8,e.car.z],obstacles));
+   const blocked=racersObstructed(view.eye,selected,obstacles);
    const cannotBlend=distanceBetween(fitted.eye,view.eye)>.08||fitted.fov-view.fov>8*Math.PI/180;
    if(blocked||cannotBlend){
     // A new story behind the old camera, or a building across the interpolated
     // boom, calls for an intentional clean cut. Never fly through a wall or
     // keep announcing racers that have disappeared outside the frame.
     let safe=frameCamera(desired,entries,aspect);
-    if(blocked||selected.some(e=>cameraObstructed(safe.eye,[e.car.x,e.car.y+.8,e.car.z],obstacles))){
+    if(racersObstructed(safe.eye,selected,obstacles)||blocked&&!['trackside','finish'].includes(desired.mode)){
      const reserve={behind:this.corridorPreset?.behind??24,height:Math.max(20,this.corridorPreset?.height??0)};
      safe=broadcastCamera(track,entries,{...desired,mode:'pair',clearCorridor:true,avoidancePreset:reserve},aspect,obstacles);this.corridorKey=key;this.corridorPreset=safe.avoidancePreset;
     }
@@ -1287,7 +1341,7 @@ export class Renderer {
   for(const q of this.gpuQueries)gl.deleteQuery(q);this.gpuQueries=[];
  }
 
- reset(){this.camera.reset();this.cameraRig.reset();this.history=null;this.particles=[];this.skids=[];this.skidDirty=true;this.lastSkid=null;this.spawn=0;this.rng=seeded(9283);this.suspension=new WeakMap();this.shotKey=null;this.shotAnchor=null;this.shotClearCorridor=false;this.shotAvoidancePreset=null;}
+ reset(){this.camera.reset();this.cameraRig.reset();this.history=null;this.particles=[];this.skids=[];this.skidDirty=true;this.lastSkid=null;this.spawn=0;this.rng=seeded(9283);this.suspension=new WeakMap();this.shotKey=null;this.shotAnchor=null;this.shotClearCorridor=false;this.shotAvoidancePreset=null;this.shotFixedCameraOffset=null;}
  resize(w,h){if(this.canvas.width!==w)this.canvas.width=w;if(this.canvas.height!==h)this.canvas.height=h;if(this.targets?.scene.w===w&&this.targets?.scene.h===h)return;this.history=null;const gl=this.gl;if(this.targets)for(const t of Object.values(this.targets))freeTarget(gl,t);const gw=Math.max(1,Math.floor(w/4)),gh=Math.max(1,Math.floor(h/4));this.targets={scene:renderTarget(gl,w,h,true),a:renderTarget(gl,gw,gh),b:renderTarget(gl,gw,gh)};}
  post(car,effects,active,view,dt,mode){const gl=this.gl,{scene,a,b}=this.targets,day=this.track.environment?.theme!=='neon'&&this.track.environment?.theme?1:0;gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.depthMask(false);gl.bindVertexArray(this.empty);gl.activeTexture(gl.TEXTURE0);
   if(QUALITY[this.quality].bloom){gl.bindFramebuffer(gl.FRAMEBUFFER,a.fbo);gl.viewport(0,0,a.w,a.h);gl.useProgram(this.extract);gl.bindTexture(gl.TEXTURE_2D,scene.tex);gl.uniform1i(this.exU.uTex,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,scene.db);gl.uniform1i(this.exU.uDepth,1);gl.activeTexture(gl.TEXTURE0);gl.uniform1f(this.exU.uDay,day);gl.uniform2f(this.exU.uPixel,1.4/scene.w,1.4/scene.h);gl.drawArrays(gl.TRIANGLES,0,3);
@@ -1374,11 +1428,12 @@ export class Renderer {
   const broadcast=['pair','junction','finish','trackside'].includes(shot?.mode??mode)&&introTime===null;
   const effectiveShot=shot??{mode,ids:[roster.find(e=>e.car===car)?.id??0]};
   const modeKey=broadcast?(effectiveShot.mode+':'+(effectiveShot.ids??[]).join(',')+':'+(effectiveShot.reason??'')):(mode+':'+(effectiveShot.ids??[roster.find(e=>e.car===car)?.id??0]).join(','));
-  if(this.shotKey!==modeKey){this.shotKey=modeKey;this.shotAnchor=broadcast?selectBroadcastAnchor(this.track,roster,effectiveShot):null;this.shotClearCorridor=false;this.shotAvoidancePreset=null;this.history=null;}
+  if(this.shotKey!==modeKey){this.shotKey=modeKey;this.shotAnchor=broadcast?selectBroadcastAnchor(this.track,roster,effectiveShot):null;this.shotClearCorridor=false;this.shotAvoidancePreset=null;this.shotFixedCameraOffset=null;this.history=null;}
   const baseMode=['chase','hood','side','orbit','crane'].includes(mode)?mode:'chase';
   const follow=frameCamera({...this.camera.update(car,this.track,dt,baseMode,w/h),mode:baseMode,ids:effectiveShot.ids??[roster.find(e=>e.car===car)?.id??0]},roster,w/h);
   const desiredView=introTime!==null?introCamera(this.track,car,introTime,w/h,{...follow,ids:effectiveShot.ids},roster):broadcast?
-   broadcastCamera(this.track,roster,{...effectiveShot,cameraId:this.shotAnchor?.id,clearCorridor:this.shotClearCorridor,avoidancePreset:this.shotAvoidancePreset},w/h,this.cameraOccluders):{...follow,mode:baseMode,ids:effectiveShot.ids??[roster.find(e=>e.car===car)?.id??0]};
+   broadcastCamera(this.track,roster,{...effectiveShot,cameraId:this.shotAnchor?.id,clearCorridor:this.shotClearCorridor,avoidancePreset:this.shotAvoidancePreset,fixedCameraOffset:this.shotFixedCameraOffset},w/h,this.cameraOccluders):{...follow,mode:baseMode,ids:effectiveShot.ids??[roster.find(e=>e.car===car)?.id??0]};
+  if(Number.isFinite(desiredView.fixedCameraOffset))this.shotFixedCameraOffset=desiredView.fixedCameraOffset;
   if(desiredView.obstructionAvoided){this.shotClearCorridor=true;this.shotAvoidancePreset=desiredView.avoidancePreset;}
   const view=this.cameraRig.update(desiredView,this.track,roster,dt,w/h,{key:modeKey,analytic:introTime!==null,obstacles:this.cameraOccluders});
   if(view.cameraCut){this.camera.cut=true;this.history=null;}

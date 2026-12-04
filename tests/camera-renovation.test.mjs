@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Track, DT } from '../game/physics.mjs';
 import { Race } from '../game/race.mjs';
-import { Camera, CameraRig, introCamera, broadcastCamera, frameCamera, buildCity, cameraObstructed, selectBroadcastAnchor } from '../game/renderer.mjs';
+import { Camera, CameraRig, introCamera, broadcastCamera, frameCamera, buildCity, cameraObstructed, selectBroadcastAnchor, racerVisibilityPoints, racersObstructed } from '../game/renderer.mjs';
 import { StoryDirector, openingShot } from '../game/story-director.mjs';
 import { INTRO_END, TIMING_START, LAUNCH } from '../game/launch.mjs';
 
@@ -135,4 +135,53 @@ test('manual side-to-crane transition holds the same visible pair without a mode
   if(previous)assert.ok(distance(view.eye,previous.eye)<.35,'changing camera mode cannot reset its eye');previous=view;
  }
  assert.deepEqual(cuts,[]);
+});
+
+function bodyScreenBounds(view,car){
+ const m=view.vp,points=[];
+ for(const x of [-1.2,1.2])for(const z of [-2.4,2.4])for(const y of [0,1.5]){
+  const p=[car.x+x*Math.cos(car.yaw)+z*Math.sin(car.yaw),car.y+y,car.z-x*Math.sin(car.yaw)+z*Math.cos(car.yaw)],w=m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15];
+  points.push({x:(m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12])/w,y:(m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13])/w});
+ }
+ return {bottomPixels:(.5-Math.min(...points.map(p=>p.y))/2)*1080};
+}
+
+test('CI101 grid reveal clears the real gantry and traffic bodies through a continuous horizon',()=>{
+ const track=new Track(),race=new Race(track).reset(8,3,1),world=buildCity(track,'low'),before=JSON.stringify(race.save());
+ const normal=v=>v.map(x=>x/Math.hypot(...v)),angle=(a,b)=>Math.acos(Math.max(-1,Math.min(1,a.reduce((sum,x,i)=>sum+x*b[i],0))))*180/Math.PI;
+ // Actual CI protagonists plus both manually selected rear-grid cars.
+ for(const selectedIds of [openingShot(race).ids,[0],[5]]){
+  const id=selectedIds[0],focus=race.entries[id],shot=openingShot(race,selectedIds),follow=frameCamera({...new Camera().update(focus.car,track,0,'chase'),...shot},race.entries);let previous=null;
+  for(let frame=0;frame<=600;frame++){
+   const time=frame/60,view=introCamera(track,focus.car,time,16/9,follow,race.entries),direction=normal(view.target.map((v,i)=>v-view.eye[i])),right=normal([direction[2],0,-direction[0]]);
+   visible(view,focus.car,.99);assert.ok(Math.hypot(direction[0],direction[2])>.3,'opening cannot approach the vertical lookAt singularity');
+   if(previous){assert.ok(angle(direction,previous.direction)<2,`${focus.name} at ${time}s: look direction step ${angle(direction,previous.direction)}°`);assert.ok(angle(right,previous.right)<2.5,`${focus.name} at ${time}s: horizon step ${angle(right,previous.right)}°`);}
+   previous={direction,right};
+   const reveal=time>=3.75&&time<=4.45,selected=reveal?race.entries:[focus];
+   for(const entry of selected){
+    if(reveal)visible(view,entry.car,.99);
+    assert.equal(racersObstructed(view.eye,[entry],world.cameraOccluders),false,`gantry/pole occludes ${entry.name} at ${time}s`);
+    const traffic=race.entries.filter(other=>other!==entry).map(other=>({center:[other.car.x,other.car.y+.65,other.car.z],half:[1.05,.65,2.2],yaw:other.car.yaw}));
+    for(const target of racerVisibilityPoints(entry.car))assert.equal(cameraObstructed(view.eye,target,traffic),false,`foreground car occludes ${entry.name} at ${time}s`);
+   }
+   if(time<LAUNCH.preview)assert.ok(bodyScreenBounds(view,focus.car).bottomPixels<740,'hero body must stay above the opening title at y760');
+  }
+  const last=introCamera(track,focus.car,INTRO_END,16/9,follow,race.entries);assert.deepEqual(last.eye,follow.eye);assert.deepEqual(last.ids,selectedIds);
+ }
+ assert.equal(JSON.stringify(race.save()),before,'visibility composition cannot change grid, physics or AI state');
+});
+
+test('actual CI101 trackside lamp crossing is detected across the fascia and corrected',()=>{
+ const track=new Track(),race=new Race(track).reset(8,3,1),world=buildCity(track,'low'),rules={intensity:1,drift:true,boost:true,technique:'auto',laps:1};race.start(true);
+ while(race.time+DT/2<13.616666666666534)race.step(DT,rules);
+ const ids=[4,7],selected=ids.map(id=>race.entries[id]);
+ // Eye/target/FOV captured in CI101 browser-renovation.json for after-trackside.png.
+ const old={eye:[286.30092654978665,30.395262054131734,-113.15112735231529],target:[299.73644191317544,28.30131668765959,-127.77263215283597],fov:.9497659758342982,mode:'trackside',ids};
+ const lamps=world.cameraOccluders.filter(o=>o.kind==='street-lamp-pole'||o.kind==='street-lamp-arm');
+ assert.ok(lamps.length>100);assert.equal(racersObstructed(old.eye,selected,lamps),true,'the exact observed pole crossing must be reproducible');
+ const desired=broadcastCamera(track,race.entries,{mode:'trackside',ids},16/9,world.cameraOccluders),rig=new CameraRig();
+ rig.update(old,track,race.entries,0,16/9,{analytic:true});const view=rig.update(desired,track,race.entries,1/60,16/9,{key:'trackside',obstacles:world.cameraOccluders});
+ assert.equal(racersObstructed(view.eye,selected,world.cameraOccluders),false);for(const entry of selected)visible(view,entry.car,.99);
+ const held=broadcastCamera(track,race.entries,{mode:'trackside',ids,fixedCameraOffset:desired.fixedCameraOffset},16/9,world.cameraOccluders);
+ assert.deepEqual(held.eye,desired.eye,'a clear fixed shoulder should hold its side rather than alternate at each pole');
 });

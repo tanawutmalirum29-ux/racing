@@ -162,12 +162,47 @@ export class RaceReplay {
  static importJSON(track,text,options){if(typeof text!=='string'||text.length>32*1024*1024)throw Error('Replay file is too large');return RaceReplay.restore(track,JSON.parse(text),options);}
 }
 
+function shortcutStories(events,duration,startTime){
+ const decisions=new Map(),open=new Map(),byCar=new Map(),journeys=[],consumed=new Set();
+ for(const event of events){
+  for(const id of event.cars){const list=byCar.get(id)??[];list.push(event);byCar.set(id,list);}
+  // A route visit is a physical transition of one car. Pair that car and road,
+  // not two nearby timestamps or two cars choosing the same junction.
+  if(event.cars.length!==1)continue;
+  const id=event.cars[0],details=event.details??{};
+  if(event.type==='route-decision'&&typeof details.roadId==='string')decisions.set(id+':'+details.roadId,event);
+  if(event.type==='shortcut_enter'){
+   const road=details.to??event.road;if(typeof road!=='string'||road==='main')continue;
+   const decision=decisions.get(id+':'+road);decisions.delete(id+':'+road);
+   open.set(id,{id,road,entry:event,decision:decision?.details?.choice==='cut'?decision:null});
+  }else if(event.type==='shortcut_exit'){
+   const visit=open.get(id);if(!visit||details.from!==visit.road||details.to!=='main'||event.time<visit.entry.time)continue;
+   open.delete(id);journeys.push({...visit,exit:event});
+  }
+ }
+ const shots=journeys.map(({id,road,entry,exit,decision})=>{
+  const first=decision??entry,start=Math.max(startTime,first.time-3),end=Math.min(duration,Math.max(exit.time+4,exit.after?.time??0));
+  const related=(byCar.get(id)??[]).filter(e=>e.time>=first.time&&e.time<=end);
+  for(const event of [decision,entry,exit])if(event)consumed.add(event.id);
+  return {id:'shot-route-'+entry.id,start,end,time:entry.time,title:'เข้าทางลัด → กลับเข้าทางหลัก',cars:[id],relatedCars:[...new Set(related.flatMap(e=>e.cars))],events:related.map(e=>e.id),types:[...new Set(related.map(e=>e.type))],sector:entry.sector,
+   score:round(Math.max(entry.weight,exit.weight)+.5+Number(!!decision)*.25),outcome:exit.after,
+   details:{roadId:road,entryTime:entry.time,exitTime:exit.time,seconds:round(exit.time-entry.time),entryKmh:entry.details?.exitKmh??entry.before?.[0]?.speedKmh,exitKmh:exit.details?.exitKmh??exit.before?.[0]?.speedKmh},
+   story:{kind:'shortcut',car:id,roadId:road,decisionEvent:decision?.id??null,entryEvent:entry.id,exitEvent:exit.id}};
+ });
+ return {shots,consumed};
+}
+
 export function buildHighlights(events,duration,startTime=0){
+ // A quiet shortcut may take longer than the generic 2.5 s event window. Its
+ // decision, physical entry and matching exit are one story regardless of that
+ // silence. The outro and outcome belong to the exit, not the entry's midpoint.
+ const routes=shortcutStories(events,duration,startTime);
  const groups=[];
  for(const event of events){
+  if(routes.consumed.has(event.id))continue;
   const matching=groups.findLast(s=>event.time-s.last<=2.5&&event.time-s.first<=14&&event.cars.some(id=>s.cars.includes(id)));
   if(matching){matching.events.push(event.id);matching.types.push(event.type);matching.cars=[...new Set([...matching.cars,...event.cars])];matching.last=event.time;matching.weight=Math.max(matching.weight,event.weight)+.25;matching.keyEvent=event.weight>=matching.keyWeight?event:matching.keyEvent;matching.keyWeight=Math.max(matching.keyWeight,event.weight);}
   else groups.push({first:event.time,last:event.time,events:[event.id],types:[event.type],cars:[...event.cars],weight:event.weight,keyWeight:event.weight,keyEvent:event});
  }
- return groups.map((s,i)=>({id:'shot-'+i,start:Math.max(startTime,s.first-3),end:Math.min(duration,s.last+4),time:s.keyEvent.time,title:s.keyEvent.title,cars:s.keyEvent.cars,relatedCars:s.cars,events:s.events,types:[...new Set(s.types)],sector:s.keyEvent.sector,score:round(s.weight),outcome:s.keyEvent.after,details:s.keyEvent.details})).sort((a,b)=>b.score-a.score||a.start-b.start);
+ return [...groups.map((s,i)=>({id:'shot-'+i,start:Math.max(startTime,s.first-3),end:Math.min(duration,s.last+4),time:s.keyEvent.time,title:s.keyEvent.title,cars:s.keyEvent.cars,relatedCars:s.cars,events:s.events,types:[...new Set(s.types)],sector:s.keyEvent.sector,score:round(s.weight),outcome:s.keyEvent.after,details:s.keyEvent.details})),...routes.shots].sort((a,b)=>b.score-a.score||a.start-b.start);
 }

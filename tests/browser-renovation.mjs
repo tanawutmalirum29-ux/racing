@@ -23,20 +23,25 @@ try{
   await page.screenshot({path:`${output}/${label}-producer.png`,fullPage:true});
   await page.evaluate(async()=>{
    const {Renderer}=await import('/game/renderer.mjs');
-   const original=Renderer.prototype.render;window.__cameraSamples=[];window.__openingFrames={};
+   const original=Renderer.prototype.render;window.__unwrappedRender=original;window.__cameraSamples=[];window.__openingFrames={};
    Renderer.prototype.render=function(...args){
     const result=original.apply(this,args),view=this.lastView,c=args[0],roster=args[5],intro=args[6];
     if(window.__cameraSamples.length<1800&&view){
      const s=window.RacingDiagnostics.getState(),entry=roster?.find(e=>e.car===c);
-     window.__cameraSamples.push({wallTime:performance.now()/1000,phase:s.phase,intro,raceTime:s.race.time,id:entry?.id,eye:view.eye,target:view.target,fov:view.fov,mode:view.mode,car:[c.x,c.y,c.z],speed:c.speed,cut:view.cameraCut??this.camera.cut});
-     const key=intro!==null&&intro!==undefined?Math.floor(intro):s.phase==='running'&&s.race.time<3?'go':null;
+     window.__cameraSamples.push({wallTime:performance.now()/1000,phase:s.phase,intro,raceTime:s.race.time,id:entry?.id,eye:view.eye,target:view.target,fov:view.fov,mode:view.mode,car:[c.x,c.y,c.z],speed:c.speed,cut:view.cameraCut??this.camera.cut,entries:roster?.map(e=>({id:e.id,speedKmh:e.car.speed*3.6,roadId:e.car.roadId,boosting:e.car.boosting,padRemaining:e.car.padRemaining,airRemaining:e.car.airRemaining,landingRemaining:e.car.landingRemaining,slip:e.car.slip,airborne:e.car.airborne}))});
+     // Preparing a recorder paints a paused ready frame before launch(). Do not
+     // let that frame consume the first actual opening screenshot.
+     const key=s.phase==='intro'&&intro!==null&&intro!==undefined?Math.floor(intro):s.phase==='running'&&s.race.time<3?'go':null;
      if(key!==null&&!window.__openingFrames[key])queueMicrotask(()=>{window.__openingFrames[key]={png:document.querySelector('#game').toDataURL('image/png'),intro,raceTime:s.race.time,focus:entry?.id};});
     }
     return result;
    };
   });
   await page.getByRole('tab',{name:'ไฮไลต์ / คลิป'}).click();await page.locator('#record-start').click();
-  await page.waitForFunction(()=>window.RacingDiagnostics.getState().phase==='running'&&window.RacingDiagnostics.getState().race.time>=5,undefined,{timeout:150000,polling:100});
+  // Keep the candidate recording running through its first high-speed battle.
+  // The opening and action therefore come from one unmodified live S+ race.
+  const captureUntil=label==='after'?25:5;
+  await page.waitForFunction(t=>window.RacingDiagnostics.getState().phase==='running'&&window.RacingDiagnostics.getState().race.time>=t,captureUntil,{timeout:180000,polling:100});
   await control('pause',true);await page.locator('#record-stop').click();
   const count=label==='after'?2:1;
   await page.waitForFunction(n=>!window.RacingDiagnostics.getState().recording&&window.RacingDiagnostics.getState().downloads.length===n,count,{timeout:45000});
@@ -72,9 +77,29 @@ try{
    await page.evaluate(s=>window.__registered.snapshot.restore(s),opening);
    assert.ok(Math.abs((await state()).race.time-opening.race.time)<1/120);
   }
+  // Fixed opening poses make composition review possible even when the software
+  // recorder skips an entire second. They are separate from the live video.
+  const poses=await page.evaluate(async({ids})=>{
+   const [{Track},{Race},{Renderer}]=await Promise.all([import('/game/physics.mjs'),import('/game/race.mjs'),import('/game/renderer.mjs')]);
+   Renderer.prototype.render=window.__unwrappedRender;
+   const track=new Track(),race=new Race(track).reset(8,3,1),canvas=document.createElement('canvas'),renderer=new Renderer(canvas,track);
+   renderer.setQuality('low');renderer.resize(1920,1080);
+   const car=race.entries.find(e=>e.id===ids[0]).car,identity=JSON.stringify(race.save()),pictures=[];
+   for(const time of [0,2,4,6,8,9,10]){
+    renderer.render(car,1/60,'chase',true,false,race.entries,time,{mode:'chase',ids,opening:true,reason:'launch-pack'});
+    pictures.push({time,view:renderer.lastView,glError:renderer.gl.getError(),poseUnchanged:identity===JSON.stringify(race.save()),png:canvas.toDataURL('image/png').split(',')[1]});
+    await new Promise(requestAnimationFrame);
+   }
+   renderer.dispose();renderer.gl.getExtension('WEBGL_lose_context')?.loseContext();return pictures;
+  },{ids:initial.shot.ids});
+  for(const pose of poses){
+   assert.equal(pose.glError,0);assert.equal(pose.poseUnchanged,true);
+   const name=`${label}-opening-pose-${pose.time}.png`;writeFileSync(`${output}/${name}`,Buffer.from(pose.png,'base64'));delete pose.png;files.push(name);
+  }
   assert.deepEqual(errors,[]);
   const samples=captured.samples,intervals=samples.slice(1).map((s,i)=>(s.wallTime-samples[i].wallTime)*1000).sort((a,b)=>a-b);
-  report.runs.push({label,source:label==='before'?'afec7b4a0f57adc69265ee403f39ae83280b4f64':'candidate',version:initial.version,initial,finishedCapture:last,files,frameMoments:Object.fromEntries(Object.entries(captured.frames).map(([key,{png,...metadata}])=>[key,metadata])),modes,samples,observedFrameIntervalMs:{median:intervals[Math.floor(intervals.length*.5)]??null,p95:intervals[Math.floor(intervals.length*.95)]??null},errors});
+  const action=samples.filter(s=>s.phase==='running'&&s.raceTime>=5),unassisted=action.flatMap(s=>(s.entries??[]).filter(e=>!e.boosting&&!e.airborne&&!(e.padRemaining>0)&&!(e.airRemaining>0)&&!(e.landingRemaining>0)).map(e=>({raceTime:s.raceTime,id:e.id,speedKmh:e.speedKmh})));
+  report.runs.push({label,source:label==='before'?'afec7b4a0f57adc69265ee403f39ae83280b4f64':'candidate',version:initial.version,initial,finishedCapture:last,captureUntil,files,frameMoments:Object.fromEntries(Object.entries(captured.frames).map(([key,{png,...metadata}])=>[key,metadata])),fixedOpeningPoses:poses,modes,samples,action:{renderedFrames:action.length,maximumObservedKmhWithoutActiveAssist:unassisted.length?Math.max(...unassisted.map(e=>e.speedKmh)):null,note:'Observed live rendered samples with no assist currently active; earlier boosts may still affect momentum. The controlled 24-car no-assist sweep is the sustained-speed gate.'},observedFrameIntervalMs:{median:intervals[Math.floor(intervals.length*.5)]??null,p95:intervals[Math.floor(intervals.length*.95)]??null},errors});
   writeFileSync(`${output}/browser-renovation.json`,JSON.stringify(report,null,2));
   await page.close();console.log('PASS renovation UI recording',label,files.length,'files',samples.length,'rendered samples');
  }

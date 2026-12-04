@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Track,Vehicle,DT} from '../game/physics.mjs';
-import {buildCity,exhaustVisual,headlightRig} from '../game/renderer.mjs';
+import {buildCity,exhaustVisual,headlightRig,cameraObstructed,lampAt} from '../game/renderer.mjs';
 
 test('renovated pit buildings, towers and street furniture leave the physical roads clear',()=>{
  for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback']){
@@ -48,4 +48,24 @@ test('night headlight pools follow the nearest actual racers at every quality bu
  assert.ok(low.positions[0]>entries[6].car.x+2,'source is at the front bumper');
  assert.ok(Math.abs(low.directions[0]-1)<1e-9&&Math.abs(low.directions[2])<1e-9);
  assert.equal(JSON.stringify(entries),before);
+});
+
+test('street lamp poles and arms obstruct camera rays at their rendered positions on every quality',()=>{
+ const track=new Track('neon-rush');let reference;
+ for(const quality of ['low','medium','high']){
+  const world=buildCity(track,quality),poles=world.cameraOccluders.filter(o=>o.kind==='street-lamp-pole'),arms=world.cameraOccluders.filter(o=>o.kind==='street-lamp-arm');
+  assert.ok(poles.length>100,'the city shoulders contain registered thin poles');assert.equal(arms.length,poles.length);
+  const fixtures=poles.map(o=>({segment:o.segment,radius:o.radius,roadId:o.roadId,station:o.station,side:o.side}));
+  if(reference)assert.deepEqual(fixtures,reference,'quality cannot hide an obstructing lamp from the director');else reference=fixtures;
+  for(let i=0;i<poles.length;i++){
+   const pole=poles[i],arm=arms[i],road=track.road(pole.roadId),p=road.at(pole.station),lamp=lampAt(track,Math.round(pole.station/road.step),pole.side,road),[a,b]=pole.segment;
+   assert.ok(Math.abs(a[1]-(p.height+.2))<1e-7);assert.ok(Math.abs(b[1]-(lamp.position[1]+.15))<1e-7);
+   assert.ok(Math.abs(a[0]-(p.x+p.rx*pole.side*(p.width/2+.55)))<1e-7);
+   assert.ok(Math.abs(a[2]-(p.z+p.rz*pole.side*(p.width/2+.55)))<1e-7);
+   assert.deepEqual(arm.segment[0],b);assert.ok(Math.abs(arm.segment[1][0]-lamp.position[0])<1e-7);assert.ok(Math.abs(arm.segment[1][2]-lamp.position[2])<1e-7);
+   const y=a[1]+1.2;
+   assert.equal(cameraObstructed([a[0]-5,y,a[2]],[a[0]+5,y,a[2]],[pole]),true,'a body-height ray through the actual pole is blocked');
+   assert.equal(cameraObstructed([a[0]-5,y,a[2]+1],[a[0]+5,y,a[2]+1],[pole]),false,'clear rays beside the narrow pole remain usable');
+  }
+ }
 });

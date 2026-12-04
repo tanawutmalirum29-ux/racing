@@ -1,6 +1,7 @@
 {
-  "schema": "nitro-fury.camera-renovation.v1",
+  "schema": "nitro-fury.camera-renovation.v2",
   "baselineCommit": "afec7b4a0f57adc69265ee403f39ae83280b4f64",
+  "ci101SourceCommit": "69fbb09e403f95f23b23ab80beb86b47bb445465",
   "gameVersion": "0.5.0",
   "renderPoseHz": 60,
   "physicsHz": 120,
@@ -55,11 +56,23 @@
         }
       ],
       "focusId": 7,
+      "ids": [
+        7
+      ],
       "aspect": 1.7777777777777777,
       "durationSeconds": 9.1,
+      "renderPoseHz": 60,
       "maxEyeStepMetres": 425.2329003694653,
       "timeOfMaxSeconds": 3,
-      "endToChaseMetres": 0
+      "maxDollySpeedMetresPerSecond": 25513.97402216792,
+      "maxDollyAccelerationMetresPerSecondSquared": 1531201.9436643336,
+      "maxLookDirectionStepDegrees": 111.2256451317046,
+      "maxHorizonStepDegrees": 115.05958377887033,
+      "minHorizontalViewComponent": 0.4069209931702722,
+      "endToChaseMetres": 0,
+      "endTargetDifferenceMetres": 0,
+      "endFovDifferenceRadians": 0,
+      "note": "The large legacy step is an intentional scenic cut, not car motion."
     },
     {
       "version": "0.5.0",
@@ -111,13 +124,313 @@
         }
       ],
       "focusId": 7,
+      "ids": [
+        7
+      ],
       "aspect": 1.7777777777777777,
       "durationSeconds": 10,
-      "maxEyeStepMetres": 0.22331592848458354,
-      "timeOfMaxSeconds": 6.433333333333334,
-      "endToChaseMetres": 0
+      "renderPoseHz": 60,
+      "maxEyeStepMetres": 0.3282984618135279,
+      "timeOfMaxSeconds": 6.1,
+      "maxDollySpeedMetresPerSecond": 19.697907708811673,
+      "maxDollyAccelerationMetresPerSecondSquared": 39.252012591450665,
+      "maxLookDirectionStepDegrees": 1.649908506829483,
+      "maxHorizonStepDegrees": 2.0801782534808995,
+      "minHorizontalViewComponent": 0.7628198494034044,
+      "endToChaseMetres": 0,
+      "endTargetDifferenceMetres": 0,
+      "endFovDifferenceRadians": 0,
+      "maxHeroProjectedExtent": 0.9066202809090254,
+      "maxAllEightRevealProjectedExtent": 0.513734489998086,
+      "maxHeroBodyBottomPixelsDuringTitle": 696.8779278220323,
+      "openingStateUnchanged": true
     }
   ],
+  "actualOpeningCompositions": [
+    {
+      "version": "0.5.0",
+      "trackId": "neon-rush",
+      "trackVersion": 3,
+      "seed": 3,
+      "cars": 8,
+      "intensity": 1,
+      "grid": [
+        {
+          "id": 0,
+          "name": "CRIMSON",
+          "grid": 6
+        },
+        {
+          "id": 1,
+          "name": "COBALT",
+          "grid": 2
+        },
+        {
+          "id": 2,
+          "name": "VENOM",
+          "grid": 5
+        },
+        {
+          "id": 3,
+          "name": "PHANTOM",
+          "grid": 3
+        },
+        {
+          "id": 4,
+          "name": "GOLDEN",
+          "grid": 1
+        },
+        {
+          "id": 5,
+          "name": "FROST",
+          "grid": 7
+        },
+        {
+          "id": 6,
+          "name": "EMBER",
+          "grid": 4
+        },
+        {
+          "id": 7,
+          "name": "MINT",
+          "grid": 0
+        }
+      ],
+      "focusId": 7,
+      "ids": [
+        7,
+        4
+      ],
+      "aspect": 1.7777777777777777,
+      "durationSeconds": 10,
+      "renderPoseHz": 60,
+      "maxEyeStepMetres": 0.3282984618135279,
+      "timeOfMaxSeconds": 6.1,
+      "maxDollySpeedMetresPerSecond": 19.697907708811673,
+      "maxDollyAccelerationMetresPerSecondSquared": 39.252012591450665,
+      "maxLookDirectionStepDegrees": 1.3521930999633243,
+      "maxHorizonStepDegrees": 1.6938530291393812,
+      "minHorizontalViewComponent": 0.7753367328809065,
+      "endToChaseMetres": 0,
+      "endTargetDifferenceMetres": 0,
+      "endFovDifferenceRadians": 0,
+      "maxHeroProjectedExtent": 0.7927685089167805,
+      "maxAllEightRevealProjectedExtent": 0.513734489998086,
+      "maxHeroBodyBottomPixelsDuringTitle": 696.8779278220323,
+      "openingStateUnchanged": true
+    },
+    {
+      "version": "0.5.0",
+      "trackId": "neon-rush",
+      "trackVersion": 3,
+      "seed": 3,
+      "cars": 8,
+      "intensity": 1,
+      "grid": [
+        {
+          "id": 0,
+          "name": "CRIMSON",
+          "grid": 6
+        },
+        {
+          "id": 1,
+          "name": "COBALT",
+          "grid": 2
+        },
+        {
+          "id": 2,
+          "name": "VENOM",
+          "grid": 5
+        },
+        {
+          "id": 3,
+          "name": "PHANTOM",
+          "grid": 3
+        },
+        {
+          "id": 4,
+          "name": "GOLDEN",
+          "grid": 1
+        },
+        {
+          "id": 5,
+          "name": "FROST",
+          "grid": 7
+        },
+        {
+          "id": 6,
+          "name": "EMBER",
+          "grid": 4
+        },
+        {
+          "id": 7,
+          "name": "MINT",
+          "grid": 0
+        }
+      ],
+      "focusId": 0,
+      "ids": [
+        0
+      ],
+      "aspect": 1.7777777777777777,
+      "durationSeconds": 10,
+      "renderPoseHz": 60,
+      "maxEyeStepMetres": 0.17364212703827614,
+      "timeOfMaxSeconds": 6.583333333333333,
+      "maxDollySpeedMetresPerSecond": 10.418527622296569,
+      "maxDollyAccelerationMetresPerSecondSquared": 8.909687404231024,
+      "maxLookDirectionStepDegrees": 1.4655327375436054,
+      "maxHorizonStepDegrees": 2.0084500105909093,
+      "minHorizontalViewComponent": 0.5161880635335812,
+      "endToChaseMetres": 0,
+      "endTargetDifferenceMetres": 0,
+      "endFovDifferenceRadians": 0,
+      "maxHeroProjectedExtent": 0.9352945905365142,
+      "maxAllEightRevealProjectedExtent": 0.8543880529319701,
+      "maxHeroBodyBottomPixelsDuringTitle": 721.3593343835117,
+      "openingStateUnchanged": true
+    },
+    {
+      "version": "0.5.0",
+      "trackId": "neon-rush",
+      "trackVersion": 3,
+      "seed": 3,
+      "cars": 8,
+      "intensity": 1,
+      "grid": [
+        {
+          "id": 0,
+          "name": "CRIMSON",
+          "grid": 6
+        },
+        {
+          "id": 1,
+          "name": "COBALT",
+          "grid": 2
+        },
+        {
+          "id": 2,
+          "name": "VENOM",
+          "grid": 5
+        },
+        {
+          "id": 3,
+          "name": "PHANTOM",
+          "grid": 3
+        },
+        {
+          "id": 4,
+          "name": "GOLDEN",
+          "grid": 1
+        },
+        {
+          "id": 5,
+          "name": "FROST",
+          "grid": 7
+        },
+        {
+          "id": 6,
+          "name": "EMBER",
+          "grid": 4
+        },
+        {
+          "id": 7,
+          "name": "MINT",
+          "grid": 0
+        }
+      ],
+      "focusId": 5,
+      "ids": [
+        5
+      ],
+      "aspect": 1.7777777777777777,
+      "durationSeconds": 10,
+      "renderPoseHz": 60,
+      "maxEyeStepMetres": 0.17364212703826662,
+      "timeOfMaxSeconds": 6.583333333333333,
+      "maxDollySpeedMetresPerSecond": 10.418527622295997,
+      "maxDollyAccelerationMetresPerSecondSquared": 8.909687403921858,
+      "maxLookDirectionStepDegrees": 1.465532737544103,
+      "maxHorizonStepDegrees": 2.008450010591272,
+      "minHorizontalViewComponent": 0.5161880635335836,
+      "endToChaseMetres": 0,
+      "endTargetDifferenceMetres": 0,
+      "endFovDifferenceRadians": 0,
+      "maxHeroProjectedExtent": 0.9352932885315207,
+      "maxAllEightRevealProjectedExtent": 0.8543877369541681,
+      "maxHeroBodyBottomPixelsDuringTitle": 721.3600707345096,
+      "openingStateUnchanged": true
+    }
+  ],
+  "gantryAndTrafficRegression": {
+    "sourceImage": "CI101 after-opening-4.png",
+    "method": "Every rendered 60 Hz intro pose, actual generated world geometry, 13 body/roof visibility samples and projected body extents. Focus car throughout; all eight cars during the establishing hold.",
+    "focusCases": [
+      [
+        7,
+        4
+      ],
+      [
+        0
+      ],
+      [
+        5
+      ]
+    ],
+    "framesPerCase": 601,
+    "gridRevealFromSeconds": 3.75,
+    "gridRevealToSeconds": 4.45,
+    "gridRevealFramesPerCase": 43,
+    "subjectFrameChecks": 2706,
+    "worldVisibilityRays": 35178,
+    "trafficBodyVisibilityRays": 35178,
+    "worldOcclusionFailures": 0,
+    "trafficBodyOcclusionFailures": 0,
+    "projectedBoundsFailures": 0,
+    "angularLimitDegreesPerFrame": {
+      "look": 2,
+      "horizon": 2.5
+    },
+    "openingTitleStartsAtPixelY": 760,
+    "pass": true
+  },
+  "tracksideLampRegression": {
+    "sourceImage": "CI101 after-trackside.png",
+    "raceTimeSeconds": 13.616666666666534,
+    "ids": [
+      4,
+      7
+    ],
+    "oldEye": [
+      286.30092654978665,
+      30.395262054131734,
+      -113.15112735231529
+    ],
+    "lampSegments": 496,
+    "oldBodyRayBlocked": true,
+    "newEye": [
+      273.5109598576843,
+      37.54178521606337,
+      -71.40619575550281
+    ],
+    "newBodyRayBlocked": false,
+    "newSubjectBounds": [
+      {
+        "id": 4,
+        "bound": 0.0662786714269219,
+        "bottom": 564.1815181170432
+      },
+      {
+        "id": 7,
+        "bound": 0.06663486625165331,
+        "bottom": 558.5045540205173
+      }
+    ],
+    "fixedCameraOffset": 7.9,
+    "heldFixedEyeDifferenceMetres": 0,
+    "cameraCut": true,
+    "cutReason": "occlusion"
+  },
   "tunnel": [
     {
       "version": "0.4.0",
@@ -149,12 +462,6 @@
       "maxVerticalStepMetres": 0.23540551398450837,
       "stationOfMax": 2036
     }
-  ],
-  "limitations": [
-    "These are deterministic camera poses, visibility rays and projected body bounds; they do not measure real-device GPU frame rate or perceptual video smoothness.",
-    "The old opening deliberately used hard scenic cuts; its425m step is a cut, not physics motion. The new opening stays on the actual grid.",
-    "Safety cuts remain intentional when the director switches to different racers behind the previous eye or an interpolated sightline meets solid geometry.",
-    "The tunnel path is a controlled216km/h camera traversal, not an independently completed race. Physical220km/h translation tracking is tested separately."
   ],
   "actualRaceVisibility": {
     "keys": [
@@ -191,7 +498,7 @@
         ]
       }
     ],
-    "maxStep": 1.288185939615012,
+    "maxStep": 1.1806229116017597,
     "cuts": [
       {
         "time": 3.0166666666666586,
@@ -209,21 +516,39 @@
         "preset": null
       },
       {
-        "time": 4.366666666666673,
+        "time": 4.233333333333333,
         "reason": "occlusion",
         "eye": [
-          -45.08656111414287,
-          21.8649836601451,
+          -43.07999024969334,
+          33.6540464956357,
           -255
         ],
         "wanted": [
-          -45.08656111414287,
-          6.664983660145101,
+          -16.07999024969333,
+          33.6540464956357,
           -255
         ],
         "preset": {
-          "behind": 24,
-          "height": 20
+          "behind": 15,
+          "height": 32
+        }
+      },
+      {
+        "time": 14.583333333333146,
+        "reason": "occlusion",
+        "eye": [
+          303,
+          60.31239610196822,
+          -132.25372285387493
+        ],
+        "wanted": [
+          303,
+          40.31239610196822,
+          -141.25372285387488
+        ],
+        "preset": {
+          "behind": 15,
+          "height": 32
         }
       }
     ],
@@ -240,25 +565,83 @@
       "durationSeconds": 16,
       "frames": 960,
       "subjectFrameChecks": 1920,
-      "obstacles": "actual buildCity Low generated buildings, gantries and bridge cables",
-      "events": "director pair selection from actual race state; no synthetic event injection"
+      "visibilityRaysPerCar": 13,
+      "obstacles": "actual buildCity Low buildings, gantries, bridge cables and rendered lamp poles/arms",
+      "events": "director selection from actual race state; no synthetic events"
     }
   },
+  "physicsEquivalence": {
+    "referenceCommit": "69fbb09e403f95f23b23ab80beb86b47bb445465",
+    "allCoreSourcesUnchanged": true,
+    "files": {
+      "game/physics.mjs": {
+        "sha256": "4e2435f01fab4bb91df80dbbb5afed766379b8aedc5ad8aef46e5d84abbf0fee",
+        "unchangedSinceCI101": true
+      },
+      "game/race.mjs": {
+        "sha256": "73e3df27993bf3519739a7129b093803a17779ce9cffbb4e4f2dd88c88af303b",
+        "unchangedSinceCI101": true
+      },
+      "game/tracks.mjs": {
+        "sha256": "9b488df01eaf1c454a986f276e667827e1252d628a40e478a507fc4744b306d8",
+        "unchangedSinceCI101": true
+      },
+      "game/neon-rush.mjs": {
+        "sha256": "1d56afad47a5c093bace474b5d69cf08a9ee86c52cd2d304f9b2a2938b13e253",
+        "unchangedSinceCI101": true
+      },
+      "game/road-network.mjs": {
+        "sha256": "5188061359bb1c1b291e2b6f7a7b7e69c5d7f47bdce273d5f86fd9d17a0d9126",
+        "unchangedSinceCI101": true
+      },
+      "game/collision.mjs": {
+        "sha256": "e0a443e1b15015d313aa1cdf4468f2e9e083c99be3581b2cf0fb7a2278ee85bb",
+        "unchangedSinceCI101": true
+      },
+      "game/damage.mjs": {
+        "sha256": "57716db2781d22302b11e4393656314a6e2c26ae53c74ab0211393e9a6526fdd",
+        "unchangedSinceCI101": true
+      },
+      "game/boost.mjs": {
+        "sha256": "dfb9327c3b458279c66c354d71907e29f3c24905b37a8ffe6e73000b70ca0735",
+        "unchangedSinceCI101": true
+      },
+      "game/launch.mjs": {
+        "sha256": "c3c61021ad5a823d863401e7960c27f6509ab98e8e5452b49180a06292b2d902",
+        "unchangedSinceCI101": true
+      },
+      "game/snapshot.mjs": {
+        "sha256": "57d2885e9bba35edd886e8199671fe1d1d2487d67a792408c4ade13baab01152",
+        "unchangedSinceCI101": true
+      }
+    },
+    "saveStateDuringIntro": "Strict JSON equality verified by the camera regression; camera sampling does not advance the simulation or random state."
+  },
   "sourceSha256": {
-    "game/renderer.mjs": "104105bec014f2287369084761b67b0701a26f9dfc102c06eeb88cb00eb2a1b6",
+    "game/renderer.mjs": "d34c82da51b7281e4ceedfad719d3ae0a9e1d234a127ebe6d7932219d34a352a",
     "game/launch.mjs": "c3c61021ad5a823d863401e7960c27f6509ab98e8e5452b49180a06292b2d902",
     "game/story-director.mjs": "f8218c792bb85a03eeef6437a4fc743e1c8bf4ac6861dee0f93341fe4291f243",
-    "tests/camera-renovation.test.mjs": "cbf3ae20e0a6c6074f605ad49a21eb6a52b35f7f2a9eb7373043a43c04a6007f",
+    "tests/camera-renovation.test.mjs": "779755ede8942a414c2cce2837771a4e48fd74069b20b96d84f88ed9644a6f0d",
     "tests/camera-junctions.test.mjs": "25398000a077fc211da6249b331dee83327b7e487c05e6be1451a30fd3d93c51",
-    "tests/presentation.test.mjs": "c046c31677369795cbed6b46ff8612f69a4745438966bf01cdf2219536ecb46f"
+    "tests/presentation.test.mjs": "c046c31677369795cbed6b46ff8612f69a4745438966bf01cdf2219536ecb46f",
+    "tests/visual-renovation.test.mjs": "4f5163fe9c00add474d86d399d6c1169896eb581a03e4815d4618605077cfd98"
   },
   "verification": {
-    "command": "node --test tests/camera-renovation.test.mjs tests/presentation.test.mjs tests/camera-junctions.test.mjs",
+    "command": "node --test tests/camera-renovation.test.mjs tests/presentation.test.mjs tests/camera-junctions.test.mjs tests/visual-renovation.test.mjs",
     "node": "v24.22.3",
-    "tests": 17,
-    "pass": 17,
+    "tests": 23,
+    "pass": 23,
     "fail": 0,
-    "durationMilliseconds": 8496.080332,
-    "log": "docs/verification/camera-tests-0.5.0.txt"
-  }
+    "durationMilliseconds": 12083.634833,
+    "log": "docs/verification/camera-tests-0.5.0.txt",
+    "measuredCpuTestTimeOnly": true
+  },
+  "limitations": [
+    "These are deterministic camera poses, visibility rays and projected body bounds. They do not measure GPU frame time, dropped frames, or perceptual smoothness of a recorded video.",
+    "The revised GPU captures and live opening video still require the parent CI visual review; the CI101 images motivated these regressions and are not proof of the corrected rendered result.",
+    "The legacy 425 m opening step is an intentional scenic cut. The revised opening stays on the actual grid.",
+    "Safety cuts remain intentional when the director selects a different pair behind the previous eye or an interpolated ray meets geometry. The actual 16 s probe records each such cut separately from continuous motion.",
+    "The tunnel probe is a controlled 216 km/h camera traversal, not a completed race. The physical 220 km/h translation compensation has a separate test.",
+    "Traffic visibility uses conservative car boxes and 13 surface samples. Pixel-level livery legibility and tiny geometry between samples need rendered-image review."
+  ]
 }
