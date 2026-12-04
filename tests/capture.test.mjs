@@ -3,20 +3,18 @@ import assert from 'node:assert/strict';
 import {FrameAcknowledgements,CanvasCaptureFeed,compareCapturePixels,flushCaptureFeeds,encoderDrainBudget,pauseAndDrainRecorders} from '../game/capture.mjs';
 
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
-function fakeFeed(name){const acks=new FrameAcknowledgements();return {name,acks,method:'test-captured-track',paints:0,frozen:false,freeze(){this.frozen=true;},frameAfterPaint(ms){assert.equal(this.frozen,true);this.paints++;return acks.next(ms);}};}
+function fakeFeed(name){const acks=new FrameAcknowledgements();return {name,acks,method:'test-captured-track',paints:0,frozen:false,freeze(){this.frozen=true;},frameAfterPaint(ms){assert.equal(this.frozen,true);this.paints++;return acks.next(ms);},paintFrozen(){assert.equal(this.frozen,true);this.paints++;}};}
 
-test('capture finish waits for both outputs and a fresh frame after the in-flight barrier',async()=>{
- const landscape=fakeFeed('landscape'),portrait=fakeFeed('portrait'),result=flushCaptureFeeds([landscape,portrait],{holdMs:0});let complete=false;result.then(()=>complete=true);
+test('capture finish requires a matching proof from both outputs, not duplicate callbacks',async()=>{
+ const landscape=fakeFeed('landscape'),portrait=fakeFeed('portrait'),result=flushCaptureFeeds([landscape,portrait],{holdMs:0,paceMs:1});let complete=false;result.then(()=>complete=true);
  assert.deepEqual([landscape.paints,portrait.paints],[1,1]);
- landscape.acks.receive(1);await turn();assert.deepEqual([landscape.paints,portrait.paints],[1,1]);assert.equal(complete,false);
- portrait.acks.receive(1);await turn();assert.deepEqual([landscape.paints,portrait.paints],[2,2]);assert.equal(complete,false);
- landscape.acks.receive(2);await turn();assert.equal(complete,false);
- portrait.acks.receive(3);const frames=await result;assert.deepEqual(frames.map(frame=>frame.timestamp),[2,3]);
- assert.ok(frames.every(frame=>frame.count===2));
+ landscape.acks.receive(1);await turn();assert.equal(complete,false);
+ portrait.acks.receive(3);const frames=await result;assert.deepEqual(frames.map(frame=>frame.timestamp),[1,3]);
+ assert.ok(frames.every(frame=>frame.count===1&&frame.rawFramesConfirmed===1));
 });
 
 test('a stalled capture times out instead of claiming a final video frame',async()=>{
- const feed=fakeFeed('stalled');await assert.rejects(flushCaptureFeeds([feed],{timeoutMs:10,holdMs:0}),/Timed out/);
+ const feed=fakeFeed('stalled');await assert.rejects(flushCaptureFeeds([feed],{timeoutMs:10,holdMs:0,paceMs:100}),/Timed out/);
  assert.equal(feed.acks.pending.size,0);assert.equal(feed.paints,1);
 });
 
@@ -50,22 +48,30 @@ test('an earlier raw frame cannot acknowledge frozen pixels and remains availabl
  CanvasCaptureFeed.prototype.observeFrame.call(feed,{data:expected},20);
  const result=await pending;assert.equal(result.timestamp,20);assert.equal(result.pixelProof.matched,true);assert.deepEqual(confirmedFrame.data,expected);
  CanvasCaptureFeed.prototype.observeFrame.call(feed,stale,30);
- assert.deepEqual(confirmedFrame.data,expected,'a later unmatched frame must not overwrite the confirmed raw frame');assert.deepEqual(lastObservedFrame.data,stale.data);assert.equal(paints,1,'a mismatch without a pending capture must not generate more frames');
+ assert.deepEqual(confirmedFrame.data,expected,'a later unmatched frame must not overwrite the confirmed raw frame');assert.deepEqual(lastObservedFrame.data,expected,'duplicate callbacks after proof need no full-sized readback');assert.equal(paints,1,'a mismatch without a pending capture must not generate more frames');
 });
 
 test('frozen final pixels are paced while recording and their hold remains inside media duration',async()=>{
  let now=1000;const paintTimes=[],waits=[],recorders=['landscape','portrait'].map(name=>({name,state:'recording',pause(){this.state='paused';}}));
- const feeds=recorders.map(recorder=>({method:'test-raw-pixels',freeze(){},frameAfterPaint(){
+ const feeds=recorders.map(recorder=>({method:'test-raw-pixels',freeze(){},paintFrozen(){
   assert.equal(recorder.state,'recording','recorders must still accept input during the hold');paintTimes.push([recorder.name,now]);
-  return Promise.resolve({at:now,timestamp:now*1000,pixelProof:{matched:true}});
- }}));
- const frames=await flushCaptureFeeds(feeds,{holdMs:240,paceMs:100,now:()=>now,wait:async ms=>{waits.push(ms);now+=ms;}});
- assert.deepEqual(waits,[100,100,40]);assert.deepEqual(paintTimes.filter(([name])=>name==='landscape').map(([,time])=>time),[1000,1000,1100,1200,1240]);
- assert.ok(frames.every(frame=>frame.holdMs===240&&frame.heldMs===240&&frame.pacedFrames===3&&frame.at===1240&&frame.pixelProof.matched));
+ },frameAfterPaint(){this.paintFrozen();return Promise.resolve({at:now,timestamp:now*1000,pixelProof:{matched:true}});}}));
+ // The fake clock only advances during scheduled holds; let promise callbacks
+ // settle before advancing it so proof latency is independent of hold timing.
+ const frames=await flushCaptureFeeds(feeds,{holdMs:240,paceMs:100,now:()=>now,wait:async ms=>{await turn();waits.push(ms);now+=ms;}});
+ assert.ok(frames.every(frame=>frame.holdMs===240&&frame.heldMs===240&&frame.pacedFrames===3&&frame.rawFramesConfirmed===1&&frame.pixelProof.matched));
+ const finalRequest=frames[0].lastRequestedAt;assert.equal(finalRequest-frames[0].at>=240,true);
+ assert.ok(paintTimes.filter(([name])=>name==='landscape').length>=4);
  const drain=await pauseAndDrainRecorders(recorders,{now:()=>now,wait:async ms=>{assert.ok(recorders.every(recorder=>recorder.state==='paused'));now+=ms;}});
- assert.equal(drain.pausedAt,1240,'media duration includes final-frame delivery before pausing');assert.equal(drain.drainedAt,3240,'the separate paused encoder drain is excluded from media duration');
+ assert.equal(drain.pausedAt,finalRequest,'media duration includes final-frame delivery before pausing');assert.equal(drain.drainedAt,finalRequest+2000,'the separate paused encoder drain is excluded from media duration');
 });
 
+test('pacing does not stall on coalesced identical frames after a positive pixel proof',async()=>{
+ const feed=fakeFeed('coalesced');const result=flushCaptureFeeds([feed],{holdMs:30,paceMs:5,timeoutMs:100});
+ feed.acks.receive(8,{pixelProof:{matched:true}});
+ const [frame]=await result;
+ assert.equal(frame.timestamp,8);assert.ok(frame.pacedFrames>=1);assert.equal(frame.rawFramesConfirmed,1);assert.ok(feed.paints>1);
+});
 test('encoder drain uses recent frame timing with a two-second floor and four-second ceiling',()=>{
  assert.deepEqual(encoderDrainBudget([]),{encoderDrainMs:2000,recentFrameP95Ms:0});
  assert.equal(encoderDrainBudget(Array(120).fill(16.67)).encoderDrainMs,2000);

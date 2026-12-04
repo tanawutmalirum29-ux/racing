@@ -69,11 +69,17 @@ export class CanvasCaptureFeed {
  }
  async readFrames(){
   try{
-   while(!this.closed){const {value,done}=await this.reader.read();if(done)break;try{if(!this.closed)this.observeFrame(value,value.timestamp);}finally{value.close();}}
+   // Drain queued frames even when close() races with a pending read. Every
+   // frame handed out by the processor is explicitly closed.
+   while(true){const {value,done}=await this.reader.read();if(done)break;try{if(!this.closed)this.observeFrame(value,value.timestamp);}finally{value.close();}}
   }catch(error){if(!this.closed)this.acks.fail(error);}
+  finally{this.reader.releaseLock();}
  }
  observeFrame(frame,timestamp){
   if(!this.frozen){this.acks.receive(timestamp);return;}
+  // Once the frozen image is proven, repeated identical frames need no
+  // full-resolution copies or acknowledgements. They still reach the encoder.
+  if(this.confirmedFrame&&!this.acks.pending.size)return;
   if(!this.lastObservedFrame){this.lastObservedFrame=document.createElement('canvas');this.lastObservedFrame.width=this.canvas.width;this.lastObservedFrame.height=this.canvas.height;this.observedContext=this.lastObservedFrame.getContext('2d',{alpha:false});}
   this.observedContext.drawImage(frame,0,0,this.lastObservedFrame.width,this.lastObservedFrame.height);
   this.sampleContext.drawImage(this.lastObservedFrame,0,0,this.sample.width,this.sample.height);
@@ -99,10 +105,13 @@ export class CanvasCaptureFeed {
   this.sampleContext.drawImage(this.frozen,0,0,this.sample.width,this.sample.height);
   this.expectedSample=this.sampleContext.getImageData(0,0,this.sample.width,this.sample.height).data;
  }
- frameAfterPaint(timeoutMs){const captured=this.acks.next(timeoutMs);this.paint(this.frozen);return captured;}
+ frameAfterPaint(timeoutMs){const captured=this.acks.next(timeoutMs);this.paintFrozen();return captured;}
+ paintFrozen(){this.paint(this.frozen);}
  close(){
   if(this.closed)return;this.closed=true;this.acks?.fail(Error('Capture feed closed'));
-  this.reader?.cancel().catch(()=>{});this.observer?.stop();
+  // Stop the observer first, letting readFrames close every queued VideoFrame.
+  // Cancelling the reader while buffered frames exist can leave them to GC.
+  this.observer?.stop();
   if(this.monitor){if(this.callback!==undefined)this.monitor.cancelVideoFrameCallback?.(this.callback);this.monitor.pause();this.monitor.srcObject=null;this.monitor.remove();}
   for(const track of this.stream?.getTracks()??[])track.stop();
   this.frozen=null;this.expectedSample=null;
@@ -110,28 +119,29 @@ export class CanvasCaptureFeed {
 }
 
 export async function flushCaptureFeeds(feeds,{timeoutMs=8000,holdMs=2000,paceMs=100,now=()=>performance.now(),wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
- if(!Number.isFinite(holdMs)||holdMs<0||holdMs>=timeoutMs||!Number.isFinite(paceMs)||paceMs<=0)throw Error('Invalid final capture hold timing');
- const deadline=now()+timeoutMs;
+ if(!Number.isFinite(timeoutMs)||timeoutMs<=0||!Number.isFinite(holdMs)||holdMs<0||!Number.isFinite(paceMs)||paceMs<=0)throw Error('Invalid final capture hold timing');
  for(const feed of feeds)feed.freeze();
- // The first round retires an already in-flight capture. The second requests a
- // fresh paint only after all outputs crossed that barrier, using frozen pixels.
- let frames=[],pacedFrames=0;
- const captureRound=async()=>{
-  const remaining=deadline-now();if(remaining<=0)throw Error('Timed out waiting for the final captured video frame');
-  frames=await Promise.all(feeds.map(feed=>feed.frameAfterPaint(remaining)));
- };
- for(let round=0;round<2;round++)await captureRound();
+ // A positive pixel match on each independent raw track proves the frozen
+ // image reached that track. Identical repaint requests can be coalesced by
+ // a browser, so never require a fresh callback for every repeated request.
+ let frames=null,pacedFrames=0,proofRequests=0;
+ const proof=Promise.all(feeds.map(feed=>feed.frameAfterPaint(timeoutMs))).then(value=>{frames=value;return value;});
+ while(!frames){
+  await Promise.race([proof,wait(paceMs)]);
+  if(frames)break;
+  for(const feed of feeds)feed.paintFrozen();
+  proofRequests++;
+ }
  const heldAt=now();
- // Keep the recorder accepting input while its separate sink catches up. A
- // capture-track ACK is not an encoder ACK, and pausing immediately after a
- // burst can discard those final frames in the recorder's input queue.
+ // Keep the encoders accepting paced input after the initial pixel proof.
+ // These are requests, not claims of additional decoded/encoded frames.
  while(now()-heldAt<holdMs){
-  const remaining=deadline-now();if(remaining<=0)throw Error('Timed out waiting for the final captured video frame');
-  await wait(Math.min(paceMs,holdMs-(now()-heldAt),remaining));
-  await captureRound();pacedFrames++;
+  await wait(Math.min(paceMs,holdMs-(now()-heldAt)));
+  for(const feed of feeds)feed.paintFrozen();
+  pacedFrames++;
  }
  const heldMs=now()-heldAt;
- return frames.map((frame,index)=>({...frame,method:feeds[index].method,holdMs,heldMs,pacedFrames}));
+ return frames.map((frame,index)=>({...frame,method:feeds[index].method,holdMs,heldMs,pacedFrames,proofRequests,rawFramesConfirmed:1,lastRequestedAt:now()}));
 }
 
 export function encoderDrainBudget(frameIntervalsMs=[]){

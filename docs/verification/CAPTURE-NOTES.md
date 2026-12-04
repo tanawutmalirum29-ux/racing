@@ -31,3 +31,9 @@ The next capture revision checks observed raw-frame pixels against the frozen so
 The recording map contains render-time race/file pairs, frozen capture identity, and `captureFlush` confirmation for each orientation. Its timestamps remain subject to the delivered frame spacing and browser capture latency. Timeline cuts interpolate those observations and reject uncovered race ranges. They do not convert a low-frame-rate source into smooth motion or certify perceptual audio/video synchronization.
 
 The 120 Hz physics budget accepts ordinary render gaps up to two seconds and reports longer discarded gaps. Deterministic race state and finish ticks are tested separately from real-time rendering and recording.
+
+## Run 47240558785: encoded landscape finish reached; raw confirmation timeout
+
+Run 84 (runtime 0bf4851) produced a real landscape WebM whose decoded final HUD is 01:24.600, with packet endpoints video 114.632 s and audio 114.872 s (difference 0.240 s). The raw captured track clock overlap was 0.971405. However, the run stopped because the raw-capture barrier waited for every identical paced repaint to produce an acknowledgement and timed out. The console also reported a VideoFrame collected without close. The landscape result is evidence of a correct final frame, not a full passing run; portrait and later clips were not accepted.
+
+The follow-up uses a matching pixel proof from each raw capture track, then issues paced frozen-frame requests without requiring redundant callbacks (the browser may coalesce identical frames). Acknowledged frame time and last requested frame time are separate. The reader drains queued VideoFrames after stopping its observer and closes every delivered frame. The encoded-file clock, seekability and packet endpoint checks are unchanged. The test suite also covers coalesced repeated frames without treating them as encoded proof.

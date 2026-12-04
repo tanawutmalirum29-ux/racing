@@ -36,7 +36,7 @@ const downloadRecording=async (index,base,{seed,start,end}={})=>{
  const rawFile=base+'-captured-track-frame.png';if(rawProof)writeFileSync('artifacts/'+rawFile,Buffer.from(rawProof.png.split(',')[1],'base64'));
  const {png:rawPng,...rawResult}=rawProof??{};(report.captureDiagnostics??=[]).push({file:name,rawFrame:rawProof?{file:rawFile,...rawResult}:null,captureFlush:mapping.captureFlush});
  assert.equal(mapping.schema,'nitro-fury.recording-map.v1');assert.equal(mapping.seed,seed);assert.equal(mapping.frames[0].mediaTime,0);assert.ok(mapping.frames.length>2);assert.ok(mapping.mediaDuration>0);
- assert.equal(mapping.captureFlush?.confirmed,true,'the captured video track must acknowledge the final painted frame');assert.equal(mapping.captureFlush.rounds,2);assert.ok(Math.abs(mapping.captureFlush.finalRaceTime-end)<=1/120+.001);
+ assert.equal(mapping.captureFlush?.confirmed,true,'the captured video track must acknowledge the final painted frame');assert.equal(mapping.captureFlush.rounds,1);assert.equal(mapping.captureFlush.pixelProof?.matched,true);assert.ok(mapping.captureFlush.pacedFrames>0);assert.ok(Math.abs(mapping.captureFlush.finalRaceTime-end)<=1/120+.001);
  assert.ok(rawProof,'the final captured track must retain its observed raw pixels');if(rawProof.clockGlyphDice!==null){assert.ok(rawProof.expectedClockPixels>200);assert.ok(rawProof.clockGlyphDice>.97,'the raw captured video clock must match the frozen race frame: '+rawProof.clockGlyphDice);}
  assert.ok(Math.abs(mapping.frames[0].raceTime-start)<=1/120+.001);assert.ok(mapping.frames.at(-1).raceTime>=end-1/120-.001);
  for(let frame=1;frame<mapping.frames.length;frame++){assert.ok(mapping.frames[frame].mediaTime>mapping.frames[frame-1].mediaTime);assert.ok(mapping.frames[frame].raceTime>=mapping.frames[frame-1].raceTime);}
@@ -127,7 +127,7 @@ try{
  const lockedSnapshot=await page.evaluate(()=>window.__registered.snapshot.save());await page.evaluate(s=>window.__registered.snapshot.restore(s),lockedSnapshot);assert.deepEqual((await state()).shot.ids,shot.cars.slice(0,2));check('Saved replay restores the selected camera pair');
  const beforeReturnDownloads=(await state()).downloads.length;await page.locator('#record-start').click();
  await page.waitForFunction(start=>window.RacingDiagnostics.getState().race.time>start+.05,shot.start,{timeout:60000});
- await page.locator('#return-result').click();await page.waitForFunction(()=>!window.RacingDiagnostics.getState().recording,undefined,{timeout:12000,polling:100});
+ await page.locator('#return-result').click();await page.waitForFunction(()=>!window.RacingDiagnostics.getState().recording,undefined,{timeout:20000,polling:100});
  await page.waitForFunction(n=>window.RacingDiagnostics.getState().downloads.length>=n+2,beforeReturnDownloads,{timeout:30000});
  const stoppedMap=await page.locator('#downloads .recording-map-download').nth(beforeReturnDownloads).evaluate(async a=>await (await fetch(a.href)).json());
  assert.ok(stoppedMap.frames.at(-1).raceTime<snapshot.replay.duration-1,'returning to results must not fabricate a race-time jump in the recording map');
