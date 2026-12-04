@@ -188,5 +188,17 @@ try{
  await checkPresentation(page);check('Presentation and eight-car audio probes');
  assert.deepEqual(errors,[]);assert.deepEqual(report.failedRequests.filter(request=>request.failure?.errorText!=='net::ERR_ABORTED'),[]);check('No browser runtime or media range errors; recordings support forward and backward seeking');
  writeFileSync('artifacts/producer-browser-report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
-}catch(error){report.error=String(error.stack??error);report.consoleErrors=errors;writeFileSync('artifacts/producer-browser-report.json',JSON.stringify(report,null,2));await page.screenshot({path:'artifacts/failure.png',fullPage:true}).catch(()=>{});throw error;}
+}catch(error){
+ report.error=String(error.stack??error);report.consoleErrors=errors;
+ // Preserve both orientations when one feed fails the shared capture barrier.
+ // These diagnostics explain a failure; they never turn a failed gate into a pass.
+ report.failedCaptureFeeds=[];
+ for(const label of ['master-1920x1080','portrait-1080x1920']){
+  const info=await page.evaluate(label=>window.RacingDiagnostics?.getCaptureFrameInfo(label),label).catch(()=>null);if(!info)continue;
+  const {rawPng,referencePng,...detail}=info;
+  for(const [kind,png] of [['raw',rawPng],['reference',referencePng]])if(png){const file=`failure-${label}-${kind}.png`;writeFileSync('artifacts/'+file,Buffer.from(png.split(',')[1],'base64'));detail[kind+'File']=file;}
+  report.failedCaptureFeeds.push(detail);
+ }
+ writeFileSync('artifacts/producer-browser-report.json',JSON.stringify(report,null,2));await page.screenshot({path:'artifacts/failure.png',fullPage:true}).catch(()=>{});throw error;
+}
 finally{await browser.close();}

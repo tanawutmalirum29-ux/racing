@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FrameAcknowledgements,CanvasCaptureFeed,compareCapturePixels,flushCaptureFeeds,encoderDrainBudget,pauseAndDrainRecorders} from '../game/capture.mjs';
+import {FrameAcknowledgements,CanvasCaptureFeed,sampleCapturePixels,compareCapturePixels,flushCaptureFeeds,encoderDrainBudget,pauseAndDrainRecorders} from '../game/capture.mjs';
 
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
 function fakeFeed(name){const acks=new FrameAcknowledgements();return {name,acks,method:'test-captured-track',paints:0,frozen:false,freeze(){this.frozen=true;},frameAfterPaint(ms){assert.equal(this.frozen,true);this.paints++;return acks.next(ms);},paintFrozen(){assert.equal(this.frozen,true);this.paints++;}};}
@@ -33,13 +33,33 @@ test('raw capture comparison allows RGB conversion noise but rejects a changed s
  assert.throws(()=>compareCapturePixels(expected,new Uint8Array(4)),/matching RGBA/);
 });
 
+test('area samples survive chroma subsampling at coloured edges without loosening comparison thresholds',()=>{
+ const width=8,height=8,source=new Uint8ClampedArray(width*height*4),roundTrip=new Uint8ClampedArray(source.length);
+ const colours=[[200,70,40],[40,120,190]];
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++)source.set([...colours[(x+y)%2],255],(y*width+x)*4);
+ // Full-range RGB -> YCbCr 4:2:0 -> RGB. Each 2x2 block shares its averaged
+ // chroma; luma is retained per pixel, as in the raw capture conversion.
+ for(let y=0;y<height;y+=2)for(let x=0;x<width;x+=2){
+  const block=[];let cb=0,cr=0;
+  for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){
+   const i=((y+dy)*width+x+dx)*4,[r,g,b]=source.slice(i,i+3);block.push([i,.299*r+.587*g+.114*b]);cb+=-.168736*r-.331264*g+.5*b;cr+=.5*r-.418688*g-.081312*b;
+  }
+  cb/=4;cr/=4;for(const [i,luma] of block)roundTrip.set([luma+1.402*cr,luma-.344136*cb-.714136*cr,luma+1.772*cb,255],i);
+ }
+ const nearest=pixels=>Uint8ClampedArray.from([0,4,32,36].flatMap(pixel=>Array.from(pixels.slice(pixel*4,pixel*4+4))));
+ assert.equal(compareCapturePixels(nearest(source),nearest(roundTrip)).matched,false,'isolated edge pixels falsely reject the same chroma-subsampled scene');
+ const expected=sampleCapturePixels(source,width,height,2),observed=sampleCapturePixels(roundTrip,width,height,2),proof=compareCapturePixels(expected.data,observed.data);
+ assert.deepEqual([expected.width,expected.height],[2,2]);assert.equal(proof.matched,true);assert.ok(proof.meanAbsoluteChannelError<=1);
+ const changed=new Uint8ClampedArray(roundTrip);for(let i=0;i<changed.length/2;i+=4)changed.set([30,30,30,255],i);
+ assert.equal(compareCapturePixels(expected.data,sampleCapturePixels(changed,width,height,2).data).matched,false,'area averaging must still reject a different scene');
+});
+
 test('an earlier raw frame cannot acknowledge frozen pixels and remains available for diagnosis',async()=>{
  const acks=new FrameAcknowledgements(),expected=new Uint8ClampedArray([30,70,110,255,40,80,120,255]);
- const lastObservedFrame={width:2,height:1,data:null},confirmedFrame={width:2,height:1,data:null};let sampled=null,paints=0;
- const feed={acks,frozen:{},canvas:{width:2,height:1},sample:{width:2,height:1},expectedSample:expected,lastObservedFrame,confirmedFrame,
-  observedContext:{drawImage(frame){lastObservedFrame.data=frame.data;}},
+ const lastObservedFrame={width:2,height:1,data:null},confirmedFrame={width:2,height:1,data:null};let paints=0;
+ const feed={acks,frozen:{},canvas:{width:2,height:1},expectedSample:expected,lastObservedFrame,confirmedFrame,
+  observedContext:{drawImage(frame){lastObservedFrame.data=frame.data;},getImageData(){return {data:lastObservedFrame.data};}},
   confirmedContext:{drawImage(frame){confirmedFrame.data=new Uint8ClampedArray(frame.data);}},
-  sampleContext:{drawImage(frame){sampled=frame.data;},getImageData(){return {data:sampled};}},
   paint(){paints++;}
  };
  const pending=acks.next(1000),stale={data:new Uint8ClampedArray([220,10,10,255,210,10,10,255])};
@@ -49,6 +69,25 @@ test('an earlier raw frame cannot acknowledge frozen pixels and remains availabl
  const result=await pending;assert.equal(result.timestamp,20);assert.equal(result.pixelProof.matched,true);assert.deepEqual(confirmedFrame.data,expected);
  CanvasCaptureFeed.prototype.observeFrame.call(feed,stale,30);
  assert.deepEqual(confirmedFrame.data,expected,'a later unmatched frame must not overwrite the confirmed raw frame');assert.deepEqual(lastObservedFrame.data,expected,'duplicate callbacks after proof need no full-sized readback');assert.equal(paints,1,'a mismatch without a pending capture must not generate more frames');
+});
+
+test('closing a feed drains and closes queued raw frames before releasing its reader',async()=>{
+ const events=[],frames=[1,2,3].map(timestamp=>({timestamp,close(){events.push('close '+timestamp);}}));let index=0;
+ const referenceFrame={pixels:'frozen'},feed={closed:false,acks:new FrameAcknowledgements(),referenceFrame,frozen:referenceFrame,expectedSample:new Uint8Array(4),
+  observer:{stop(){events.push('stop observer');}},stream:{getTracks:()=>[{stop(){events.push('stop source');}}]},
+  reader:{async read(){return index<frames.length?{value:frames[index++],done:false}:{done:true};},async cancel(){events.push('cancel');},releaseLock(){events.push('release');}},
+  observeFrame(frame){events.push('observe '+frame.timestamp);CanvasCaptureFeed.prototype.close.call(this);}
+ };
+ await CanvasCaptureFeed.prototype.readFrames.call(feed);
+ assert.deepEqual(events,['observe 1','stop observer','stop source','close 1','close 2','close 3','release']);
+ assert.equal(feed.readerDone,true);assert.equal(feed.referenceFrame,referenceFrame);assert.equal(feed.frozen,null);
+});
+
+test('a raw-frame inspection exception still closes the frame and releases the reader',async()=>{
+ const events=[],acks=new FrameAcknowledgements(),frame={timestamp:1,close(){events.push('close');}};
+ const feed={closed:false,acks,reader:{async read(){return {value:frame,done:false};},releaseLock(){events.push('release');}},observeFrame(){throw Error('pixel read failed');}};
+ await CanvasCaptureFeed.prototype.readFrames.call(feed);
+ assert.deepEqual(events,['close','release']);assert.match(acks.error.message,/pixel read failed/);
 });
 
 test('frozen final pixels are paced while recording and their hold remains inside media duration',async()=>{

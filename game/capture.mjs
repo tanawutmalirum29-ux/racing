@@ -26,6 +26,22 @@ export class FrameAcknowledgements {
 // small RGB conversion error of a captured VideoFrame, while rejecting a
 // different scene. The saved full-size raw frame supplies independent content
 // checks (for example the race clock); this is not encoded-file verification.
+export function sampleCapturePixels(pixels,width,height,maxDimension=96){
+ if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||pixels.length!==width*height*4||!Number.isInteger(maxDimension)||maxDimension<1)throw Error('Invalid capture sample dimensions');
+ const scale=Math.min(1,maxDimension/Math.max(width,height)),sampleWidth=Math.max(1,Math.round(width*scale)),sampleHeight=Math.max(1,Math.round(height*scale));
+ const data=new Uint8ClampedArray(sampleWidth*sampleHeight*4);
+ // Average the whole cell, rather than choosing one saturated edge pixel.
+ // Capture may subsample chroma to 4:2:0: individual edge colours can change
+ // substantially while their area average and the actual scene stay intact.
+ for(let y=0;y<sampleHeight;y++)for(let x=0;x<sampleWidth;x++){
+  const left=Math.floor(x*width/sampleWidth),right=Math.floor((x+1)*width/sampleWidth),top=Math.floor(y*height/sampleHeight),bottom=Math.floor((y+1)*height/sampleHeight);
+  let red=0,green=0,blue=0;
+  for(let row=top;row<bottom;row++)for(let column=left;column<right;column++){const i=(row*width+column)*4;red+=pixels[i];green+=pixels[i+1];blue+=pixels[i+2];}
+  const count=(right-left)*(bottom-top),out=(y*sampleWidth+x)*4;data[out]=red/count;data[out+1]=green/count;data[out+2]=blue/count;data[out+3]=255;
+ }
+ return {data,width:sampleWidth,height:sampleHeight};
+}
+
 export function compareCapturePixels(expected,actual){
  if(!expected.length||expected.length!==actual.length||expected.length%4)throw Error('Capture pixel samples must have matching RGBA dimensions');
  let difference=0,changed=0,maximum=0,expectedHash=2166136261,actualHash=2166136261;
@@ -53,7 +69,7 @@ export class CanvasCaptureFeed {
    this.observer=this.track.clone();
    if(globalThis.MediaStreamTrackProcessor){
     this.reader=new MediaStreamTrackProcessor({track:this.observer,maxBufferSize:1}).readable.getReader();
-    this.method='track-processor';this.readFrames();
+    this.method='track-processor';this.reading=this.readFrames();
    }else{
     const video=this.monitor=document.createElement('video');
     if(!video.requestVideoFrameCallback)throw Error('This browser cannot confirm a captured video frame');
@@ -68,22 +84,22 @@ export class CanvasCaptureFeed {
   }catch(error){this.close();throw error;}
  }
  async readFrames(){
+  const reader=this.reader;
   try{
-   // Drain queued frames even when close() races with a pending read. Every
-   // frame handed out by the processor is explicitly closed.
-   while(true){const {value,done}=await this.reader.read();if(done)break;try{if(!this.closed)this.observeFrame(value,value.timestamp);}finally{value.close();}}
+   // A stopped track can still have a delivered or queued frame. Consume it
+   // through `done` and close it, rather than abandoning it when closed flips.
+   for(;;){const {value,done}=await reader.read();try{if(!done&&!this.closed)this.observeFrame(value,value.timestamp);}finally{value?.close();}if(done)break;}
   }catch(error){if(!this.closed)this.acks.fail(error);}
-  finally{this.reader.releaseLock();}
+  finally{this.readerDone=true;clearTimeout(this.readerCloseTimer);try{reader.releaseLock();}catch{}}
  }
  observeFrame(frame,timestamp){
   if(!this.frozen){this.acks.receive(timestamp);return;}
-  // Once the frozen image is proven, repeated identical frames need no
-  // full-resolution copies or acknowledgements. They still reach the encoder.
+  // Identical post-proof requests still reach the encoder; they need no repeated readback.
   if(this.confirmedFrame&&!this.acks.pending.size)return;
-  if(!this.lastObservedFrame){this.lastObservedFrame=document.createElement('canvas');this.lastObservedFrame.width=this.canvas.width;this.lastObservedFrame.height=this.canvas.height;this.observedContext=this.lastObservedFrame.getContext('2d',{alpha:false});}
+  if(!this.lastObservedFrame){this.lastObservedFrame=document.createElement('canvas');this.lastObservedFrame.width=this.canvas.width;this.lastObservedFrame.height=this.canvas.height;this.observedContext=this.lastObservedFrame.getContext('2d',{alpha:false,willReadFrequently:true});}
   this.observedContext.drawImage(frame,0,0,this.lastObservedFrame.width,this.lastObservedFrame.height);
-  this.sampleContext.drawImage(this.lastObservedFrame,0,0,this.sample.width,this.sample.height);
-  const pixelProof={...compareCapturePixels(this.expectedSample,this.sampleContext.getImageData(0,0,this.sample.width,this.sample.height).data),sampleWidth:this.sample.width,sampleHeight:this.sample.height};
+  const sample=sampleCapturePixels(this.observedContext.getImageData(0,0,this.lastObservedFrame.width,this.lastObservedFrame.height).data,this.lastObservedFrame.width,this.lastObservedFrame.height);
+  const pixelProof={...compareCapturePixels(this.expectedSample,sample.data),sampleWidth:sample.width,sampleHeight:sample.height,sampleMethod:'area-average'};
   this.lastPixelProof=pixelProof;
   if(!pixelProof.matched){
    // A cloned track can deliver an earlier in-flight frame. Keep waiting for
@@ -98,20 +114,18 @@ export class CanvasCaptureFeed {
  paint(source){if(this.closed)return;this.context.drawImage(source,0,0);this.track.requestFrame();}
  freeze(){
   this.frozen=document.createElement('canvas');this.frozen.width=this.canvas.width;this.frozen.height=this.canvas.height;
-  this.frozen.getContext('2d',{alpha:false}).drawImage(this.canvas,0,0);
-  const scale=96/Math.max(this.canvas.width,this.canvas.height);
-  this.sample=document.createElement('canvas');this.sample.width=Math.max(1,Math.round(this.canvas.width*scale));this.sample.height=Math.max(1,Math.round(this.canvas.height*scale));
-  this.sampleContext=this.sample.getContext('2d',{alpha:false,willReadFrequently:true});this.sampleContext.imageSmoothingEnabled=false;
-  this.sampleContext.drawImage(this.frozen,0,0,this.sample.width,this.sample.height);
-  this.expectedSample=this.sampleContext.getImageData(0,0,this.sample.width,this.sample.height).data;
+  const context=this.frozen.getContext('2d',{alpha:false,willReadFrequently:true});context.drawImage(this.canvas,0,0);
+  this.expectedSample=sampleCapturePixels(context.getImageData(0,0,this.frozen.width,this.frozen.height).data,this.frozen.width,this.frozen.height).data;
+  this.referenceFrame=this.frozen;
  }
  frameAfterPaint(timeoutMs){const captured=this.acks.next(timeoutMs);this.paintFrozen();return captured;}
  paintFrozen(){this.paint(this.frozen);}
  close(){
   if(this.closed)return;this.closed=true;this.acks?.fail(Error('Capture feed closed'));
-  // Stop the observer first, letting readFrames close every queued VideoFrame.
-  // Cancelling the reader while buffered frames exist can leave them to GC.
+  // Ending the input closes the processor stream. Let readFrames release any
+  // values already delivered; cancel only if that stopped stream fails to end.
   this.observer?.stop();
+  if(this.reader&&!this.readerDone)this.readerCloseTimer=setTimeout(()=>{if(!this.readerDone)this.reader.cancel().catch(()=>{});},1000);
   if(this.monitor){if(this.callback!==undefined)this.monitor.cancelVideoFrameCallback?.(this.callback);this.monitor.pause();this.monitor.srcObject=null;this.monitor.remove();}
   for(const track of this.stream?.getTracks()??[])track.stop();
   this.frozen=null;this.expectedSample=null;
