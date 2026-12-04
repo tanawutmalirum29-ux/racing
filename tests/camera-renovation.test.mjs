@@ -19,23 +19,33 @@ function visible(view,car,margin=.99){
  }
 }
 
-test('ten-second opening tours the course, scans every grid row, and settles into launch before GO',()=>{
+test('ten-second opening introduces two readable local road features, scans the grid, and settles before GO',()=>{
  assert.equal(INTRO_END,10);assert.equal(TIMING_START+LAUNCH.window,10);
  for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])for(const count of [1,6,8]){
   const track=new Track(trackId),race=new Race(track).reset(count,307,1),focus=race.entries.find(e=>e.grid===0),follow=new Camera().update(focus.car,track,0,'chase'),before=JSON.stringify(race.save());
   for(const aspect of [16/9,9/16]){
-   const seen=new Set(),mapEyes=[],stages=new Set();let previous=null;
+   const seen=new Set(),courseViews=new Map(),stages=new Set();let previous=null;
    for(let frame=0;frame<=600;frame++){
     const t=frame/60,view=introCamera(track,focus.car,t,aspect,follow,race.entries);
     assert.deepEqual(view.ids,[focus.id]);assert.ok(view.vp.every(Number.isFinite));stages.add(view.introStage);
-    if(view.introStage==='map'){mapEyes.push(view.eye);assert.deepEqual(view.featuredIds,[]);}
+    if(view.introStage.startsWith('course-')){
+     const views=courseViews.get(view.introStage)??[];views.push(view);courseViews.set(view.introStage,views);
+     assert.deepEqual(view.featuredIds,[]);assert.ok(view.introTitle&&view.introCaption,'each vignette names the actual local feature');
+     assert.ok(view.introRoadRange.end-view.introRoadRange.start<420,'one shot explains a local stretch instead of the entire map');
+     assert.ok(distance(view.eye,view.target)<250,'road features fill a local composition');
+     assert.ok(view.eye[1]-track.at(view.sceneStation).height<65,'the opening does not become a whole-city aerial');
+    }
     if(view.introStage==='grid')for(const id of view.featuredIds){seen.add(id);visible(view,race.entries.find(e=>e.id===id).car,.99);}
     if(previous&&previous.introStage===view.introStage)assert.ok(distance(view.eye,previous.eye)<4,'motion within a deliberate shot stays continuous');
     previous=view;
    }
-   assert.deepEqual([...stages],['map','grid','focus']);
-   const surveyTravel=distance(mapEyes[0],mapEyes.at(-1));
-   assert.ok(trackId==='neon-rush'?surveyTravel>2&&surveyTravel<5:surveyTravel>40&&surveyTravel<80,'the broad city view drifts gently; local course surveys keep their restrained dolly');
+   assert.deepEqual([...stages],['course-corner','course-feature','grid','focus']);
+   assert.equal(courseViews.size,2);
+   for(const views of courseViews.values()){
+    assert.ok(distance(views[0].eye,views.at(-1).eye)>1&&distance(views[0].eye,views.at(-1).eye)<1.5,'a short deliberate dolly shows depth without flying over the map');
+    assert.equal(views[0].fov,views.at(-1).fov,'each local shot holds its lens');
+   }
+   assert.notEqual(courseViews.get('course-corner')[0].introCameraId,courseViews.get('course-feature')[0].introCameraId);
    assert.deepEqual([...seen].sort(),race.entries.map(e=>e.id).sort(),'front-to-rear pass must introduce every row');
    const last=introCamera(track,focus.car,INTRO_END,aspect,follow,race.entries),installed=launchCamera(track,aspect);assert.deepEqual(last.eye,installed.eye);assert.deepEqual(last.target,installed.target);assert.equal(last.fov,installed.fov);
    const settled=introCamera(track,focus.car,7,aspect,follow,race.entries);assert.deepEqual(settled.eye,last.eye,'the complete 3–2–1 countdown uses a still camera');
@@ -155,7 +165,7 @@ test('course tour and front-to-rear grid pass keep their declared subjects clear
   for(let frame=0;frame<=600;frame++){
    const time=frame/60,view=introCamera(track,focus.car,time,16/9,follow,race.entries),direction=view.target.map((v,i)=>v-view.eye[i]),length=Math.hypot(...direction);
    assert.ok(Math.hypot(direction[0],direction[2])/length>.2,'the camera never looks vertically down through a horizon singularity');
-   if(view.introStage!=='map')for(const id of view.featuredIds){const entry=race.entries.find(e=>e.id===id);visible(view,entry.car,.99);assert.equal(racersObstructed(view.eye,[entry],world.cameraOccluders),false,`opening fixture occludes ${entry.name} at ${time}s`);}
+   if(!view.introStage.startsWith('course-'))for(const id of view.featuredIds){const entry=race.entries.find(e=>e.id===id);visible(view,entry.car,.99);assert.equal(racersObstructed(view.eye,[entry],world.cameraOccluders),false,`opening fixture occludes ${entry.name} at ${time}s`);}
    previous=view;
   }
   const last=introCamera(track,focus.car,INTRO_END,16/9,follow,race.entries);assert.deepEqual(last.eye,launchCamera(track).eye);assert.deepEqual(last.ids,selectedIds);

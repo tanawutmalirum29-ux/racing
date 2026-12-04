@@ -28,8 +28,10 @@ function compareCrossRuntimeState(actual,expected,path='race'){
  assert.equal(actual,expected,path);return 0;
 }
 
-test('presentation compatibility is an explicit 0.5.0/0.5.1/0.5.2/0.5.3 family, never a semver prefix or coerced value',()=>{
- assert.equal(GAME_VERSION,'0.5.3');
+test('0.6 reads the explicit legacy 0.5 family while old producers cannot read authored archives',()=>{
+ assert.equal(GAME_VERSION,'0.6.0');
+ assert.equal(compatibleGameVersion('0.6.0','0.6.0'),true);
+ for(const old of ['0.5.0','0.5.1','0.5.2','0.5.3']){assert.equal(compatibleGameVersion(old),true);assert.equal(compatibleGameVersion('0.6.0',old),false);}
  for(const source of ['0.5.0','0.5.1','0.5.2','0.5.3'])for(const target of ['0.5.0','0.5.1','0.5.2','0.5.3'])assert.equal(compatibleGameVersion(source,target),true);
  for(const invalid of ['0.4.0','0.5.4','0.5.10','1.5.0','0.5.1-beta',' 0.5.0','',0.5,null,undefined,NaN,{},new String('0.5.0')]){
   assert.equal(compatibleGameVersion(invalid),false,String(invalid));
@@ -39,7 +41,7 @@ test('presentation compatibility is an explicit 0.5.0/0.5.1/0.5.2/0.5.3 family, 
  assert.throws(()=>recordingVersions('0.4.0'),/version/);
 });
 
-test('actual 0.5.0 Chromium replay resumes at 70 seconds with exact finish ticks and equivalent state in 0.5.3',t=>{
+test('actual 0.5.0 Chromium replay resumes at 70 seconds with exact finish ticks and equivalent state in 0.6.0',t=>{
  const track=new Track(fixture.replay.metadata.trackId),original=copy(fixture.replay);
  const replay=RaceReplay.restore(track,original),resumed=replay.seek(replay.startTime);
  assert.equal(replay.startTime,70);assert.equal(resumed.done,false);
@@ -91,7 +93,7 @@ test('actual compact 0.5.0 SimVerse scene keeps completed physics, old provenanc
  assert.deepEqual(saved,fixture.snapshot);
 });
 
-test('a 0.5.0 championship can complete its remaining races in 0.5.3 without relabelling old heats or counting twice',()=>{
+test('a 0.5.0 championship can complete its remaining races in 0.6.0 without relabelling old heats or counting twice',()=>{
  const rules={laps:1,intensity:1,drift:true,boost:true,technique:'auto'};
  let episode=createEpisode({format:'championship',roster:[0,1],seed:42,gameVersion:'0.5.0',rules});
  let firstHeat;

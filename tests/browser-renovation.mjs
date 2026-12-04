@@ -17,9 +17,9 @@ try{
   await page.goto(base+'/game/');await page.waitForFunction(()=>window.RacingDiagnostics?.getState().gpu,undefined,{timeout:90000});
   const control=(id,value)=>page.evaluate(({id,value})=>window.__registered.scene.controls.find(c=>c.id===id).apply(value),{id,value});
   const state=()=>page.evaluate(()=>window.RacingDiagnostics.getState());
-  await control('quality','low');await control('racers',8);await control('intensity',100);await control('seed',3);await control('camera','director');await control('recordPortrait',label==='after');
-  const initial=await state();assert.equal(initial.race.count,8);if(label==='before')assert.equal(initial.version,'0.5.2');
-  if(label==='after'){assert.equal(initial.version,GAME_VERSION);assert.equal(initial.introDuration,10);assert.ok(initial.race.entries.every(e=>e.skill===1));const front=initial.race.entries.find(e=>e.grid===0);assert.equal(initial.shot.ids[0],front.id);}
+  await control('quality','low');if(label==='before'){await control('racers',8);await control('intensity',100);await control('seed',3);}await control('camera','director');await control('recordPortrait',label==='after');
+  const initial=await state(),openingProtagonist=initial.race.entries.find(e=>e.grid===0).id;assert.equal(initial.race.count,8);if(label==='before')assert.equal(initial.version,'0.5.2');
+  if(label==='after'){assert.equal(initial.version,GAME_VERSION);assert.equal(initial.scenarioId,'race-one');assert.equal(initial.introDuration,10);assert.ok(initial.race.entries.every(e=>e.skill===1));assert.equal(initial.camera.introStage,'course-corner');}
   await page.screenshot({path:`${output}/${label}-producer.png`,fullPage:true});
   await page.evaluate(async()=>{
    const {Renderer}=await import('/game/renderer.mjs');
@@ -39,7 +39,7 @@ try{
   });
   await page.getByRole('tab',{name:'ไฮไลต์ / คลิป'}).click();await page.locator('#record-start').click();
   // Keep the candidate recording running through its first high-speed battle.
-  // The opening and action therefore come from one unmodified live S+ race.
+  // The opening and action therefore come from one unmodified live authored race.
   const captureUntil=30;
   await page.waitForFunction(t=>window.RacingDiagnostics.getState().phase==='running'&&window.RacingDiagnostics.getState().race.time>=t,captureUntil,{timeout:180000,polling:100});
   await control('pause',true);await page.locator('#record-stop').click();
@@ -64,7 +64,7 @@ try{
   const last=await state(),introSamples=captured.samples.filter(s=>s.phase==='intro'),goSamples=captured.samples.filter(s=>s.phase==='running'&&s.raceTime<2.9);
   if(label==='after'){
    assert.ok(introSamples.length>=5,'the recorded opening needs real rendered frames');
-   assert.ok(goSamples.length>0);assert.ok([...introSamples,...goSamples].every(s=>s.id===initial.shot.ids[0]),'the opening protagonist must remain the same after GO');
+   assert.ok(goSamples.length>0);assert.ok([...introSamples,...goSamples].every(s=>s.id===openingProtagonist),'the opening protagonist must remain the same after GO');
   }
   const opening=await page.evaluate(()=>window.RacingDiagnostics.getSnapshot());
   const modes=[];
