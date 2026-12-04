@@ -586,10 +586,16 @@ function signGantry(m,track,s,title,subtitle='RACE CIRCUIT'){
  signText(m,p,title.toUpperCase(),0,7.30,Math.min(.15,12/(title.length*6)),text);
  signText(m,p,subtitle,0,6.78,.085,text);
 }
-function mound(m,x,y,z,r,h,mat,segments=12){
+function mound(m,x,y,z,r,h,mat,segments=12,occlusionKind=null){
+ const triangles=[];
  for(let j=0;j<segments;j++){const a=j*TAU/segments,b=(j+1)*TAU/segments;
-  m.tri([x+r*Math.cos(a),y,z+r*Math.sin(a)],[x,y+h,z],[x+r*Math.cos(b),y,z+r*Math.sin(b)],mat);
+  const u=[x+r*Math.cos(a),y,z+r*Math.sin(a)],v=[x,y+h,z],w=[x+r*Math.cos(b),y,z+r*Math.sin(b)];
+  m.tri(u,v,w,mat);if(occlusionKind)triangles.push({a:u,e1:sub(v,u),e2:sub(w,u)});
  }
+ // Tapered rocks and pine crowns can hide the road without their trunks
+ // intersecting a sightline. Reuse the actual side triangles, retaining the
+ // open spaces between peaks instead of filling the entire grove with a box.
+ if(occlusionKind)m.cameraOccluders.push({kind:occlusionKind,min:[x-r,y,z-r],max:[x+r,y+h,z+r],triangles});
 }
 function ruralLandmark(m,track,landmark){
  const p=track.at(landmark.station),q=groundPoint(p,landmark.offset,0),h=landmark.height??20,s=landmark.scale??1;
@@ -611,10 +617,10 @@ function ruralLandmark(m,track,landmark){
    if(footprintsOverlap({x,z,width:height*.70,depth:height*.70},finishParkingBounds(track),1))continue;
    const clearance=track.nearestRoad(x,z);if(clearance.distance<clearance.width/2+height*.32+2)continue;
    m.box(x,y+height*.4,z,.8,height*.8,.8,wood);
-   for(let k=0;k<3;k++)mound(m,x,y+height*(.23+k*.19),z,height*(.32-k*.055),height*.48,pine,7);
+   for(let k=0;k<3;k++)mound(m,x,y+height*(.23+k*.19),z,height*(.32-k*.055),height*.48,pine,7,'rural-pine');
   }
  }else if(landmark.kind==='stone'){
-  for(let j=0;j<5;j++)mound(m,q[0]+j*8-16,p.height-5,q[2]+Math.sin(j)*5,10,h*(.7+j*.06),stone,7);
+  for(let j=0;j<5;j++)mound(m,q[0]+j*8-16,p.height-5,q[2]+Math.sin(j)*5,10,h*(.7+j*.06),stone,7,'rural-stone');
  }
 }
 // Both new circuits use the same road ribbons and open junction geometry as physics.
@@ -900,12 +906,17 @@ export function buildCity(track,quality='high'){
 
 const vertexSource='#version 300 es\n'+
  'layout(location=0) in vec3 aPos;layout(location=1) in vec3 aNorm;layout(location=2) in vec3 aColor;layout(location=3) in vec2 aMat;uniform mat4 uVP,uModel;out vec3 vP,vN,vC,vObjectPos;out vec2 vM;void main(){vObjectPos=aPos;vec4 p=uModel*vec4(aPos,1.);vP=p.xyz;vN=normalize(mat3(uModel)*aNorm);vC=aColor;vM=aMat;gl_Position=uVP*p;}';
+// Share the actual sky pixels with the overview's terminal atmospheric fade.
+// Matching the gradient removes the distant ground's hard far-plane edge.
+const skyColorSource=`vec3 skyColor(vec2 uv){vec3 c=mix(uSkyHorizon,uSkyTop,smoothstep(.04,.95,uv.y));float glow=exp(-pow((uv.x-.66)*3.,2.)-pow((uv.y-.48)*6.,2.));c+=mix(vec3(.055,.020,.055),vec3(.25,.19,.07),uDay)*glow;float cloud=sin(uv.x*8.+sin(uv.y*14.))*sin(uv.y*23.+uv.x*6.);c+=mix(vec3(.018,.024,.045),vec3(.06),uDay)*max(0.,cloud)*smoothstep(.38,.65,uv.y);return c;}`;
 const fragSource=`#version 300 es
 precision highp float;
 in vec3 vP,vN,vC,vObjectPos;in vec2 vM;
 uniform vec3 uEye,uCarTint,uSun,uFog,uKey;
 uniform float uAlpha,uLocal,uFlameMode,uDamage,uDay,uAmbient;
+uniform vec2 uSize;uniform vec3 uSkyTop,uSkyHorizon;uniform float uOverviewFade;
 uniform vec3 uLights[4],uTints[4],uHeadlights[4],uHeadDirs[4];uniform int uHeadCount;out vec4 outColor;
+${skyColorSource}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 void main(){
  vec3 n=normalize(vN),v=normalize(uEye-vP),l=normalize(uSun);
@@ -952,12 +963,16 @@ void main(){
  // Preserve the full near-city contrast and the existing daylight palette.
  vec3 atmosphere=mix(uFog,vec3(.12,.14,.205),(1.-uDay)*smoothstep(400.,900.,dist));
  c=mix(c,atmosphere,clamp(fog,0.,.94));c=c/(1.+c*.26);
+ // The high establishing camera can see the ground meet farClip=1500.
+ // Finish the fade before that plane; ordinary race contrast stays unchanged.
+ if(uOverviewFade>.5)c=mix(c,skyColor(gl_FragCoord.xy/uSize),smoothstep(1150.,1480.,1./gl_FragCoord.w));
  outColor=vec4(c,uLocal>.5?.06:uAlpha);
 }`;
 const skyVS='#version 300 es\nout vec2 vUV;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));vUV=p;gl_Position=vec4(p*2.-1.,0.,1.);}';
 const skyFS=`#version 300 es
 precision highp float;uniform vec2 uSize;uniform vec3 uSkyTop,uSkyHorizon;uniform float uDay;out vec4 col;
-void main(){vec2 uv=gl_FragCoord.xy/uSize;vec3 c=mix(uSkyHorizon,uSkyTop,smoothstep(.04,.95,uv.y));float glow=exp(-pow((uv.x-.66)*3.,2.)-pow((uv.y-.48)*6.,2.));c+=mix(vec3(.055,.020,.055),vec3(.25,.19,.07),uDay)*glow;float cloud=sin(uv.x*8.+sin(uv.y*14.))*sin(uv.y*23.+uv.x*6.);c+=mix(vec3(.018,.024,.045),vec3(.06),uDay)*max(0.,cloud)*smoothstep(.38,.65,uv.y);col=vec4(c,1.);}`;
+${skyColorSource}
+void main(){col=vec4(skyColor(gl_FragCoord.xy/uSize),1.);}`;
 const extractFS='#version 300 es\nprecision mediump float;in vec2 vUV;uniform sampler2D uTex,uDepth;uniform vec2 uPixel;uniform float uDay;out vec4 col;void main(){vec3 c=(texture(uTex,vUV+uPixel*vec2(-1.,-1.)).rgb+texture(uTex,vUV+uPixel*vec2(1.,-1.)).rgb+texture(uTex,vUV+uPixel*vec2(-1.,1.)).rgb+texture(uTex,vUV+uPixel*vec2(1.,1.)).rgb)*.25;float b=max(c.r,max(c.g,c.b));float sky=uDay>.5&&texture(uDepth,vUV).r>.99997?0.:1.;col=vec4(c*smoothstep(mix(.47,.86,uDay),mix(.83,.99,uDay),b)*mix(.90,.16,uDay)*sky,1.);}';
 const blurFS='#version 300 es\nprecision mediump float;in vec2 vUV;uniform sampler2D uTex;uniform vec2 uStep;out vec4 col;void main(){vec3 c=texture(uTex,vUV).rgb*.227027;c+=(texture(uTex,vUV+uStep*1.384615).rgb+texture(uTex,vUV-uStep*1.384615).rgb)*.316216;c+=(texture(uTex,vUV+uStep*3.230769).rgb+texture(uTex,vUV-uStep*3.230769).rgb)*.070270;col=vec4(c,1.);}';
 // Depth-reprojected camera motion blur. It uses actual previous/current camera matrices.
@@ -1145,7 +1160,7 @@ export function launchCamera(track,aspect=16/9){
  // sign hid the accelerating pack even though the parked grid was visible.
  const ridge=track.trackId==='terrace-switchback',station=ridge?175:125,p=track.at(station),target=groundPoint(track.at(ridge?70:50),0,.9),eye=groundPoint(p,ridge?-8:0,ridge?12:6),points=[];
  for(const s of ridge?[0,25,60,95,125]:[0,25,50,75,100])for(const side of [-5,5])for(const height of [.1,1.8])points.push(groundPoint(track.at(s),side,height));
- return projectView({eye,target,fov:sceneLens(eye,target,points,aspect,18),sceneStation:station,sceneRange:{start:0,end:185},mounted:true,worldFixed:true,mountPreset:'start-bridge'},aspect);
+ return projectView({eye,target,fov:sceneLens(eye,target,points,aspect,18),nearClip:1,sceneStation:station,sceneRange:{start:0,end:185},mounted:true,worldFixed:true,mountPreset:'start-bridge'},aspect);
 }
 function receivingGroup(entries,range,shot){
  const local=entries.filter(e=>(e.status==='active'||e.status==='ghost')&&e.car.s>=range.start-18&&e.car.s<=range.end+18&&(!Number.isInteger(shot.sceneLap)||e.car.lap===shot.sceneLap)).sort((a,b)=>b.car.progress-a.car.progress||a.id-b.id),first=local[0];
@@ -1271,7 +1286,7 @@ export function mountedCamera(track,entries,shot={},aspect=16/9,obstacles=[]){
   mount={eye,target,fov:Math.min(90*Math.PI/180,2*Math.atan(Math.tan(base/2)*Math.max(1,(16/9)/aspect))),sceneStation:station,sceneRange:range,coverage:1};
  }else mount=shot.opening?launchCamera(track,aspect):sceneMount(track,anchor,range,aspect,obstacles);
  if(finish&&shot.coverageFollow&&!mount.panMounted)mount=panMountedScene(mount,track,entries,shot,aspect,obstacles);
- const view=projectView({...mount,mode:shot.mode??'trackside',ids:[...(shot.ids??[])],mounted:true,worldFixed:!finish,sceneId:shot.scenic&&shot.id?shot.id:`${track.trackId}:${anchor.id}`,cameraId:anchor.id,zoneId:shot.zoneId??anchor.sectorId,finishSession:!!finish,clearCorridor:false,obstructionAvoided:false,obstructed:false},aspect);
+ const view=projectView({...mount,nearClip:finish?undefined:1,mode:shot.mode??'trackside',ids:[...(shot.ids??[])],mounted:true,worldFixed:!finish,sceneId:shot.scenic&&shot.id?shot.id:`${track.trackId}:${anchor.id}`,cameraId:anchor.id,zoneId:shot.zoneId??anchor.sectorId,finishSession:!!finish,clearCorridor:false,obstructionAvoided:false,obstructed:false},aspect);
  return sceneVisibility(view,entries,obstacles);
 }
 export function cameraShotKey(shot,mode='chase'){
@@ -1682,7 +1697,7 @@ export class Renderer {
   this.extract=program(gl,skyVS,extractFS);this.blur=program(gl,skyVS,blurFS);this.composite=program(gl,skyVS,compositeFS);
   this.exU=uniformMap(gl,this.extract,['uTex','uPixel','uDepth','uDay']);this.blurU=uniformMap(gl,this.blur,['uTex','uStep']);
   this.compU=uniformMap(gl,this.composite,['uScene','uGlow','uDepth','uInvVP','uPrevVP','uMotion','uBoost','uShutter','uHistory','uBloom','uSamples','uDay']);
-  this.u=uniformMap(gl,this.p,['uVP','uModel','uEye','uAlpha','uLocal','uFlameMode','uCarTint','uDamage','uSun','uFog','uKey','uDay','uAmbient','uLights[0]','uTints[0]','uHeadlights[0]','uHeadDirs[0]','uHeadCount']);
+  this.u=uniformMap(gl,this.p,['uVP','uModel','uEye','uAlpha','uLocal','uFlameMode','uCarTint','uDamage','uSun','uFog','uKey','uDay','uAmbient','uSize','uSkyTop','uSkyHorizon','uOverviewFade','uLights[0]','uTints[0]','uHeadlights[0]','uHeadDirs[0]','uHeadCount']);
   this.targets=null;this.history=null;this.motionStats={active:false,history:false,strength:0,boost:0,shutter:0};
   this.skyU=uniformMap(gl,this.sky,['uSize','uSkyTop','uSkyHorizon','uDay']);this.su=this.skyU.uSize;
   this.pu={vp:gl.getUniformLocation(this.pp,'uVP'),h:gl.getUniformLocation(this.pp,'uH')};this.empty=gl.createVertexArray();
@@ -1834,6 +1849,8 @@ export class Renderer {
   gl.bindVertexArray(this.empty);gl.drawArrays(gl.TRIANGLES,0,3);
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.useProgram(this.p);gl.uniformMatrix4fv(this.u.uVP,false,view.vp);gl.uniform3fv(this.u.uEye,view.eye);
   gl.uniform3fv(this.u.uSun,env.sun??[-.4,.9,.32]);gl.uniform3fv(this.u.uFog,env.fog??[.086,.115,.18]);gl.uniform3fv(this.u.uKey,env.light??[.82,.91,1]);gl.uniform1f(this.u.uDay,day);gl.uniform1f(this.u.uAmbient,(day?.51:.39)-exposure*.15);
+  gl.uniform2f(this.u.uSize,w,h);gl.uniform3fv(this.u.uSkyTop,env.sky??[.012,.025,.07]);gl.uniform3fv(this.u.uSkyHorizon,day?env.fog??[.72,.84,.88]:[.15,.17,.25]);
+  gl.uniform1f(this.u.uOverviewFade,view.introStage==='map'&&this.track.trackId==='neon-rush'?1:0);
   const headlights=headlightRig(roster,view.eye,this.quality==='low'?2:4);
   gl.uniform3fv(this.u['uHeadlights[0]'],headlights.positions);gl.uniform3fv(this.u['uHeadDirs[0]'],headlights.directions);gl.uniform1i(this.u.uHeadCount,day?0:headlights.count);
   gl.uniform1f(this.u.uLocal,0);gl.uniform1f(this.u.uDamage,0);gl.uniform1f(this.u.uFlameMode,0);

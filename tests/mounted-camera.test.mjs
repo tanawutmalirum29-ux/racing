@@ -22,7 +22,7 @@ const widthOnScreen=(view,car)=>{
 
 for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])test(`${trackId}: surveyed field cameras remain still and show all eight actual finish crossings`,()=>{
  const track=new Track(trackId),race=new Race(track).reset(8,3,1),replay=new RaceReplay(track,{rules}).begin(race),director=new StoryDirector(),rig=new CameraRig(),obstacles=buildCity(track,'low').cameraOccluders;
- const triangles=trackId==='neon-rush'?tunnelTriangles(track):[],scenes=new Map(),crossings=new Set();let firstFinishView=null,lastFinishView=null,finishShot=null,checks=0,minimumCrossingWidth=1;
+ const triangles=trackId==='neon-rush'?tunnelTriangles(track):[],scenes=new Map(),crossings=new Set();let firstFinishView=null,lastFinishView=null,finishShot=null,checks=0,minimumCrossingWidth=1,minimumFieldBodyDepth=Infinity;
  race.start(true);
  for(let tick=1;!race.done&&tick<180*120;tick++){
   replay.record(race,race.step(DT,rules));if(tick%2)continue;
@@ -35,6 +35,16 @@ for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])test
   if(item.frames){item.maxEyeDelta=Math.max(item.maxEyeDelta,delta(view.eye,item.eye));item.maxAimDelta=Math.max(item.maxAimDelta,delta(view.target,item.target));item.maxFovRate=Math.max(item.maxFovRate,Math.abs(view.fov-item.lastFov)*60);if(!shot.finishSession){assert.deepEqual(view.eye,item.eye);assert.deepEqual(view.target,item.target);assert.equal(view.fov,item.lastFov);assert.equal(view.worldFixed,true);}if(view.mountPreset===item.lastPreset){assert.equal(view.cameraCut,false,'a held physical mount must not cut for badge changes');assert.deepEqual(view.eye,item.lastEye);}else assert.equal(view.cameraCut,true,'a new surveyed receiving mount requires a deliberate cut');}
   item.lastFov=view.fov;item.lastPreset=view.mountPreset;item.lastEye=view.eye;item.frames++;item.end=race.time;item.cuts+=Number(view.cameraCut);item.empty+=Number(!view.sceneVisibleIds.length);item.visible+=view.sceneVisibleIds.length;if(view.sceneVisibleIds.length)item.firstVisibleTime??=race.time;
   assert.ok(view.sceneVisibleIds.length,`${shot.cameraId} at ${race.time}: director entered an empty scene`);
+  if(view.worldFixed){
+   assert.equal(view.nearClip,1,'installed field cameras reserve depth precision without changing manual or finish optics');
+   for(const entry of presentation.entries.filter(e=>view.sceneVisibleIds.includes(e.id))){
+    const c=entry.car,m=view.vp,depth=m[3]*c.x+m[7]*(c.y+.8)+m[11]*c.z+m[15]-3.25;
+    // A 3.25 m sphere encloses the whole rotated body, including the visual
+    // airborne pitch and suspension travel omitted by the flat road probes.
+    minimumFieldBodyDepth=Math.min(minimumFieldBodyDepth,depth);
+    assert.ok(depth>view.nearClip,`${shot.cameraId}: a complete visible body must stay beyond the fixed near plane`);
+   }
+  }
   const bound=bindSceneSubjects(presentation.entries,shot,view);assert.ok(bound.shot.ids.length,'real scene has an on-screen HUD subject');
   for(const id of bound.shot.ids){
    item.subjects.add(id);const e=presentation.entries.find(e=>e.id===id);assert.ok(bodyInFrame(view,e.car,.98),'complete HUD body must be inside the actual projection');assert.equal(racersObstructed(view.eye,[e],obstacles),false,'named car must not be behind a solid fixture');
@@ -62,7 +72,7 @@ for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])test
   assert.equal(shot.id,finishShot.id);if(postFinishSeconds<1.2){assert.deepEqual(view.eye,lastFinishView.eye);assert.equal(view.cameraCut,false);}else assert.equal(view.finishStage,'parking');assert.ok(view.sceneVisibleIds.length);if(postFinishSeconds===FINISH_HOLD_SECONDS)assert.ok(view.sceneVisibleIds.includes(race.rank().at(-1).id),'show the final car in the parked field');
  }
  assert.equal(JSON.stringify(race.save()),before);assert.ok(checks>20);
- reports.push({trackId,seed:3,count:8,rules,renderCadence:'60 Hz derived from 120 Hz fixed physics',finishTimes:race.rank().map(e=>({id:e.id,name:e.name,time:e.finishTime,tick:Math.round(e.finishTime/DT)})),crossings:[...crossings],minimumCrossingWidth,mutationChecks:checks,scenes:[...scenes.values()].map(({lastFov,subjects,...s})=>({...s,subjects:[...subjects]}))});
+ reports.push({trackId,seed:3,count:8,rules,renderCadence:'60 Hz derived from 120 Hz fixed physics',finishTimes:race.rank().map(e=>({id:e.id,name:e.name,time:e.finishTime,tick:Math.round(e.finishTime/DT)})),crossings:[...crossings],minimumCrossingWidth,minimumFieldBodyDepth,mutationChecks:checks,scenes:[...scenes.values()].map(({lastFov,subjects,...s})=>({...s,subjects:[...subjects]}))});
 });
 
 test('manual finish lock preserves the place while selected identities and reasons change',()=>{

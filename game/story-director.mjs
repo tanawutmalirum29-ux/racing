@@ -60,10 +60,17 @@ export function cameraStations(track){
   }
   if(camera.id==='brake-one'){
    camera.coverageStart=300;
-   camera.optics={eye:[48.304414791796866,51.271011119536894,-81.64533214946292],target:[188.1972834696353,35.13500361394998,-144],fov:30.2};
+   // Receive the U-bend from its outside tower. The former shallow view
+   // looked across the inner rock/pine island and hid the racing surface.
+   camera.optics={station:400,offset:40,height:50,target:[215,36,-155],fov:38};
   }
+  // Preserve these approved field views when newly registered pine crowns
+  // change a survey's score. Their visible roadway remains clear; occluded
+  // individual cars are still excluded by the exact scenery triangles.
+  if(camera.id==='relay-1460')camera.optics={eye:[-98.96656638032157,9.995828512969918,105.76721072209254],target:[82.50600822193161,9.489386235805341,103.14517533383525],fov:12};
+  if(camera.id==='relay-1860')camera.optics={eye:[-255.89164420066874,22.799999999999997,-191.17107951438442],target:[-234.15713042923326,1.8967547611260698,7.205453399453596],fov:0.33923399891989586*180/Math.PI};
   if(camera.id==='lookout-wide'){camera.coverageStart=1600;camera.coverageEnd=1785;}
-  const lenses={'relay-745':.78,'two-lines':.78,'relay-1860':.8};
+  const lenses={'relay-745':.78,'two-lines':.78};
   if(lenses[camera.id])camera.lensScale=lenses[camera.id];
  }
  cameraNetworks.set(track,stations);return stations;
@@ -180,7 +187,10 @@ export class StoryDirector {
   // Normal programme beats last about five seconds. A clear receiving shot
   // may arrive earlier at the end of a road interval, but never as a stream
   // of sub-second corrections to keep a moving car centred.
-  if(this.shot.scenic&&passing.length&&(!scene||elapsed<MINIMUM_FIELD_HOLD_SECONDS||!this.shot.opening&&elapsed<NORMAL_FIELD_HOLD_SECONDS&&!leaving&&!empty)){
+  // A fresh replay seek can join an installation just as its last car leaves.
+  // Its minimum on-air hold must not retain an observed empty road when the
+  // next fixed installation is ready to receive the field.
+  if(this.shot.scenic&&passing.length&&(!scene||elapsed<MINIMUM_FIELD_HOLD_SECONDS&&!empty||!this.shot.opening&&elapsed<NORMAL_FIELD_HOLD_SECONDS&&!leaving&&!empty)){
    this.shot={...this.shot,ids:sceneIds(passing,available?.length?available:this.shot.ids)};return this.frame(race);
   }
   if(scene){

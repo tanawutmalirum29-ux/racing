@@ -352,7 +352,11 @@ export function renderCityBackground(mesh,layout){
    const a=P(-w/2,base,-d/2),bb=P(w/2,base,-d/2),cc=P(w/2,base,d/2),dd=P(-w/2,base,d/2),e=P(-w/2,top,-d/2),f=P(w/2,top,-d/2),g=P(w/2,top,d/2),h=P(-w/2,top,d/2);
    mesh.quad(a,bb,f,e,mat);mesh.quad(bb,cc,g,f,mat);mesh.quad(cc,dd,h,g,mat);mesh.quad(dd,a,e,h,mat);mesh.quad(e,f,g,h,cap,[0,1,0]);
   };
-  volume(b.width,b.depth,-.2,b.height*.72,body);volume(b.width*.72,b.depth*.76,b.height*.72,b.height,body);
+  // At the 900 m skyline limit, a near=.1 depth buffer resolves roughly half
+  // a metre per step. Recess the backing facade, keeping the light bands at
+  // their existing outer positions and inside the checked footprint. This
+  // gives them 1.515 m of separation without extra faces or wider parcels.
+  volume(b.width,b.depth-3,-.2,b.height*.72,body);volume(b.width*.72,b.depth*.76,b.height*.72,b.height,body);
   for(const side of [-1,1]){
    const z=side*b.depth/2+.015*side;
    for(const fraction of [.24,.52])mesh.quad(P(-b.width*.36,b.height*fraction,z),P(b.width*.36,b.height*fraction,z),P(b.width*.36,b.height*fraction+1.2,z),P(-b.width*.36,b.height*fraction+1.2,z),light);
