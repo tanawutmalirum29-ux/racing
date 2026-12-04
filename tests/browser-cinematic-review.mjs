@@ -124,7 +124,12 @@ try{
   document.querySelector('#start').addEventListener('click',()=>{review.startWall=performance.now();},{once:true,capture:true});
   review.captureFeed=new review.captureHelpers.CanvasCaptureFeed(document.querySelector('#game'));
   const stream=review.captureFeed.stream,audio=window.__registered.audioStream?.getAudioTracks()[0];if(audio)stream.addTrack(audio.clone());
-  const mime=MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')?'video/webm;codecs=vp8,opus':'video/webm';review.recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:3000000});
+  // Match the producer's WebM codec order and master encoding rates. The
+  // former 3 Mbps VP8 preview blurred the small clock colon despite capturing
+  // the correct running frame; keep the existing per-glyph quality threshold.
+  const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus'].find(type=>MediaRecorder.isTypeSupported(type));
+  if(!mime)throw Error('No production WebM encoder is supported');
+  review.recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:14000000,audioBitsPerSecond:192000});
   review.recorder.addEventListener('dataavailable',event=>{if(event.data.size)review.chunks.push(event.data);});
   // File mode writes seekable WebM metadata. Timesliced chunks were also
   // stopping before the last composed frame reached the asynchronous track.
@@ -152,7 +157,7 @@ try{
   const blob=new Blob(review.chunks,{type:review.recorder.mimeType});review.videoURL=URL.createObjectURL(blob);
   const data=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(';base64,')[1]);reader.readAsDataURL(blob);});
   const referencePng=feed.referenceFrame.toDataURL('image/png'),capturedPng=feed.confirmedFrame.toDataURL('image/png');feed.close();
-  return {data,bytes:blob.size,mime:review.recorder.mimeType,audioTracks,frames:review.liveFrames,recordingWall:review.recordingWall,startWall:review.startWall,raceStarts:review.raceStarts,finalState:review.finalState,
+  return {data,bytes:blob.size,mime:review.recorder.mimeType,encoding:{videoBitsPerSecond:review.recorder.videoBitsPerSecond,audioBitsPerSecond:review.recorder.audioBitsPerSecond},audioTracks,frames:review.liveFrames,recordingWall:review.recordingWall,startWall:review.startWall,raceStarts:review.raceStarts,finalState:review.finalState,
    captureFlush:{confirmed:acknowledgement.pixelProof?.matched===true,method:feed.method,acknowledgement,drain},referencePng,capturedPng};
  });
  const clipBytes=Buffer.from(clip.data,'base64');
