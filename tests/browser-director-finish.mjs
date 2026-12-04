@@ -1,5 +1,5 @@
-// Native app proof for one mounted finish scene, all eight arrivals, and the
-// final presentation coast. Serve the repository root; requires Chromium,
+// Native app proof for a panning finish camera, all eight arrivals, and the
+// final pull-off into eight service bays. Serve the repository root; requires Chromium,
 // Python's HTTP server and ffprobe. No original user-uploaded media is copied.
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -103,6 +103,8 @@ try{
     const save=(key,details={})=>{if(!proof.keyframes[key]){const started=performance.now();proof.keyframes[key]={frameIndex:frame.index,observedFinishedCount:finished.length,...details,master:freeze(master),portrait:freeze(portrait)};proof.keyframeCopyMs.push({key,ms:performance.now()-started});}};
     if(newlyFinished.length)save('arrivals-'+finished.length,{newlyFinishedIds:newlyFinished.map(entry=>entry.id)});
     if(value.presentation.holdingFinish)save('last-crossing');
+    if(value.camera?.finishStage==='parking')save('parking-pan');
+    if(value.presentation.entries.every(entry=>entry.parked))save('all-parked');
     if(value.presentation.postFinishSeconds>=holdSeconds-1e-8&&!frame.resultCard)save('last-coast');
     if(frame.resultCard&&!value.recording)save('results-after-coast');
    });
@@ -134,17 +136,18 @@ try{
  }
  report.keyframes=keyframes;report.files.push(writeJSON('rendered-finish-trace.json',proof.frames));
  const sceneFrames=proof.frames.filter(frame=>frame.camera?.mounted&&frame.shot.finishSession);
- const arrivals=sceneFrames.filter(frame=>frame.raceTime>=expected[0].time-DT/2&&!frame.resultCard);
+ const arrivals=sceneFrames.filter(frame=>frame.raceTime>=expected[0].time-DT/2&&!frame.resultCard&&frame.postFinishSeconds<1.2);
  assert.ok(arrivals.length>=5,'the stable finish must be observed repeatedly, not inferred from two stills');
  const firstView=arrivals[0].camera;
  for(const frame of arrivals){
   assert.equal(frame.camera.sceneId,firstView.sceneId);assert.equal(frame.camera.cameraId,'finish-all');
   assert.ok(distance(frame.camera.eye,firstView.eye)<.02,'changing finisher identities must not move the mount');
-  assert.ok(distance(frame.camera.target,firstView.target)<.02,'changing finisher identities must not recenter the aim');
   assert.equal(frame.camera.cut,false,'no camera cut may interrupt the finish session');
   assert.equal(frame.portraitLayout,'wide','the portrait feed must retain the complete mounted composition');
   assert.ok(frame.shot.ids.length<=2);assert.ok(frame.shot.ids.every(id=>frame.camera.sceneVisibleIds.includes(id)),'automatic lower thirds must identify visible cars');
  }
+ const panDistance=Math.max(...sceneFrames.map(frame=>distance(frame.camera.target,firstView.target)));
+ assert.ok(panDistance>8,'the actual finish camera must pan from arrivals into the parking apron');
  const crossings=[];
  report.crossings=crossings;
  const crossingViolations=[];
@@ -170,7 +173,14 @@ try{
  const moved=Math.hypot(tailAfterCoast.x-tailAtCrossing.x,tailAfterCoast.z-tailAtCrossing.z);
  assert.ok(moved>10,'the last finisher must actually coast instead of freezing underneath an overlay');
  for(let index=1;index<coastFrames.length;index++)assert.ok(coastFrames[index].postFinishSeconds>=coastFrames[index-1].postFinishSeconds);
- check('The last car coasts for the presentation hold before results appear; official finish clock and episode stay fixed',{holdSeconds:FINISH_HOLD_SECONDS,observedCoastFrames:coastFrames.length,lastCar:expected.at(-1).name,movedMetres:moved,firstCoastWallTime:coastFrames[0].wallTime,endCoastWallTime:endCoast.wallTime,scoreCount:completed.episode.results});
+ for(const entry of endCoast.poses){
+  assert.equal(entry.parked,true,entry.name+' must be in its service bay before results');
+  assert.equal(entry.speed,0,entry.name+' must stop rather than vanish from the frame');
+  assert.ok(Math.hypot(entry.x-entry.parkingBay.x,entry.z-entry.parkingBay.z)<.05);
+ }
+ assert.ok(endCoast.camera.sceneVisibleIds.includes(tailId),'the last racer stays in the parking composition');
+ assert.ok(keyframes['parking-pan']&&keyframes['all-parked'],'save actual pan and complete parking keyframes');
+ check('The last car is followed into an assigned bay before results; official finish clock and episode stay fixed',{holdSeconds:FINISH_HOLD_SECONDS,observedCoastFrames:coastFrames.length,lastCar:expected.at(-1).name,movedMetres:moved,firstCoastWallTime:coastFrames[0].wallTime,endCoastWallTime:endCoast.wallTime,scoreCount:completed.episode.results});
 
  const download=async selector=>{const pending=page.waitForEvent('download');await page.locator(selector).click();const item=await pending,name=basename(item.suggestedFilename());await item.saveAs(join(output,name));report.files.push(name);return name;};
  for(let index=0;index<completed.downloads.length;index++){
@@ -201,7 +211,7 @@ try{
  // Preserve native recordings and all crossing diagnostics even if the timing
  // requirement fails. The same 1.1-second bound still gates the job.
  assert.deepEqual(crossingViolations,[],'Every actual crossing must meet the original visibility and timing requirements');
- check('One mounted scene shows all eight crossing cars without retargeting, and both HUD and portrait follow that scene',{sceneId:firstView.sceneId,cameraId:firstView.cameraId,frames:arrivals.length,crossings});
+ check('One mounted camera pans through all eight crossings and reveals the parked field, with clean visible-subject HUD',{sceneId:firstView.sceneId,cameraId:firstView.cameraId,frames:arrivals.length,panDistance,crossings,parked:endCoast.poses.map(e=>({id:e.id,bay:e.parkingBay.index,speed:e.speed}))});
  assert.deepEqual((await snapshot()).producer.episode,episode);assert.deepEqual(report.consoleErrors,[]);
  assert.deepEqual(report.failedRequests.filter(request=>request.failure?.errorText!=='net::ERR_ABORTED'),[]);
  report.status='passed';

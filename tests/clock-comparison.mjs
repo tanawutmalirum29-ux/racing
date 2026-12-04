@@ -43,7 +43,7 @@ export function clockSamplesMatch(comparison,threshold){
 
 function clockTypography(context,{landscape,raceNumber=1,laps=1,lap=1}){
  context.font=`700 ${landscape?32:26}px system-ui,sans-serif`;context.textAlign=landscape?'right':'left';context.textBaseline='middle';
- return {x:landscape?1866:64+context.measureText(`RACE ${raceNumber}  ·  LAP ${lap} / ${laps}  ·  `).width,y:landscape?88:206};
+ return {x:landscape?1866:64+context.measureText(`LAP ${lap} / ${laps}  ·  `).width,y:landscape?88:206};
 }
 
 // Use the same font metrics as the HUD. A fixed 230px landscape box included

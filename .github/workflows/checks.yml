@@ -433,9 +433,36 @@ jobs:
           name: nitro-fury-director-part-finish
           path: artifacts/director/
           if-no-files-found: ignore
+  cinematic-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install native cinematic review tools
+        timeout-minutes: 10
+        run: |
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
+          npx playwright install --with-deps chromium
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Serve the producer
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-cinematic.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && break; sleep 1; done
+      - name: Record the actual opening and inspect race camera handoffs
+        run: node tests/browser-cinematic-review.mjs
+      - name: Publish opening, city and camera evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-cinematic-review
+          path: artifacts/cinematic/
+          if-no-files-found: error
   verify:
     if: ${{ always() }}
-    needs: [regression, production-evidence]
+    needs: [regression, production-evidence, cinematic-review, director-review, text-tunnel-review]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -444,9 +471,15 @@ jobs:
         env:
           RESULT_0: ${{ needs.regression.result }}
           RESULT_1: ${{ needs.production-evidence.result }}
+          RESULT_2: ${{ needs.cinematic-review.result }}
+          RESULT_3: ${{ needs.director-review.result }}
+          RESULT_4: ${{ needs.text-tunnel-review.result }}
         run: |
           test "$RESULT_0" = success || { echo "regression: $RESULT_0"; exit 1; }
           test "$RESULT_1" = success || { echo "production-evidence: $RESULT_1"; exit 1; }
+          test "$RESULT_2" = success || { echo "cinematic-review: $RESULT_2"; exit 1; }
+          test "$RESULT_3" = success || { echo "director-review: $RESULT_3"; exit 1; }
+          test "$RESULT_4" = success || { echo "text-tunnel-review: $RESULT_4"; exit 1; }
   text-tunnel-review:
     if: ${{ always() }}
     needs: [text-pixels, tunnel-camera, patch-compatibility]

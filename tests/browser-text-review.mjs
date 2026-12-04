@@ -42,18 +42,26 @@ try{
      const fonts={sample:thaiSample,localThaiFace:{family:thaiFace.family,status:thaiFace.status},system:sampleFont('700 46px system-ui,sans-serif'),knownThai:sampleFont('700 46px NitroReviewThai'),note:'The local Thai face is verified and both samples contain ink; production system-ui fallback and physical iPad font selection are not asserted to be identical.'};
      if(thaiFace.status!=='loaded'||![fonts.system,fonts.knownThai].every(f=>f.available&&f.advance>0&&f.inkPixels>0))throw Error('Thai Canvas font samples are unavailable; install fonts-noto-core before reviewing text alignment');
      const titles=['neon-rush','saltline-speedway','terrace-switchback'];
-     const specs=titles.map(track=>({id:'ready-'+track,track,phase:'ready',need:[{y:455,x:960,kind:'center'},{y:523,x:960,kind:'center'},{y:88,x:1866,kind:'right'}]}));
-     specs.push(...titles.map(track=>({id:'preview-'+track,track,phase:'intro',introTime:1,need:[{y:805,x:960,kind:'center'},{y:855,x:960,kind:'center'}]})),
-      {id:'countdown',phase:'intro',introTime:LAUNCH.preview+.1,need:[{y:235,x:960,kind:'center'}]},
-      {id:'ready-count',phase:'intro',introTime:TIMING_START+.1,need:[{y:235,x:960,kind:'center'}]},
+     const specs=titles.map(track=>({id:'ready-'+track,track,phase:'ready',need:[{y:455,x:960,kind:'center'}]}));
+     specs.push(...titles.map(track=>({id:'preview-'+track,track,phase:'intro',introTime:1,need:[{y:805,x:960,kind:'center'}]})),
+      ...[3,2,1].map(digit=>({id:'countdown-'+digit,phase:'intro',introTime:INTRO_END-digit+.1,need:[{y:235,x:960,kind:'center'}]})),
       {id:'go-count',phase:'intro',introTime:INTRO_END+.1,need:[{y:235,x:960,kind:'center'}]},
-      {id:'paused-input-story',phase:'running',paused:true,inputHud:true,need:[{y:160,x:960,kind:'center'},{y:888,x:965,kind:'center'},{y:927,x:965,kind:'center'},{y:1028,x:960,kind:'center'}]},
-      {id:'results',phase:'finished',need:[{y:262,x:960,kind:'center'}]},
-      {id:'ready-half-size',phase:'ready',width:960,height:540,need:[{y:455,x:960,kind:'center'},{y:523,x:960,kind:'center'}]},
+      {id:'paused-input-story',phase:'running',paused:true,inputHud:true,need:[{y:160,x:960,kind:'center'},{y:88,x:1866,kind:'right'}]},
+      {id:'results',phase:'finished',need:[{y:262,x:960,kind:'center'},{y:88,x:1866,kind:'right'}]},
+      {id:'ready-half-size',phase:'ready',width:960,height:540,need:[{y:455,x:960,kind:'center'}]},
       {id:'ready-inherited-transform',phase:'ready',stale:true,need:[{y:455,x:960,kind:'center'}]},
-      ...titles.map(track=>({id:'portrait-'+track,track,phase:'ready',portrait:true,need:[{y:1280,x:540,kind:'center'},{y:1815,x:540,kind:'center'}]})),
-      {id:'portrait-half-size',phase:'ready',portrait:true,width:540,height:960,need:[{y:1280,x:540,kind:'center'},{y:1815,x:540,kind:'center'}]});
-     const selected=label==='before'?specs.filter(s=>['ready-neon-rush','paused-input-story','results'].includes(s.id)):specs;
+      ...titles.map(track=>({id:'portrait-'+track,track,phase:'ready',portrait:true,need:[{y:1280,x:540,kind:'center'}]})),
+      {id:'portrait-half-size',phase:'ready',portrait:true,width:540,height:960,need:[{y:1280,x:540,kind:'center'}]},
+      {id:'portrait-countdown',phase:'intro',introTime:INTRO_END-2.5,portrait:true,need:[{y:1280,x:540,kind:'center'}]},
+      {id:'portrait-results',phase:'finished',portrait:true,need:[{y:1182,x:540,kind:'center'}]});
+     // The before snapshots retain their original product expectations. The
+     // audience redesign removes setup metadata and commentary, while keeping
+     // the independent Thai alignment and transform-restoration checks.
+     const selected=label==='before'?[
+      {id:'ready-neon-rush',phase:'ready',need:[{y:455,x:960,kind:'center'},{y:523,x:960,kind:'center'},{y:88,x:1866,kind:'right'}]},
+      {id:'paused-input-story',phase:'running',paused:true,inputHud:true,need:[{y:160,x:960,kind:'center'},{y:888,x:965,kind:'center'},{y:927,x:965,kind:'center'},{y:1028,x:960,kind:'center'}]},
+      {id:'results',phase:'finished',need:[{y:262,x:960,kind:'center'}]}
+     ]:specs;
      for(const emulate of [false,true])for(const spec of selected){
       const track=new Track(spec.track??'neon-rush'),race=new Race(track).reset(8,3,1),portrait=!!spec.portrait;
       const canvas=document.querySelector('#review');canvas.width=spec.width??(portrait?1080:1920);canvas.height=spec.height??(portrait?1920:1080);
@@ -105,7 +113,8 @@ try{
        const observed=expected.kind==='right'?right:(left+right)/2,anchor=expected.x*scale,wanted=anchor+inkBias*scale,tolerance=Math.max(3,size*scale*.12);
        return {text:call.text,expected,found:count>0,left,right,inkPixels:count,observed,anchor,advance,inkBias,inkBiasMethod:'native-left-raster',reference:{origin:referenceOrigin,left:referenceLeft,right:referenceRight,inkPixels:referenceCount},wanted,error:Math.abs(observed-wanted),tolerance,pass:count>0&&Math.abs(observed-wanted)<=tolerance,drawAlign:call.align,faultTriggered:call.fault};
       });
-      results.push({id:spec.id,emulation:emulate?'webkit-316235-draw-advance-zero':'none',width:canvas.width,height:canvas.height,checks,transformRestored:JSON.stringify(initialTransform)===JSON.stringify(afterTransform),png:canvas.toDataURL('image/png')});
+      const forbidden=/\bSEED\b|\bRACE 1\b|AI RACERS|นักแข่ง AI|S\+|AI INPUT|THROTTLE|BRAKE|ระยะห่าง|ห่างประมาณ|ผลต่าง|นอกเฟรม|แยกเส้นทาง|ต่างเส้นทาง|เข้าแล้ว|ออกจากโค้ง|กล้องประจำ|ผู้ผลิต/;
+      results.push({id:spec.id,emulation:emulate?'webkit-316235-draw-advance-zero':'none',width:canvas.width,height:canvas.height,checks,audienceTextClean:calls.every(call=>!forbidden.test(call.text)),transformRestored:JSON.stringify(initialTransform)===JSON.stringify(afterTransform),png:canvas.toDataURL('image/png')});
       delete ctx.fillText;
      }
      return {cases:results,fonts};
@@ -117,6 +126,7 @@ try{
      record.cases.push({label,...result,file:name});
      if(label==='after'){
       assert.ok(result.transformRestored,`${engine}/${result.id} must restore drawing transform`);
+      assert.ok(result.audienceTextClean,`${engine}/${result.id} must omit producer metadata, gaps and internal camera commentary`);
       for(const check of result.checks)assert.ok(check.pass,`${engine}/${result.id}/${result.emulation}: ${JSON.stringify(check)}`);
      }
     }

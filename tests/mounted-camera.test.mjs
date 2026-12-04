@@ -4,7 +4,7 @@ import {writeFileSync} from 'node:fs';
 import {Track,DT} from '../game/physics.mjs';
 import {Race} from '../game/race.mjs';
 import {RaceReplay} from '../game/replay.mjs';
-import {StoryDirector,scenicCameraPlan} from '../game/story-director.mjs';
+import {StoryDirector,scenicCameraPlan,cameraStations} from '../game/story-director.mjs';
 import {finishRunoutView,FINISH_HOLD_SECONDS} from '../game/finish-runout.mjs';
 import {CameraRig,broadcastCamera,buildCity,cameraShotKey,racersObstructed,tunnelExposure} from '../game/renderer.mjs';
 import {bindSceneSubjects} from '../game/scene-subjects.mjs';
@@ -20,7 +20,7 @@ const widthOnScreen=(view,car)=>{
  return (Math.max(...values)-Math.min(...values))/2;
 };
 
-for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])test(`${trackId}: fixed scenic mounts hold through badge changes and show all eight actual finish crossings`,()=>{
+for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])test(`${trackId}: surveyed cameras pan with passing cars and show all eight actual finish crossings`,()=>{
  const track=new Track(trackId),race=new Race(track).reset(8,3,1),replay=new RaceReplay(track,{rules}).begin(race),director=new StoryDirector(),rig=new CameraRig(),obstacles=buildCity(track,'low').cameraOccluders;
  const triangles=trackId==='neon-rush'?tunnelTriangles(track):[],scenes=new Map(),crossings=new Set();let firstFinishView=null,lastFinishView=null,finishShot=null,checks=0,minimumCrossingWidth=1;
  race.start(true);
@@ -29,34 +29,37 @@ for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])test
   const presentation=finishRunoutView(race),shot=director.update(presentation,1/60,replay.events.slice(-24),rules);if(!shot.scenic)continue;
   const before=tick%120===0?JSON.stringify(race.save()):null;
   const desired=broadcastCamera(track,presentation.entries,shot,16/9,obstacles),view=rig.update(desired,track,presentation.entries,1/60,16/9,{key:cameraShotKey(shot),obstacles});
+  director.observe(view,presentation);
   assert.equal(view.mounted,true);assert.equal(view.sceneId,shot.id);assert.deepEqual(view.ids,shot.ids);assert.equal(view.cameraId,shot.cameraId);
-  const item=scenes.get(shot.id)??{cameraId:shot.cameraId,sceneId:shot.id,finishSession:!!shot.finishSession,range:shot.sceneRange,start:race.time,end:race.time,frames:0,empty:0,cuts:0,eye:view.eye,target:view.target,sceneStation:view.sceneStation,visible:0,subjects:new Set(),firstVisibleTime:null,maxEyeDelta:0,maxAimDelta:0,maxFovRate:0,lastFov:view.fov};
-  if(item.frames){item.maxEyeDelta=Math.max(item.maxEyeDelta,delta(view.eye,item.eye));item.maxAimDelta=Math.max(item.maxAimDelta,delta(view.target,item.target));item.maxFovRate=Math.max(item.maxFovRate,Math.abs(view.fov-item.lastFov)*60);assert.equal(view.cameraCut,false,'badge swaps within the same scene must not cut');}
-  item.lastFov=view.fov;item.frames++;item.end=race.time;item.cuts+=Number(view.cameraCut);item.empty+=Number(!view.sceneVisibleIds.length);item.visible+=view.sceneVisibleIds.length;if(view.sceneVisibleIds.length)item.firstVisibleTime??=race.time;
+  const item=scenes.get(shot.id)??{cameraId:shot.cameraId,sceneId:shot.id,finishSession:!!shot.finishSession,range:shot.sceneRange,start:race.time,end:race.time,frames:0,empty:0,cuts:0,eye:view.eye,target:view.target,sceneStation:view.sceneStation,visible:0,subjects:new Set(),firstVisibleTime:null,maxEyeDelta:0,maxAimDelta:0,maxFovRate:0,lastFov:view.fov,lastPreset:view.mountPreset,lastEye:view.eye};
+  if(item.frames){item.maxEyeDelta=Math.max(item.maxEyeDelta,delta(view.eye,item.eye));item.maxAimDelta=Math.max(item.maxAimDelta,delta(view.target,item.target));item.maxFovRate=Math.max(item.maxFovRate,Math.abs(view.fov-item.lastFov)*60);if(view.mountPreset===item.lastPreset){assert.equal(view.cameraCut,false,'a held physical mount must not cut for badge changes');assert.deepEqual(view.eye,item.lastEye);}else assert.equal(view.cameraCut,true,'a new surveyed receiving mount requires a deliberate cut');}
+  item.lastFov=view.fov;item.lastPreset=view.mountPreset;item.lastEye=view.eye;item.frames++;item.end=race.time;item.cuts+=Number(view.cameraCut);item.empty+=Number(!view.sceneVisibleIds.length);item.visible+=view.sceneVisibleIds.length;if(view.sceneVisibleIds.length)item.firstVisibleTime??=race.time;
   assert.ok(view.sceneVisibleIds.length,`${shot.cameraId} at ${race.time}: director entered an empty scene`);
   const bound=bindSceneSubjects(presentation.entries,shot,view);assert.ok(bound.shot.ids.length,'real scene has an on-screen HUD subject');
   for(const id of bound.shot.ids){
    item.subjects.add(id);const e=presentation.entries.find(e=>e.id===id);assert.ok(bodyInFrame(view,e.car,.98),'complete HUD body must be inside the actual projection');assert.equal(racersObstructed(view.eye,[e],obstacles),false,'named car must not be behind a solid fixture');
    if(triangles.length)assert.equal(tunnelRayHit(view.eye,[e.car.x,e.car.y+.9,e.car.z],triangles),null,'independent tunnel roof/wall oracle');
   }
-  assert.equal(tunnelExposure(track,view.sceneStation),tunnelExposure(track,item.sceneStation),'exposure belongs to the fixed scene');
+  assert.ok(Number.isFinite(tunnelExposure(track,view.sceneStation)),'exposure follows the active physical camera station');
   scenes.set(shot.id,item);
   if(shot.finishSession){
    firstFinishView??=view;lastFinishView=view;finishShot=shot;
-   assert.deepEqual(view.eye,firstFinishView.eye);assert.deepEqual(view.target,firstFinishView.target);
+   assert.deepEqual(view.eye,firstFinishView.eye);
    for(const e of presentation.entries){const lineDistance=e.status==='finished'?e.car.s:track.length-e.car.s;if(lineDistance<5&&lineDistance>=0){assert.ok(view.sceneVisibleIds.includes(e.id),`${trackId}: ${e.name} crossing is obscured or clipped`);crossings.add(e.id);minimumCrossingWidth=Math.min(minimumCrossingWidth,widthOnScreen(view,e.car));}}
   }
   if(before){assert.equal(JSON.stringify(race.save()),before,'scene/visibility evaluation must not mutate the scored race');checks++;}
  }
  assert.equal(race.done,true);assert.equal(crossings.size,8);assert.ok(minimumCrossingWidth>.027,'finish bodies must occupy at least 2.7% of the 1920-wide master at the line');
- const expected=track.cameras.filter(c=>c.sectorId!==track.sectors[0].id).map(c=>c.id).sort();assert.deepEqual([...scenes.values()].map(s=>s.cameraId).sort(),expected);
- for(const s of scenes.values()){assert.equal(s.maxEyeDelta,0);assert.equal(s.maxAimDelta,0);assert.equal(s.cuts,1);assert.ok(s.maxFovRate<=.320001);}
+ const expected=new Set(cameraStations(track).map(c=>c.id));assert.ok([...scenes.values()].every(s=>expected.has(s.cameraId)));assert.ok(scenes.size>=track.cameras.length,'the action is relayed through more than the old landmark-only network');
+ for(const s of scenes.values())assert.ok(s.cuts>=1);
+ assert.ok([...scenes.values()].some(s=>s.maxAimDelta>10),'stationary optical positions must pan with the race, not hold an empty city view');
  assert.ok([...scenes.values()].some(s=>s.subjects.size>2),'at least one mount receives more than two racers without being reselected');
  assert.equal([...scenes.values()].filter(s=>s.finishSession).length,1);
  const before=JSON.stringify(race.save());
- for(const postFinishSeconds of [0,.5,1.2,FINISH_HOLD_SECONDS]){
-  const presentation=finishRunoutView(race,{postFinishSeconds}),shot=director.update(presentation,.1,[],rules),desired=broadcastCamera(track,presentation.entries,shot,16/9,obstacles),view=rig.update(desired,track,presentation.entries,.1,16/9,{key:cameraShotKey(shot),obstacles});
-  assert.equal(shot.id,finishShot.id);assert.deepEqual(view.eye,lastFinishView.eye);assert.deepEqual(view.target,lastFinishView.target);assert.equal(view.cameraCut,false);
+ for(let frame=0;frame<=Math.ceil(FINISH_HOLD_SECONDS*60);frame++){
+  const postFinishSeconds=Math.min(FINISH_HOLD_SECONDS,frame/60);
+  const presentation=finishRunoutView(race,{postFinishSeconds}),shot=director.update(presentation,1/60,[],rules),desired=broadcastCamera(track,presentation.entries,shot,16/9,obstacles),view=rig.update(desired,track,presentation.entries,1/60,16/9,{key:cameraShotKey(shot),obstacles});
+  assert.equal(shot.id,finishShot.id);if(postFinishSeconds<1.2){assert.deepEqual(view.eye,lastFinishView.eye);assert.equal(view.cameraCut,false);}else assert.equal(view.finishStage,'parking');assert.ok(view.sceneVisibleIds.length);if(postFinishSeconds===FINISH_HOLD_SECONDS)assert.ok(view.sceneVisibleIds.includes(race.rank().at(-1).id),'show the final car in the parked field');
  }
  assert.equal(JSON.stringify(race.save()),before);assert.ok(checks>20);
  reports.push({trackId,seed:3,count:8,rules,renderCadence:'60 Hz derived from 120 Hz fixed physics',finishTimes:race.rank().map(e=>({id:e.id,name:e.name,time:e.finishTime,tick:Math.round(e.finishTime/DT)})),crossings:[...crossings],minimumCrossingWidth,mutationChecks:checks,scenes:[...scenes.values()].map(({lastFov,subjects,...s})=>({...s,subjects:[...subjects]}))});
@@ -84,16 +87,16 @@ test('mount solutions do not depend on selected HUD car, render cadence or calle
 // Reproduce the sparse native capture window from CI #115, not just the
 // +/-5 m used by the line readability check. The reference clock is the
 // immutable official crossing; all intermediate poses use the real runout.
-test('Neon fixed finish mount covers every racer through the native crossing allowance',()=>{
+test('Neon finish pan covers every racer through the native crossing allowance',()=>{
  const track=new Track('neon-rush'),obstacles=buildCity(track,'low').cameraOccluders,anchor=track.cameras.find(c=>c.kind==='finish');
- const shot={id:'neon-rush:finish:1',mode:'finish',cameraId:anchor.id,scenic:true,finishSession:true,sceneRange:scenicCameraPlan(track,anchor),ids:[]};
+ const shot={id:'neon-rush:finish:1',mode:'finish',cameraId:anchor.id,scenic:true,finishSession:true,sceneRange:scenicCameraPlan(track,anchor),coverageFollow:true,ids:[]};
  for(const [seed,count,intensity] of [[3,8,1],[3,6,.7],[91,8,.86],[307,6,.86],[11,8,1]]){
   const rules={laps:1,intensity,drift:true,boost:true,technique:'auto'},race=new Race(track).reset(count,seed,intensity),trace=[];
   race.start(true);let session=false,tick=0,first=null;
   const sample=(postFinishSeconds=0)=>{
-   const presented=finishRunoutView(race,{postFinishSeconds}),view=broadcastCamera(track,presented.entries,shot,16/9,obstacles);
+   const presented=finishRunoutView(race,{postFinishSeconds}),view=broadcastCamera(track,presented.entries,{...shot,presentationTime:presented.presentationTime??race.time},16/9,obstacles);
    first??=view;
-   assert.deepEqual(view.eye,first.eye);assert.deepEqual(view.target,first.target);assert.equal(view.fov,first.fov);
+   assert.deepEqual(view.eye,first.eye);
    if(!race.done)assert.ok(view.sceneVisibleIds.length, 'the mounted finish scene must not be empty');
    trace.push({time:race.time+postFinishSeconds,ids:[...view.sceneVisibleIds],entries:presented.entries.map(e=>({id:e.id,status:e.status,s:e.car.s,width:widthOnScreen(view,e.car)}))});
   };

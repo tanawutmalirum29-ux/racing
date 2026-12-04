@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Track} from '../game/physics.mjs';
+import {buildCity} from '../game/renderer.mjs';
+import {cityLayout,footprintCorners} from '../game/city-layout.mjs';
+import {renderCityStreets} from '../game/city-scenery.mjs';
+import {finishParkingBay,FINISH_PARKING} from '../game/finish-parking.mjs';
+
+const track=new Track('neon-rush'),layout=cityLayout(track);
+const side=(a,b,p)=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]);
+// Independent convex clipping measures actual overlap area, including two thin
+// crossed rectangles whose corners can all lie outside the other footprint.
+function overlapArea(subject,clip){
+ let out=subject;
+ for(let k=0;k<clip.length;k++){
+  const a=clip[k],b=clip[(k+1)%clip.length],input=out;out=[];
+  for(let i=0;i<input.length;i++){
+   const p=input[i],q=input[(i+1)%input.length],u=side(a,b,p),v=side(a,b,q);
+   if(u>=0)out.push(p);
+   if((u>=0)!==(v>=0)){const t=u/(u-v);out.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t]);}
+  }
+ }
+ return Math.abs(out.reduce((n,p,i)=>{const q=out[(i+1)%out.length];return n+p[0]*q[1]-q[0]*p[1];},0)/2);
+}
+function lineDistance(p,a,b){
+ const d=[b[0]-a[0],b[1]-a[1]],t=Math.max(0,Math.min(1,((p[0]-a[0])*d[0]+(p[1]-a[1])*d[1])/(d[0]*d[0]+d[1]*d[1])));
+ return Math.hypot(p[0]-a[0]-d[0]*t,p[1]-a[1]-d[1]*t);
+}
+function insideTriangle(p,triangle){
+ const signs=triangle.map((a,i)=>side(a,triangle[(i+1)%3],p));
+ return signs.every(s=>s>=-1e-6)||signs.every(s=>s<=1e-6);
+}
+
+test('city parcels vary in scale and orientation while every building clears roads, neighbours and the finish apron',()=>{
+ assert.ok(layout.buildings.length>140);
+ assert.ok(new Set(layout.buildings.map(b=>b.kind)).size>=4);
+ assert.ok(new Set(layout.buildings.map(b=>Math.round(b.height/10))).size>=9);
+ assert.ok(new Set(layout.buildings.map(b=>Math.round(b.yaw*100))).size>15);
+ for(let i=0;i<layout.buildings.length;i++){
+  const b=layout.buildings[i],corners=footprintCorners(b.footprint);
+  for(const other of layout.buildings.slice(i+1))assert.ok(overlapArea(corners,footprintCorners(other.footprint))<1e-6,'building podiums must not overlap');
+  for(const reserved of layout.reservations)assert.ok(overlapArea(corners,footprintCorners(reserved))<1e-6,'building must leave the full venue/apron clear');
+  for(let j=0;j<corners.length;j++)for(let k=0;k<=16;k++){
+   const a=corners[j],c=corners[(j+1)%corners.length],p=[a[0]+(c[0]-a[0])*k/16,a[1]+(c[1]-a[1])*k/16],road=track.nearestRoad(...p);
+   assert.ok(road.distance-road.width/2>1.5,'every full facade clears every driving road');
+   for(const street of layout.streets)assert.ok(lineDistance(p,street.a,street.b)>street.width/2+1.2,'building must clear rounded street ends as well as carriageways');
+   assert.ok(!(p[0]>104&&p[0]<204&&p[1]>77),'buildings cannot grow in the river');
+  }
+ }
+});
+
+test('decorative city intersections have connected asphalt and no curbs or dashes through their centres',()=>{
+ const triangles=[],mesh={tri(a,b,c,m){triangles.push({points:[a,b,c],m});},quad(a,b,c,d,m){this.tri(a,b,c,m);this.tri(a,c,d,m);}};
+ renderCityStreets(mesh,layout);
+ const asphalt=triangles.filter(t=>t.m.metal===-1),curbs=triangles.filter(t=>Math.abs(t.m.c[0]-137/255)<1e-8),dashes=triangles.filter(t=>Math.abs(t.m.c[0]-167/255)<1e-8),junctions=new Map();
+ for(const street of layout.streets)for(const [point,joined] of [[street.a,street.junctionA],[street.b,street.junctionB]])if(joined){const key=point.join(','),list=junctions.get(key)??[];list.push(street);junctions.set(key,list);}
+ let checked=0;
+ for(const [key,roads] of junctions)if(roads.length>=3){
+  const p=key.split(',').map(Number),near=asphalt.filter(t=>t.points.some(v=>Math.hypot(v[0]-p[0],v[2]-p[1])<16));
+  for(const dx of [-1.8,0,1.8])for(const dz of [-1.8,0,1.8])assert.ok(near.some(t=>insideTriangle([p[0]+dx,p[1]+dz],t.points.map(v=>[v[0],v[2]]))),'junction pavement cannot contain holes');
+  assert.ok(!curbs.some(t=>{const c=[t.points.reduce((n,v)=>n+v[0],0)/3,t.points.reduce((n,v)=>n+v[2],0)/3];return Math.hypot(c[0]-p[0],c[1]-p[1])<2.4;}),'curbs must stop around intersecting streets');
+  assert.ok(!dashes.some(t=>{const c=[t.points.reduce((n,v)=>n+v[0],0)/3,t.points.reduce((n,v)=>n+v[2],0)/3];return Math.hypot(c[0]-p[0],c[1]-p[1])<2.4;}),'lane dashes must stop around intersecting streets');
+  checked++;
+ }
+ assert.ok(checked>80,'the backdrop is a connected city rather than isolated road tiles');
+ assert.ok(asphalt.every(t=>t.points.every(p=>p[1]===-.142)),'all joins use one exact surface level');
+});
+
+test('architecture silhouettes and parking positions are identical across quality tiers within the mobile world budget',()=>{
+ const low=buildCity(track,'low'),high=buildCity(track,'high');
+ assert.deepEqual(low.cityLayout,high.cityLayout);
+ assert.deepEqual(low.cameraOccluders.filter(o=>o.kind==='city-architecture'),high.cameraOccluders.filter(o=>o.kind==='city-architecture'));
+ assert.ok(high.architectureStats.facadePanels>low.architectureStats.facadePanels*2);
+ assert.ok(low.a.length<high.a.length*.85);
+ assert.ok(high.a.length*4<40*1024*1024,'the upgraded city stays inside the existing world allocation');
+ for(const id of ['neon-rush','saltline-speedway','terrace-switchback']){
+  const t=id==='neon-rush'?track:new Track(id),world=id==='neon-rush'?low:buildCity(t,'low'),bays=world.parkingApron.bays;
+  assert.equal(bays.length,8);assert.equal(world.parkingApron.start,FINISH_PARKING.start);assert.equal(world.parkingApron.entryEnd,FINISH_PARKING.entryEnd);
+  // Inspect the actual generated vertical barrier faces, not just the apron
+  // metadata. The original 90 m mouth left a wall through the early finisher's
+  // path while it was still pulling across to its downstream parking bay.
+  const p0=t.at(FINISH_PARKING.start),forward=[Math.sin(p0.yaw),Math.cos(p0.yaw)];
+  for(let n=0;n<world.a.length;n+=33){
+   if(Math.abs(world.a[n+9]-.18)>1e-8||Math.abs(world.a[n+4])>.5)continue;
+   const x=(world.a[n]+world.a[n+11]+world.a[n+22])/3,y=(world.a[n+1]+world.a[n+12]+world.a[n+23])/3,z=(world.a[n+2]+world.a[n+13]+world.a[n+24])/3;
+   const station=FINISH_PARKING.start+(x-p0.x)*forward[0]+(z-p0.z)*forward[1];
+   if(station<=FINISH_PARKING.start+1||station>=FINISH_PARKING.end-1)continue;
+   const road=t.at(station),offset=(x-road.x)*road.rx+(z-road.z)*road.rz;
+   assert.ok(Math.abs(offset-road.width/2)>.28||y<road.height+.08||y>road.height+1.1,`${id}: an inner barrier crosses the service apron at ${station.toFixed(2)} m`);
+  }
+  for(let i=0;i<bays.length;i++){
+   assert.deepEqual(bays[i],finishParkingBay(t,i));
+   const bay={x:bays[i].x,z:bays[i].z,width:bays[i].width,depth:bays[i].length,yaw:bays[i].yaw};
+   for(const other of bays.slice(i+1))assert.ok(overlapArea(footprintCorners(bay),footprintCorners({x:other.x,z:other.z,width:other.width,depth:other.length,yaw:other.yaw}))<1e-6);
+   for(const f of world.roadsideFixtures)assert.ok(overlapArea(footprintCorners(bay),footprintCorners(f))<1e-6,`${id}: a parking bay must stay clear of scenery`);
+   assert.ok(bays[i].offset-bays[i].width/2>t.at(bays[i].station).width/2+2,'classified cars stop entirely beside the racing lanes');
+  }
+ }
+});

@@ -33,27 +33,24 @@ test('portrait crop preserves a close pair or explicitly selects a full-width sh
  race.entries[1].car.x+=60;assert.equal(portraitCrop(race.entries,ids,view,1920,1080).wide,true);
 });
 
-test('CI105 late-intro center fit cannot crop away MINT and GOLDEN body or wings',()=>{
- const track=new Track(),race=new Race(track).reset(8,3,1),shot=openingShot(race),focus=race.entries[shot.ids[0]].car,follow=frameCamera({...new Camera().update(focus,track,0,'chase'),...shot},race.entries);
- assert.deepEqual(shot.ids,[7,4]);
- for(const time of [7.4,8,10]){
-  const view={...introCamera(track,focus,time,16/9,follow,race.entries),mode:'chase'},crop=portraitCrop(race.entries,shot.ids,view,1920,1080),cropWidth=1080*1080/1370;
-  if(time===7.4){
-   const centers=shot.ids.map(id=>projectCar(race.entries[id].car,view.vp,1920,1080).x),points=shot.ids.flatMap(id=>bodyPixels(race.entries[id].car,view));
-   assert.ok(Math.max(...centers)-Math.min(...centers)<cropWidth*.74,'the former center-only rule incorrectly allowed this crop');
-   assert.ok(Math.max(...points.map(p=>p.x))-Math.min(...points.map(p=>p.x))>cropWidth,'the complete real GT bodies cannot fit the allowed close window');
-  }
-  assert.equal(crop.wide,true,`${time}s needs the complete master width`);assertBodiesFit(race.entries,shot.ids,view,crop);
- }
+test('the historical CI105 center fit cannot crop away MINT and GOLDEN body or wings',()=>{
+ const track=new Track(),race=new Race(track).reset(8,3,1),ids=[7,4];
+ // The actual 7.4s view from 4bf76b33 (0.5.1), retained independently of the
+ // new opening choreography so this body-vs-center regression remains real.
+ const view={mode:'chase',vp:new Float32Array([.05745362490415573,.6898988485336304,.9435566067695618,.9434307813644409,0,1.9867435693740845,-.3284255266189575,-.3283817172050476,-1.1817591190338135,.033540841192007065,.04587292671203613,.04586680978536606,-292.815185546875,105.60651397705078,156.4145965576172,156.59371948242188])};
+ const crop=portraitCrop(race.entries,ids,view,1920,1080),cropWidth=1080*1080/1370,centers=ids.map(id=>projectCar(race.entries[id].car,view.vp,1920,1080).x),points=ids.flatMap(id=>bodyPixels(race.entries[id].car,view));
+ assert.ok(Math.max(...centers)-Math.min(...centers)<cropWidth*.74,'the former center-only rule incorrectly allowed this crop');
+ assert.ok(Math.max(...points.map(p=>p.x))-Math.min(...points.map(p=>p.x))>cropWidth,'the complete GT bodies cannot fit the close window');
+ assert.equal(crop.wide,true);assertBodiesFit(race.entries,ids,view,crop);
 });
 
-test('portrait opening stays full-width throughout the ten-second grid move for front and rear focus',()=>{
+test('portrait opening stays full-width throughout map, grid and focus moves',()=>{
  const track=new Track(),race=new Race(track).reset(8,3,1),before=JSON.stringify(race.save());
  for(const ids of [openingShot(race).ids,[0],[5]]){
   const shot=openingShot(race,ids),car=race.entries[ids[0]].car,follow=frameCamera({...new Camera().update(car,track,0,'chase'),...shot},race.entries);
   for(let frame=0;frame<=600;frame++){
    const view=introCamera(track,car,frame/60,16/9,follow,race.entries),crop=portraitCrop(race.entries,ids,view,1920,1080);
-   assert.deepEqual(crop,{wide:true,x:0,y:0,width:1920,height:1080,layout:'wide'});assertBodiesFit(race.entries,ids,view,crop);
+   assert.deepEqual(crop,{wide:true,x:0,y:0,width:1920,height:1080,layout:'wide'});assertBodiesFit(race.entries,view.featuredIds??[],view,crop);
   }
  }
  assert.equal(JSON.stringify(race.save()),before,'portrait composition cannot change the race or selected driver');
@@ -61,10 +58,13 @@ test('portrait opening stays full-width throughout the ten-second grid move for 
 
 test('portrait ready and GO hold the opening layout, captions and spatial badges without changing shot IDs or clock',()=>{
  const track=new Track(),race=new Race(track).reset(8,3,1),shot=openingShot(race),ids=[...shot.ids],settings={hud:true,intensity:1,raceNumber:1,laps:1},source={width:1920,height:1080},car=race.entries[ids[0]].car,follow=frameCamera({...new Camera().update(car,track,0,'chase'),...shot},race.entries);
- for(const [introTime,caption,names] of [[0,'เตรียมศึก S+ · 8 คัน',['GOLDEN','MINT']],[8,'ออกตัวใน 1 วินาที',['MINT','GOLDEN']],[10,'GO',['MINT','GOLDEN']]]){
+ for(const [introTime,caption] of [[0,undefined],[8,'2'],[10,'GO']]){
   const view=introCamera(track,car,introTime,16/9,follow,race.entries),ctx=portraitContext(),crop=drawPortrait(ctx,source,{race,track,settings,shot,view,phase:'intro',introTime});
-  assert.equal(crop.wide,true);assert.deepEqual(ctx.images[0],[source,0,450,1080,607.5]);assert.deepEqual(ctx.texts.filter(t=>t.y===1714).map(t=>t.text),names);
-  assert.equal(ctx.texts.find(t=>t.y===1280).text,caption);assert.equal(ctx.texts.find(t=>t.y===206).text,'RACE 1  ·  LAP 1 / 1  ·  00:00.000');
+  assert.equal(crop.wide,true);assert.deepEqual(ctx.images[0],[source,0,450,1080,607.5]);
+  const names=ctx.texts.filter(t=>t.y===1714).map(t=>t.text);assert.ok(names.length<=2);
+  if(introTime===0)assert.deepEqual(names,[],'map tour has no driver badges');
+  else for(const name of names)assert.ok(view.visibleIds.includes(race.entries.find(e=>e.name===name).id));
+  assert.equal(ctx.texts.find(t=>t.y===1280)?.text,caption);assert.equal(ctx.texts.some(t=>t.y===206),false,'the clock starts with the race');
   const rank=race.rank();for(const [index,name] of names.entries()){const entry=race.entries.find(e=>e.name===name),badge=ctx.texts.filter(t=>t.y===1667)[index];assert.equal(badge.text,`P${rank.indexOf(entry)+1}  ${entry.symbol} #${entry.number}`);}
  }
  // This pair safely fits a close crop, so the early wide hold is intentional,
@@ -75,7 +75,7 @@ test('portrait ready and GO hold the opening layout, captions and spatial badges
  race.time=OPENING_HOLD_SECONDS;assert.equal(drawPortrait(portraitContext(),source,{race,track,settings,shot,view,phase:'running'}).wide,false,'a later safe close shot is not stuck in the opening layout');
  assert.deepEqual(shot.ids,ids);
 });
-test('spectator gaps distinguish branched positions from actual finish timestamps',()=>{
+test('timing calculations distinguish branched positions from actual finish timestamps',()=>{
  const a={finishTime:null,car:{roadId:'main',progress:50,speed:20}},b={finishTime:null,car:{roadId:'cut',progress:48,speed:20}};
  assert.deepEqual(timeGap(a,b),{branch:true});b.car.roadId='main';assert.equal(timeGap(a,b).exact,false);a.finishTime=81.733333;b.finishTime=81.783333;assert.ok(Math.abs(timeGap(a,b).seconds-.05)<1e-10);assert.equal(timeGap(a,b).exact,true);
 });

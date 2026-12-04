@@ -19,29 +19,26 @@ function visible(view,car,margin=.99){
  }
 }
 
-test('ten-second opening is one continuous grid location and matches chase before GO',()=>{
+test('ten-second opening tours the course, scans every grid row, and settles into launch before GO',()=>{
  assert.equal(INTRO_END,10);assert.equal(TIMING_START+LAUNCH.window,10);
  for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])for(const count of [1,6,8]){
-  const track=new Track(trackId),race=new Race(track).reset(count,307,1);
-  // Choose the actual grid leader, which is deliberately not assumed to be CRIMSON/id0.
-  const focus=race.entries.find(e=>e.grid===0),camera=new Camera(),follow=camera.update(focus.car,track,0,'chase');
-  const before=JSON.stringify(race.save());
+  const track=new Track(trackId),race=new Race(track).reset(count,307,1),focus=race.entries.find(e=>e.grid===0),follow=new Camera().update(focus.car,track,0,'chase'),before=JSON.stringify(race.save());
   for(const aspect of [16/9,9/16]){
-   let previous=null,previousVelocity=null,maxSpeed=0,maxAcceleration=0;
+   const seen=new Set(),mapEyes=[],stages=new Set();let previous=null;
    for(let frame=0;frame<=600;frame++){
     const t=frame/60,view=introCamera(track,focus.car,t,aspect,follow,race.entries);
-    assert.deepEqual(view.ids,[focus.id]);assert.ok(view.vp.every(Number.isFinite));
-    assert.ok(distance(view.eye,[focus.car.x,focus.car.y,focus.car.z])<75,'opening must stay on this grid, not teleport to a remote bridge');
-    if(previous){const velocity=view.eye.map((v,i)=>(v-previous.eye[i])*60);maxSpeed=Math.max(maxSpeed,Math.hypot(...velocity));if(previousVelocity)maxAcceleration=Math.max(maxAcceleration,distance(velocity,previousVelocity)*60);previousVelocity=velocity;}
+    assert.deepEqual(view.ids,[focus.id]);assert.ok(view.vp.every(Number.isFinite));stages.add(view.introStage);
+    if(view.introStage==='map'){mapEyes.push(view.eye);assert.deepEqual(view.featuredIds,[]);}
+    if(view.introStage==='grid')for(const id of view.featuredIds){seen.add(id);visible(view,race.entries.find(e=>e.id===id).car,.99);}
+    if(previous&&previous.introStage===view.introStage)assert.ok(distance(view.eye,previous.eye)<4,'motion within a deliberate shot stays continuous');
     previous=view;
    }
-   assert.ok(maxSpeed<45,`dolly speed ${maxSpeed}`);assert.ok(maxAcceleration<65,`dolly acceleration ${maxAcceleration}`);
-   const wide=introCamera(track,focus.car,LAUNCH.preview,aspect,follow,race.entries);for(const entry of race.entries)visible(wide,entry.car);
-   const low=introCamera(track,focus.car,0,aspect,follow,race.entries);visible(low,focus.car);
+   assert.deepEqual([...stages],['map','grid','focus']);assert.ok(distance(mapEyes[0],mapEyes.at(-1))>150,'the opening must actually tour a road district');
+   assert.deepEqual([...seen].sort(),race.entries.map(e=>e.id).sort(),'front-to-rear pass must introduce every row');
    const last=introCamera(track,focus.car,INTRO_END,aspect,follow,race.entries);assert.deepEqual(last.eye,follow.eye);assert.deepEqual(last.target,follow.target);assert.equal(last.fov,follow.fov);
-   const settled=introCamera(track,focus.car,INTRO_END-.75,aspect,follow,race.entries);assert.deepEqual(settled.eye,last.eye,'the camera settles before movement begins');
+   const settled=introCamera(track,focus.car,INTRO_END-.75,aspect,follow,race.entries);assert.deepEqual(settled.eye,last.eye,'camera settles before launch input ends');
   }
-  assert.equal(JSON.stringify(race.save()),before,'opening composition cannot change a seeded race');
+  assert.equal(JSON.stringify(race.save()),before);
  }
 });
 
@@ -117,13 +114,13 @@ test('first director handoffs keep both named cars visible and avoid safety-cut 
   const desired=broadcast?broadcastCamera(track,race.entries,{...shot,cameraId:anchor?.id,clearCorridor,avoidancePreset},16/9,world.cameraOccluders):moving;
   if(desired.obstructionAvoided){clearCorridor=true;avoidancePreset=desired.avoidancePreset;}
   const view=rig.update(desired,track,race.entries,1/60,16/9,{key,obstacles:world.cameraOccluders});
-  if(view.cameraCut)cuts.push({time:race.time,reason:view.cutReason});
-  const presented=bindSceneSubjects(race.entries,shot,view);
+  if(view.cameraCut)cuts.push({time:race.time,reason:view.cutReason,cameraId:view.cameraId,preset:view.mountPreset});
+  const presented=bindSceneSubjects(race.entries,shot,view);director.observe(presented.view,race);
   assert.ok(presented.shot.ids.length,'a scenic handoff must have real visible subjects');
   for(const id of presented.shot.ids){const car=race.entries[id].car;visible(view,car,.99);assert.equal(cameraObstructed(view.eye,[car.x,car.y+.8,car.z],world.cameraOccluders),false,'the actual camera and bound HUD may not announce a car through a building');}
  }
  assert.ok(cuts.some(c=>c.reason==='scene-change'),'entering a mounted scene gets one clean intentional cut');
- for(let i=1;i<cuts.length;i++)assert.ok(cuts[i].time-cuts[i-1].time>.4,'safety fallback cannot alternate heights in adjacent frames');
+ for(let i=1;i<cuts.length;i++)assert.ok(cuts[i].time-cuts[i-1].time>.4,'safety fallback cannot alternate heights in adjacent frames: '+JSON.stringify(cuts));
 });
 
 test('manual side-to-crane transition holds the same visible pair without a mode cut',()=>{
@@ -149,29 +146,19 @@ function bodyScreenBounds(view,car){
  return {bottomPixels:(.5-Math.min(...points.map(p=>p.y))/2)*1080};
 }
 
-test('CI101 grid reveal clears the real gantry and traffic bodies through a continuous horizon',()=>{
+test('course tour and front-to-rear grid pass keep their declared subjects clear of real fixtures',()=>{
  const track=new Track(),race=new Race(track).reset(8,3,1),world=buildCity(track,'low'),before=JSON.stringify(race.save());
- const normal=v=>v.map(x=>x/Math.hypot(...v)),angle=(a,b)=>Math.acos(Math.max(-1,Math.min(1,a.reduce((sum,x,i)=>sum+x*b[i],0))))*180/Math.PI;
- // Actual CI protagonists plus both manually selected rear-grid cars.
  for(const selectedIds of [openingShot(race).ids,[0],[5]]){
-  const id=selectedIds[0],focus=race.entries[id],shot=openingShot(race,selectedIds),follow=frameCamera({...new Camera().update(focus.car,track,0,'chase'),...shot},race.entries);let previous=null;
+  const focus=race.entries.find(e=>e.id===selectedIds[0]),shot=openingShot(race,selectedIds),follow=frameCamera({...new Camera().update(focus.car,track,0,'chase'),...shot},race.entries);let previous=null;
   for(let frame=0;frame<=600;frame++){
-   const time=frame/60,view=introCamera(track,focus.car,time,16/9,follow,race.entries),direction=normal(view.target.map((v,i)=>v-view.eye[i])),right=normal([direction[2],0,-direction[0]]);
-   visible(view,focus.car,.99);assert.ok(Math.hypot(direction[0],direction[2])>.3,'opening cannot approach the vertical lookAt singularity');
-   if(previous){assert.ok(angle(direction,previous.direction)<2,`${focus.name} at ${time}s: look direction step ${angle(direction,previous.direction)}°`);assert.ok(angle(right,previous.right)<2.5,`${focus.name} at ${time}s: horizon step ${angle(right,previous.right)}°`);}
-   previous={direction,right};
-   const reveal=time>=3.75&&time<=4.45,selected=reveal?race.entries:[focus];
-   for(const entry of selected){
-    if(reveal)visible(view,entry.car,.99);
-    assert.equal(racersObstructed(view.eye,[entry],world.cameraOccluders),false,`gantry/pole occludes ${entry.name} at ${time}s`);
-    const traffic=race.entries.filter(other=>other!==entry).map(other=>({center:[other.car.x,other.car.y+.65,other.car.z],half:[1.05,.65,2.2],yaw:other.car.yaw}));
-    for(const target of racerVisibilityPoints(entry.car))assert.equal(cameraObstructed(view.eye,target,traffic),false,`foreground car occludes ${entry.name} at ${time}s`);
-   }
-   if(time<LAUNCH.preview)assert.ok(bodyScreenBounds(view,focus.car).bottomPixels<740,'hero body must stay above the opening title at y760');
+   const time=frame/60,view=introCamera(track,focus.car,time,16/9,follow,race.entries),direction=view.target.map((v,i)=>v-view.eye[i]),length=Math.hypot(...direction);
+   assert.ok(Math.hypot(direction[0],direction[2])/length>.2,'the camera never looks vertically down through a horizon singularity');
+   if(view.introStage!=='map')for(const id of view.featuredIds){const entry=race.entries.find(e=>e.id===id);visible(view,entry.car,.99);assert.equal(racersObstructed(view.eye,[entry],world.cameraOccluders),false,`opening fixture occludes ${entry.name} at ${time}s`);}
+   previous=view;
   }
   const last=introCamera(track,focus.car,INTRO_END,16/9,follow,race.entries);assert.deepEqual(last.eye,follow.eye);assert.deepEqual(last.ids,selectedIds);
  }
- assert.equal(JSON.stringify(race.save()),before,'visibility composition cannot change grid, physics or AI state');
+ assert.equal(JSON.stringify(race.save()),before);
 });
 
 test('actual CI101 trackside lamp crossing is detected across the fascia and corrected',()=>{

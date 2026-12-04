@@ -1,7 +1,10 @@
 import {SPEED_PADS as NEON_PADS, ISLAND as NEON_ISLAND, islandWidth, JUMP as NEON_JUMP, rampProfile, SECTORS as NEON_SECTORS} from './neon-rush.mjs';
 import {clamp,lerp,wrap,smooth,seeded,TAU,sectorAt} from './physics.mjs';
-import {LAUNCH,TIMING_START,INTRO_END} from './launch.mjs';
-import {scenicCameraPlan} from './story-director.mjs';
+import {INTRO_END} from './launch.mjs';
+import {cityLayout,footprintsOverlap} from './city-layout.mjs';
+import {renderCityStreets,renderCityArchitecture} from './city-scenery.mjs';
+import {FINISH_PARKING,finishParkingBay,finishParkingBounds} from './finish-parking.mjs';
+import {scenicCameraPlan,cameraStations} from './story-director.mjs';
 
 const V=(x=0,y=0,z=0)=>[x,y,z],sub=(a,b)=>a.map((v,i)=>v-b[i]),add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,t)=>a.map(v=>v*t),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>mul(a,1/(Math.hypot(...a)||1));
 const I=()=>new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
@@ -351,6 +354,8 @@ export function roadsideClearance(track,{x,z,width,depth,yaw=0},margin=.8){
 }
 function fixture(m,track,p,offset,width,height,depth,mat,kind='street-fixture',base=0){
  const q=groundPoint(p,offset,base+height/2),bounds={x:q[0],z:q[2],width,depth,yaw:p.yaw};
+ if(footprintsOverlap(bounds,finishParkingBounds(track),.7))return false;
+ if(m.cityLayout?.buildings.some(building=>footprintsOverlap(bounds,building.footprint,.5)))return false;
  const result=roadsideClearance(track,bounds);
  if(!result.clear)return false;
  m.box(...q,width,height,depth,mat,p.yaw);
@@ -496,6 +501,10 @@ function addJunction(m,main,cut,under){
 // curb, reflectors and vertical deck faces that would otherwise span the opening.
 function exposedEdges(road,index,side,junctions){
  let spans=[[index,index+1]];
+ if(road.closed&&side===FINISH_PARKING.side){
+  const lo=FINISH_PARKING.start/road.step,hi=FINISH_PARKING.entryEnd/road.step;
+  spans=spans.flatMap(([a,b])=>[[a,Math.min(b,lo)],[Math.max(a,hi),b]].filter(([x,y])=>x<y));
+ }
  for(const {cut,enter,split,join,leave} of junctions){
   if(road===cut){
    const [a,b]=side===cut.side?[enter.cut,leave.cut]:[split.cut,join.cut];
@@ -519,6 +528,41 @@ function edgeFrame(road,index,side,junctions){
  }
  const offset=side*p.width/2;
  return {...p,x:edge[0]-p.rx*offset,z:edge[2]-p.rz*offset,height:edge[1]};
+}
+function finishApron(mesh,track){
+ const {start,end,outerWidth,count,bayLength,bayWidth}=FINISH_PARKING;
+ const surface=M(0x3c4852,-1),base=M(0x43515d,.10),ink=M(0xe2e3d4,.08,.16),rail=M(0x869a9f,.28),night=track.environment?.theme==='neon'||!track.environment?.theme,light=M(night?0x86d8e8:0xe1b876,.08,night?.82:.15);
+ const stations=[start];for(let i=Math.ceil(start/track.step);i*track.step<end;i++)stations.push(i*track.step);stations.push(end);
+ for(let i=0;i<stations.length-1;i++){
+  const a=track.at(stations[i]),b=track.at(stations[i+1]),innerA=a.width/2-.15,innerB=b.width/2-.15,outerA=a.width/2+outerWidth,outerB=b.width/2+outerWidth;
+  strip(mesh,a,b,innerA,outerA,.014,surface,innerB,outerB);
+  strip(mesh,a,b,innerA,outerA,-.42,base,innerB,outerB);
+  mesh.quad(groundPoint(a,outerA,-.42),groundPoint(b,outerB,-.42),groundPoint(b,outerB,.58),groundPoint(a,outerA,.58),base);
+  strip(mesh,a,b,outerA-.11,outerA+.11,.58,rail,outerB-.11,outerB+.11);
+  if(i%8<4)strip(mesh,a,b,outerA-.24,outerA-.15,.043,light,outerB-.24,outerB-.15);
+  if(i%16===0){const p=groundPoint(a,outerA-.16,.72);mesh.box(...p,.16,.28,.16,light,a.yaw);}
+  if(i%14===0&&a.height>3){
+   const terrain=night?-.25:track.environment?.theme==='salt'?-.45:a.height-8.5,top=a.height-.48,height=top-terrain,offset=a.width/2+outerWidth*.64;
+   if(height>2){
+    const p=groundPoint(a,offset,0);mesh.box(p[0],terrain+height/2,p[2],1.3,height,1.55,base,a.yaw);
+    mesh.box(...groundPoint(a,a.width/2+outerWidth*.52,-.68),outerWidth*.96,.42,1.7,base,a.yaw);
+   }
+  }
+ }
+ const endPoint=track.at(end),innerEnd=endPoint.width/2+.10,outerEnd=endPoint.width/2+outerWidth;
+ mesh.quad(groundPoint(endPoint,innerEnd,-.42),groundPoint(endPoint,outerEnd,-.42),groundPoint(endPoint,outerEnd,.58),groundPoint(endPoint,innerEnd,.58),base);
+ strip(mesh,track.at(end-.16),endPoint,innerEnd,outerEnd-.12,.035,ink);
+ const bays=[];
+ for(let index=0;index<count;index++){
+  const bay=finishParkingBay(track,index),a=track.at(bay.station-bayLength/2),b=track.at(bay.station+bayLength/2),l=bay.offset-bayWidth/2,r=bay.offset+bayWidth/2;
+  strip(mesh,a,b,l,l+.08,.035,ink);strip(mesh,a,b,r-.08,r,.035,ink);
+  strip(mesh,a,track.at(a.s+.08),l,r,.035,ink);strip(mesh,track.at(b.s-.08),b,l,r,.035,ink);
+  bays.push(bay);
+ }
+ // The service lane continues past every berth. Finished cars can pull aside
+ // without obstructing an arriving racer or parking in another car's footprint.
+ for(let s=42;s<96;s+=18){const a=track.at(s),b=track.at(s+3.2),middle=a.width/2+2.2;for(const side of [-1,1])beam(mesh,groundPoint(a,middle+side*.6,.05),groundPoint(b,middle,.05),.13,.035,ink);}
+ mesh.parkingApron={...finishParkingBounds(track),start,end,bays,entryEnd:FINISH_PARKING.entryEnd};
 }
 function signGantry(m,track,s,title,subtitle='RACE CIRCUIT'){
  const p=track.at(s),w=Math.max(14,p.width+2),dark=M(0x123248,.18),text=M(0xf0f6e9,.1,.35),orange=M(0xffb752,.12,.75);
@@ -550,6 +594,7 @@ function ruralLandmark(m,track,landmark){
   for(const a of [-1,1]){beam(m,[q[0]+a*4,p.height+4,q[2]-4],[q[0]-a*4,p.height+12,q[2]-4],.28,.28,wood);}
  }else if(landmark.kind==='pine'){
   for(let j=0;j<5;j++){const x=q[0]+Math.sin(j*2.4)*11,z=q[2]+Math.cos(j*2.4)*11,y=p.height-3,height=h*(.7+j*.08);
+   if(footprintsOverlap({x,z,width:height*.70,depth:height*.70},finishParkingBounds(track),1))continue;
    const clearance=track.nearestRoad(x,z);if(clearance.distance<clearance.width/2+height*.32+2)continue;
    m.box(x,y+height*.4,z,.8,height*.8,.8,wood);
    for(let k=0;k<3;k++)mound(m,x,y+height*(.23+k*.19),z,height*(.32-k*.055),height*.48,pine,7);
@@ -618,27 +663,20 @@ function buildRuralWorld(track,quality='high'){
    }
   }}
  }
- finishGrid(m,track);cornerFurniture(m,track,quality);
+ finishGrid(m,track);cornerFurniture(m,track,quality);finishApron(m,track);
  return m;
 }
 export function buildCity(track,quality='high'){
  if(track.environment?.theme&&track.environment.theme!=='neon')return buildRuralWorld(track,quality);
  const detailLevel=QUALITY[quality]?.worldDetail??2;
  const SPEED_PADS=track.pads??NEON_PADS,ISLAND=track.island??NEON_ISLAND,JUMP=track.jump??NEON_JUMP,SECTORS=track.sectors??NEON_SECTORS;
- const m=new Mesh(),rng=seeded(65181),sidewalk=M(0x46515b,.05),curbA=M(0xd8e0e8,.05),curbB=M(0x8d2038,.12),lane=M(0xc1ccdb,.1,.2),edge=M(0x99deed,.1,.55),wall=M(0x556270,.18),rail=M(0x99a8b5,.55),steel=M(0x405264,.45),concrete=M(0x3a4451,.08),deck=M(0x29323e,.12),under=M(0x202934,.1),ground=M(0x222b38),asphalt=M(0x222a37,-1),cyan=M(0x39d9f8,.1,1.8),pink=M(0xf356a9,.12,1.8),gold=M(0xffb957,.1,1.65),signGreen=M(0x104358,.15,.17),signWhite=M(0xccefff,.1,1.2);
+ const m=new Mesh(),sidewalk=M(0x46515b,.05),curbA=M(0xd8e0e8,.05),curbB=M(0x8d2038,.12),lane=M(0xc1ccdb,.1,.2),edge=M(0x99deed,.1,.55),wall=M(0x556270,.18),rail=M(0x99a8b5,.55),steel=M(0x405264,.45),concrete=M(0x3a4451,.08),deck=M(0x29323e,.12),under=M(0x202934,.1),ground=M(0x303942),asphalt=M(0x222a37,-1),cyan=M(0x39d9f8,.1,1.8),pink=M(0xf356a9,.12,1.8),gold=M(0xffb957,.1,1.65),signGreen=M(0x104358,.15,.17),signWhite=M(0xccefff,.1,1.2);
  // River cut through the ground plane. No elevated road is drawn on the ground.
  const land=(x0,x1,z0,z1)=>m.box((x0+x1)/2,-.8,(z0+z1)/2,x1-x0,1.15,z1-z0,ground);
  land(-740,WATER_X0,-740,740);land(WATER_X1,740,-740,740);land(WATER_X0,WATER_X1,-740,WATER_Z);
  m.box((WATER_X0+WATER_X1)/2,-1.58,(WATER_Z+740)/2,WATER_X1-WATER_X0,.14,740-WATER_Z,M(0x163f5c,-2,.02));
  for(const x of [WATER_X0,WATER_X1]){m.box(x,-.9,(740+WATER_Z)/2,1.4,1.3,740-WATER_Z,concrete);m.box(x,.0,(740+WATER_Z)/2,.8,.14,740-WATER_Z,rail);}
- // Actual ground-level city grid; blocks are separated by asphalt, curbs and lane marks.
- for(let k=-480;k<=480;k+=48){for(let t=-480;t<480;t+=24){for(const axis of [0,1]){
-  const x=axis?t+12:k,z=axis?k:t+12;if(isWater(x,z,13))continue;
-  const q=track.nearestRoad(x,z);if(q.distance<19&&q.height<5.5)continue;
-  m.box(x,-.16,z,axis?24:9,.10,axis?9:24,asphalt);
-  m.box(x,-.098,z,axis?7:.10,.012,axis?.10:7,M(0x9dabb8,.1,.12));
-  if(t%48===0){for(const s of [-1,1])m.box(x+(axis?0:s*4.65),-.05,z+(axis?s*4.65:0),axis?24:.32,.14,axis?.32:24,sidewalk);}
- }}}
+ const layout=cityLayout(track);m.cityLayout=layout;renderCityStreets(m,layout);
  // Build the same variable-width ribbons and junction mouths used by the tyres.
  const junctions=track.branches.map(cut=>addJunction(m,track,cut,under));
  for(const road of track.roads){
@@ -756,7 +794,7 @@ export function buildCity(track,quality='high'){
   m.box(...groundPoint(p,0,8.03),12.8,.065,.48,mat,p.yaw);signText(m,p,label,0,7.11,.132,signWhite,-.23);signText(m,p,subLabel,0,6.32,.078,signWhite,-.23);
   for(const side of [-1,1]){m.box(...groundPoint(p,side*7.65,7.04),1.6,1.32,.4,deck,p.yaw);signText(m,p,'01',side*7.65,6.75,.075,mat,-.23);}
  }
- finishGrid(m,track);cornerFurniture(m,track,quality);
+ finishGrid(m,track);cornerFurniture(m,track,quality);finishApron(m,track);
  gantry(0,'NITRO FURY','NEON RUSH - ELITE GRID');gantry(135,'SKYLINE RAMP','SPLIT PADS');
  gantry(991,'AURORA BRIDGE','RAMP RIGHT',pink);gantry(1348,'DESCENT','BRAKE FOR HAIRPIN',gold);
  gantry(2109,'METRO TUNNEL','DIVIDED LANES',gold);gantry(2340,'FINAL RUSH','DOWNTOWN');
@@ -780,13 +818,8 @@ export function buildCity(track,quality='high'){
   beam(m,[q[0]+24,p.height+h,q[2]],[q[0],p.height+h+9,q[2]],.22,.22,rail);
   beam(m,[q[0]+18,p.height+h,q[2]],[q[0]+18,p.height+h-21,q[2]],.09,.09,rail);
  }
- // Separate secondary expressway crosses under the active elevated route.
- for(const z of [-122,-24]){const h=z===-122?7.5:.12;
-  const x0=125,x1=512;const roadPoint=(x,o,y=0)=>[x,h+y,z+o];
-  m.box((x0+x1)/2,h-.65,z,x1-x0,1.25,12.3,deck);m.quad(roadPoint(x0,-5.8),roadPoint(x1,-5.8),roadPoint(x1,5.8),roadPoint(x0,5.8),asphalt,[0,1,0]);
-  for(let x=x0+5;x<x1-5;x+=12){m.box(x,h+.018,z,5.1,.025,.095,lane);for(const side of [-1,1])m.box(x,h+.22,z+side*6.05,1.0,.4,.10,steel);}
-  if(h>1)for(let x=x0+22;x<x1-10;x+=38){m.box(x,h/2-.3,z,1.65,h-.3,2.4,concrete);m.box(x,h-.85,z,2.1,.65,10.5,concrete);}
- }
+ // Background traffic now follows the connected local street network. The old
+ // two floating rectangular expressways had unconnected, abruptly cut ends.
  // Metro's walls and ceiling follow each width sample, including the wider
  // divided bay. Fixtures never cut across the new outside passing lane.
  const tunnel=SECTORS.find(sector=>sector.id==='tunnel');
@@ -817,50 +850,7 @@ export function buildCity(track,quality='high'){
   m.box(...groundPoint(p,0,7.05),p.width+3,1,1.6,concrete,p.yaw);
   m.cameraOccluders.push({kind:'tunnel-portal',station:ss,center:groundPoint(p,0,7.05),half:[(p.width+3)/2,.5,.8],yaw:p.yaw});
  }
- // Detailed building shells and facade windows, with varied heights and stepped rooftops.
- const palette=[M(0xffcf88,.05,1.0),M(0x79c6ff,.05,.90),M(0x263648,.05,.02),M(0xd5e9ff,.05,.75),M(0xd18bcf,.05,.66)];
- const facade=[0x30394c,0x344152,0x283649,0x42384a,0x37485a,0x252f43];
- function tower(x,z,w,d,h,detail=true,landmark=false){
-  const closest=track.nearestRoad(x,z),bounds={x,z,width:w+.7,depth:d+(detail?2:.7),yaw:0},clear=roadsideClearance(track,bounds,2);
-  if(!clear.clear)return;
-  const district=region(track,track.station(track.road(closest.roadId),closest.s)).id,harbor=district==='city',business=['express','ramp-up','downtown','city-return'].includes(district);
-  const base=M(harbor?0x51505a:facade[Math.floor(rng()*facade.length)],harbor?.16:.29),cap=M(harbor?0x767174:0x48596d,.32);
-  m.roadsideFixtures.push({...bounds,kind:harbor?'harbor-warehouse':'city-tower',clearance:clear.clearance});
-  m.box(x,h/2-.22,z,w,h,d,base);m.box(x,h-.13,z,w+.45,.35,d+.45,cap);
-  // A solid podium, recessed middle and stepped crown give distinct silhouettes
-  // even on Low, before facade/window detail is added.
-  if(h>52&&business){
-   m.box(x,2.2,z,w+.60,4.4,d+.60,M(0x293746,.24));
-   const crown=landmark?12:5.5;
-   m.box(x-w*.08,h+crown/2,z+d*.06,w*.74,crown,d*.70,base);
-   m.box(x-w*.08,h+crown,z+d*.06,w*.77,.42,d*.73,cap);
-   if(landmark){
-    beam(m,[x-w*.35,h+crown,z-d*.27],[x+w*.22,h+crown+9,z+d*.14],.7,.7,M(0x6b7d8b,.52));
-    m.box(x+w*.22,h+crown+9,z+d*.14,.35,.4,.35,cyan);
-   }
-  }else if(harbor){
-   const roof=Math.min(7,h*.18);mound(m,x,h-.04,z,Math.min(w,d)*.48,roof,M(0x455568,.35),4);
-  }
-  const roofType=Math.floor(rng()*4);if(roofType!==0||landmark){const stepH=landmark?10:2.5+rng()*5;m.box(x,h+stepH/2,z,w*.62,stepH,d*.65,base);m.box(x,h+stepH,z,w*.64,.28,d*.67,cap);if(landmark||roofType===3){m.box(x,h+stepH+2.0,z,.22,4,.22,rail);m.box(x,h+stepH+4,z,.3,.25,.3,redLight);}}
-  const floorStep=detail?3.9:detailLevel===0?15:9,floors=Math.min(detail?31:detailLevel===0?6:12,Math.floor((h-3)/floorStep)),bay=detail?3.25:detailLevel===0?10:7,ww=detail?1.65:2.7,wh=detail?1.65:2.1;
-  for(let j=0;j<floors;j++){const yy=3.0+j*floorStep;for(const side of [-1,1]){
-   for(let k=0;k<Math.floor(w/bay);k++){if(rng()<.30)continue;const xx=x-w/2+bay*.6+k*bay,zz=z+side*(d/2+.025),mat=palette[rng()<.35?2:Math.floor(rng()*palette.length)];m.quad([xx-ww/2,yy-wh/2,zz],[xx+ww/2,yy-wh/2,zz],[xx+ww/2,yy+wh/2,zz],[xx-ww/2,yy+wh/2,zz],mat,[0,0,side]);}
-   for(let k=0;k<Math.floor(d/bay);k++){if(rng()<.30)continue;const zz=z-d/2+bay*.6+k*bay,xx=x+side*(w/2+.025),mat=palette[rng()<.35?2:Math.floor(rng()*palette.length)];m.quad([xx,yy-wh/2,zz-ww/2],[xx,yy-wh/2,zz+ww/2],[xx,yy+wh/2,zz+ww/2],[xx,yy+wh/2,zz-ww/2],mat,[side,0,0]);}
-  }}
-  if(detail){for(const side of [-1,1]){m.box(x+side*(w/2-.25),h/2,z+d/2+.08,.22,h*.92,.16,cap);m.box(x+side*(w/2+.08),h/2,z-d/2+.25,.16,h*.92,.22,cap);}m.box(x,1.3,z+d/2+.35,w*.86,2.4,.7,M(0x243242,.26));for(let j=0;j<Math.floor(w/4);j++)m.box(x-w*.40+j*4,1.35,z+d/2+.73,1.55,1.6,.04,palette[(j+1)%palette.length]);}
-  if(detail&&business)for(let y=8;y<h-3;y+=12){
-   m.box(x,y,z,w+.23,.16,d+.23,M(0x53637a,.32));
-   m.box(x,y+.19,z+d/2+.14,w*.84,.055,.035,M(0xb5c7d4,.12,.35));
-  }
-  if(landmark||rng()<.28){const neon=rng()<.5?cyan:pink;for(const side of [-1,1]){m.box(x+side*(w/2-.24),h*.53,z+d/2+.10,.15,h*.82,.14,neon);m.box(x+w/2+.10,h*.53,z+side*(d/2-.24),.14,h*.82,.15,neon);}m.box(x,h-.32,z+d/2+.1,w*.91,.14,.14,neon);m.box(x+w/2+.1,h-.32,z,.14,.14,d*.91,neon);}
- }
- for(let gx=-456;gx<=456;gx+=48)for(let gz=-456;gz<=456;gz+=48){const x=gx+(rng()-.5)*7,z=gz+(rng()-.5)*7,w=18+rng()*14,d=17+rng()*13,nearest=track.nearestRoad(x,z),dist=nearest.distance;
-  if(isWater(x,z,Math.max(w,d)/2+2)||dist<Math.hypot(w,d)/2+nearest.width/2+2||((Math.abs(z+122)<d/2+8||Math.abs(z+24)<d/2+8)&&x>108-w/2&&x<530+w/2)||rng()<.13)continue;
-  const detail=detailLevel>0&&dist<(detailLevel===2?98:65),central=Math.hypot(x,z)<210,h=12+Math.pow(rng(),1.8)*(central?112:72);
-  tower(x,z,w,d,h,detail,central&&h>95);}
- // More architectural silhouette beyond the primary city, using low-cost distant meshes.
- for(let i=0;i<(detailLevel===0?24:detailLevel===1?40:64);i++){const angle=i*TAU/(detailLevel===0?24:detailLevel===1?40:64)+(rng()-.5)*.06,dist=545+rng()*125,x=Math.cos(angle)*dist,z=Math.sin(angle)*dist;if(isWater(x,z,25))continue;const w=19+rng()*27,d=19+rng()*23,h=26+Math.pow(rng(),1.3)*112;tower(x,z,w,d,h,false,i%17===0);}
- for(const [x,z,w,d,h] of [[-67,-90,30,27,159],[-24,-60,24,24,132],[54,-145,28,24,147],[-95,112,25,29,123]])if(track.nearestRoad(x,z).distance>Math.hypot(w,d)/2+12)tower(x,z,w,d,h,true,true);
+ renderCityArchitecture(m,track,quality,layout);
  // Neon district storefronts, road-adjacent pylons and bollards.
  for(let i=20;i<track.count;i+=18){const p=track.node(i);if(p.height>2||track.links[i]||region(track,p.s).id==='tunnel')continue;const side=i%36===20?1:-1,o=side*(p.width/2+3.5);
   if(fixture(m,track,p,o,.44,4.6,.70,steel,'district-pylon'))fixture(m,track,p,o,.60,1.4,.80,i%54===20?pink:cyan,'district-pylon-sign',3.2);
@@ -979,7 +969,7 @@ export function cameraTunnelBlend(track,station){
 }
 export function selectBroadcastAnchor(track,entries,shot={}){
  const focus=entries.find(e=>e.id===(shot.ids?.[0]??0))??entries[0];
- const cameras=track.cameras??[],s=focus?.car.s??0;
+ const cameras=cameraStations(track),s=focus?.car.s??0;
  if(shot.cameraId){const exact=cameras.find(c=>c.id===shot.cameraId);if(exact)return exact;}
  const sector=region(track,s).id;
  const candidates=shot.mode==='finish'?cameras.filter(c=>c.kind==='finish'):
@@ -1047,6 +1037,7 @@ export function racersObstructed(eye,entries,obstacles=[]){return raysObstructed
 // Mounted cameras belong to a place, not to whichever racer currently owns a
 // lower-third badge. Their authored coverage is solved once from road geometry.
 const sceneMounts=new WeakMap();
+const receiverMounts=new WeakMap();
 function sceneBodyPoints(car){return [-1.3,1.3].flatMap(x=>[-2.6,2.6].flatMap(z=>[-.12,1.72].map(y=>[car.x+x*Math.cos(car.yaw)+z*Math.sin(car.yaw),car.y+y,car.z-x*Math.sin(car.yaw)+z*Math.cos(car.yaw)])));}
 function pointsInFrame(view,points,margin=.96){
  const m=view.vp;
@@ -1055,10 +1046,11 @@ function pointsInFrame(view,points,margin=.96){
 export function sceneVisibility(view,entries,obstacles=[]){
  const requested=view.ids??[],sceneVisibleIds=entries.filter(e=>e.status!=='wrecked'&&e.status!=='dnf'&&(e.status!=='finished'||e.finishRunout||requested.includes(e.id))&&Math.hypot(e.car.x-view.eye[0],e.car.z-view.eye[2])<=360&&pointsInFrame(view,sceneBodyPoints(e.car))&&!racersObstructed(view.eye,[e],obstacles)).map(e=>e.id);
  const visibleIds=requested.filter(id=>sceneVisibleIds.includes(id)),offscreenIds=requested.filter(id=>!sceneVisibleIds.includes(id));
- return {...view,sceneVisibleIds,visibleIds,offscreenIds,framingReason:offscreenIds.length?'scene-camera':undefined};
+ const widths=entries.filter(e=>sceneVisibleIds.includes(e.id)).map(e=>{const xs=sceneBodyPoints(e.car).map(([x,y,z])=>{const m=view.vp,w=m[3]*x+m[7]*y+m[11]*z+m[15];return (m[0]*x+m[4]*y+m[8]*z+m[12])/w;});return {id:e.id,width:(Math.max(...xs)-Math.min(...xs))/2};});
+ return {...view,sceneVisibleIds,visibleIds,offscreenIds,readableIds:widths.filter(item=>item.width>=.025).map(item=>item.id),maximumBodyWidth:Math.max(0,...widths.map(item=>item.width)),framingReason:offscreenIds.length?'scene-camera':undefined};
 }
-function sceneLens(eye,target,points,aspect){
- const forward=norm(sub(target,eye)),right=norm(cross([0,1,0],forward)),up=cross(forward,right);let tangent=Math.tan(24*Math.PI/360);
+function sceneLens(eye,target,points,aspect,minDegrees=24){
+ const forward=norm(sub(target,eye)),right=norm(cross([0,1,0],forward)),up=cross(forward,right);let tangent=Math.tan(minDegrees*Math.PI/360);
  for(const point of points){const offset=sub(point,eye),depth=dot(offset,forward);if(depth<=2)return Infinity;tangent=Math.max(tangent,Math.abs(dot(offset,right))/(depth*aspect*.87),Math.abs(dot(offset,up))/(depth*.80));}
  return 2*Math.atan(tangent);
 }
@@ -1077,7 +1069,7 @@ function sceneMount(track,anchor,range,aspect,obstacles){
   // The first Express lamp arm sweeps across both arriving lanes from a low
   // outside mount. Reserve clearance for the full approach, not just its
   // sampled centerline; this is a fixed tower view of the two route mouths.
-  if(track.trackId==='neon-rush'&&anchor.id==='sky-choice'&&height<26)return;
+  if(track.trackId==='neon-rush'&&anchor.id==='sky-choice'&&height<12)return;
   const fov=sceneLens(eye,target,points,aspect);if(!Number.isFinite(fov)||fov>78*Math.PI/180)return;candidates.push({eye,target,fov,sceneStation:(station%track.length+track.length)%track.length});};
  addCandidate(anchor.station,anchor.offset,anchor.height);
  // A forward-facing straightaway view receives the pack; a high outside
@@ -1085,8 +1077,8 @@ function sceneMount(track,anchor,range,aspect,obstacles){
  // optical position for the complete scene, regardless of badge handoffs.
  for(const station of [range.end+24,range.start-24,anchor.station]){
   const p=track.at(station),side=Math.sign(anchor.offset||1);
-  for(const offset of tunnel?[0,-p.width*.25,p.width*.25]:[side*(p.width/2-1.4),-side*(p.width/2-1.4),side*(p.width/2+16),0])
-   for(const height of tunnel?[3.2,4.8]:anchor.kind==='fork'?[16,26,40,52,64]:[5,10,20,34])addCandidate(station,offset,height);
+  for(const offset of tunnel?[0,-p.width*.25,p.width*.25]:[side*(p.width/2-1.4),-side*(p.width/2-1.4),side*(p.width/2+8),0])
+   for(const height of tunnel?[3.2,4.8]:anchor.kind==='fork'?[8,12,18,26,36]:[5,8,12,20])addCandidate(station,offset,height);
  }
  let best=null,score=-Infinity;
  for(const candidate of candidates){
@@ -1097,9 +1089,105 @@ function sceneMount(track,anchor,range,aspect,obstacles){
  if(!best){const p=track.at(anchor.station),eye=groundPoint(p,clamp(anchor.offset,-p.width/2+1.5,p.width/2-1.5),tunnel?3.2:anchor.height);best={eye,target:groundPoint(track.at(anchor.station+anchor.lookAhead),0,.9),fov:64*Math.PI/180,sceneStation:anchor.station,coverage:0};}
  const mount={...best,sceneRange:range};cached.set(key,{obstacles,mount});return mount;
 }
+function receivingGroup(entries,range,shot){
+ const local=entries.filter(e=>(e.status==='active'||e.status==='ghost')&&e.car.s>=range.start-18&&e.car.s<=range.end+18&&(!Number.isInteger(shot.sceneLap)||e.car.lap===shot.sceneLap)).sort((a,b)=>b.car.progress-a.car.progress||a.id-b.id),first=local[0];
+ return first?local.filter(e=>first.car.progress-e.car.progress<38&&Math.hypot(first.car.x-e.car.x,first.car.z-e.car.z)<62):[];
+}
+function receiverMount(track,anchor,range,aspect,obstacles,entries,shot){
+ const group=receivingGroup(entries,range,shot);if(!group.length)return sceneMount(track,anchor,range,aspect,obstacles);
+ const first=group[0],clock=first.car.time??0,key=`${shot.id}:${aspect}`,source=entries[0]?.car;
+ let cache=receiverMounts.get(track);if(!cache){cache=new Map();receiverMounts.set(track,cache);}
+ let previous=cache.get(key);if(previous&&(previous.source!==source||previous.obstacles!==obstacles||clock<previous.clock))previous=null;
+ if(previous){
+  const candidate=panMountedScene(previous.mount,track,entries,shot,aspect,obstacles),view=sceneVisibility(projectView({...candidate,ids:group.map(e=>e.id)},aspect),group,obstacles);
+  const settled=candidate.fov<72*Math.PI/180&&Math.hypot(first.car.x-candidate.eye[0],first.car.z-candidate.eye[2])>=8&&view.readableIds.length;
+  const briefHold=clock-previous.selectedAt<.65&&candidate.fov<78*Math.PI/180&&view.sceneVisibleIds.length&&view.maximumBodyWidth>=.02;
+  if(settled||briefHold){previous.clock=clock;return candidate;}
+ }
+ // Every candidate is surveyed from immutable station coordinates. Select a
+ // real receiving position once; only obstruction/exit can hand it to another
+ // surveyed mount. The complete incoming body and its next road segment count.
+ const locations=[range.start-20,range.start+20,(range.start+range.end)/2,range.end-20,range.end+20,anchor.station],candidates=[];
+ // The downhill hairpin's close shoulders sit behind the outside lamp row.
+ // These three surveyed towers deliberately look over that corridor; a low
+ // shoulder can be clear now and hidden by one pole a tenth-second later.
+ const tower=track.trackId==='neon-rush'&&['relay-1370','hairpin-merge','cargo-result'].includes(anchor.id);
+ const road=track.road(first.car.roadId),lane=road.nearest(first.car.x,first.car.z,first.car.index).offset;
+ const predictions=[.3,.7,1.1].map(seconds=>{const future=road.at(first.car.roadS+Math.max(9,Math.min(60,first.car.speed*seconds)));return {...first.car,x:future.x+future.rx*lane,y:future.height,z:future.z+future.rz*lane,yaw:future.yaw};});
+ for(let index=0;index<locations.length;index++){
+  const station=locations[index],p=track.at(station),tunnel=track.sectorAt((station%track.length+track.length)%track.length).id==='tunnel';
+  for(const offset of tunnel?[0,-p.width*.27,p.width*.27]:[0,-p.width*.35,p.width*.35,-p.width/2-10,p.width/2+10])for(const height of tunnel?[3.2,4.8]:tower?[20,28,36]:[8,13,20]){
+   if(!tunnel&&Math.abs(offset)<p.width/2&&height<13)continue;
+   const eye=groundPoint(p,offset,height),distance=Math.hypot(eye[0]-first.car.x,eye[2]-first.car.z);
+   if(distance<16||distance>185||racersObstructed(eye,[first],obstacles))continue;
+   const visible=group.filter(e=>!racersObstructed(eye,[e],obstacles));
+   const target=visible.reduce((sum,e)=>add(sum,[e.car.x,e.car.y+.85,e.car.z]),[0,0,0]).map(v=>v/visible.length),fov=sceneLens(eye,target,visible.flatMap(e=>sceneBodyPoints(e.car)),aspect,18);
+   if(!Number.isFinite(fov)||fov>72*Math.PI/180)continue;
+   const predictive=predictions.reduce((sum,car)=>{const futureDistance=Math.hypot(car.x-eye[0],car.z-eye[2]),futureTarget=[car.x,car.y+.85,car.z],futureLens=sceneLens(eye,futureTarget,sceneBodyPoints(car),aspect,18);return sum+Number(futureDistance>=12&&futureLens<62*Math.PI/180&&!racersObstructed(eye,[{car}],obstacles));},0),score=visible.length*8+predictive*35-distance*.055-height*.10-fov*4;
+   candidates.push({score,eye,target,fov,sceneStation:(station%track.length+track.length)%track.length,sceneRange:range,coverage:visible.length/group.length,mountPreset:`${index}:${offset}:${height}`});
+  }
+ }
+ candidates.sort((a,b)=>b.score-a.score);
+ const mount=candidates[0]??previous?.mount??sceneMount(track,anchor,range,aspect,obstacles);
+ cache.set(key,{mount,source,obstacles,clock,selectedAt:clock});return mount;
+}
+function panMountedScene(mount,track,entries,shot,aspect,obstacles){
+ const range=mount.sceneRange,finish=!!shot.finishSession;
+ if(finish){
+  const pending=entries.filter(e=>e.status==='active'||e.status==='ghost'),finished=entries.filter(e=>e.status==='finished').sort((a,b)=>b.finishTime-a.finishTime||a.id-b.id);
+  const elapsed=finished.length?Math.max(0,(shot.presentationTime??finished[0].finishTime)-finished[0].finishTime):0;
+  let target=mount.target,phase='line';
+  if(pending.length){
+   const incoming=pending.filter(e=>e.car.s>track.length-150).sort((a,b)=>b.car.progress-a.car.progress);
+   if(incoming.length){const progress=cinematicEase((incoming[0].car.s-(track.length-120))/120);target=groundPoint(track.at(lerp(track.length-60,track.length+12,progress)),0,.9);phase=pending.length===1?'last-arrival':'arrivals';}
+  }else if(finished.length){
+   const last=finished[0],t=cinematicEase((elapsed-(mount.mountPreset==='finish-parking'?1.2:0))/2.4),follow=[last.car.x,last.car.y+.9,last.car.z];
+   // Keep the line readable through the actual last crossing, then lead the
+   // final car into the runout before widening towards the parked field.
+   const lineAim=mount.mountPreset==='finish-parking'?mount.target:groundPoint(track.at(8),0,.9);target=lineAim.map((v,i)=>lerp(v,follow[i],t));phase=elapsed<3.6?'last-runout':'parked';
+   if(elapsed>3.6){const parked=finished.reduce((p,e)=>add(p,[e.car.x,e.car.y+.9,e.car.z]),[0,0,0]).map(v=>v/finished.length),reveal=cinematicEase((elapsed-3.6)/2);target=target.map((v,i)=>lerp(v,parked[i],reveal));}
+  }
+  const relevant=entries.filter(e=>(e.status==='active'||e.status==='ghost')?e.car.s>=track.length-125:e.status==='finished'&&((pending.length>0&&(shot.presentationTime??e.finishTime)-e.finishTime<1.2)||!pending.length&&(elapsed<3.6?e===finished[0]:true)));
+  if(track.trackId==='neon-rush'&&mount.mountPreset==='finish-crossing'){
+   const leader=pending.filter(e=>e.car.s>=track.length-120).sort((a,b)=>b.car.progress-a.car.progress)[0],reveal=finished.length?1:cinematicEase(((leader?.car.s??track.length)-(track.length-120))/120);
+   // A calibrated line lens retains complete bodies on both sides of every
+   // crossing, including sparse recorder frames. Only its five-metre aim pan
+   // introduces the line; the apron receives a separate camera after 1.2s.
+   return {...mount,target:groundPoint(track.at(lerp(40,45,reveal)),0,.85),fov:22*Math.PI/180,panMounted:true,panIds:[],finishPhase:phase,finishStage:'crossing'};
+  }
+  const points=relevant.flatMap(e=>sceneBodyPoints(e.car));
+  const base=mount.mountPreset==='finish-parking'?24:track.trackId==='terrace-switchback'?22:track.trackId==='neon-rush'?22:11;
+  const needed=points.length?sceneLens(mount.eye,target,points,aspect,base):base*Math.PI/180;
+  return {...mount,target,fov:Math.max(base*Math.PI/180,Math.min(78*Math.PI/180,Number.isFinite(needed)?needed:mount.fov)),panMounted:true,panIds:relevant.map(e=>e.id),finishPhase:phase,finishStage:pending.length||elapsed<1.2?'crossing':'parking'};
+ }
+ const inRange=receivingGroup(entries,range,shot),first=inRange[0];if(!first)return mount;
+ // Aim at a group in this physical camera's coverage, never at a HUD ID. The
+ // same pose results after replay seek, reordering entries or changing badges.
+ const group=inRange;
+ const visible=group.filter(e=>!racersObstructed(mount.eye,[e],obstacles));
+ const pool=visible.length?visible:group,aimed=[pool[0]];
+ for(const entry of pool.slice(1))if(aimed.length<3&&Math.hypot(entry.car.x-aimed[0].car.x,entry.car.z-aimed[0].car.z)<24)aimed.push(entry);
+ let target=aimed.reduce((p,e)=>add(p,[e.car.x,e.car.y+.85,e.car.z]),[0,0,0]).map(v=>v/aimed.length);
+ while(aimed.length>1&&sceneLens(mount.eye,target,aimed.flatMap(e=>sceneBodyPoints(e.car)),aspect,18)>62*Math.PI/180){aimed.pop();target=aimed.reduce((p,e)=>add(p,[e.car.x,e.car.y+.85,e.car.z]),[0,0,0]).map(v=>v/aimed.length);}
+ const points=aimed.flatMap(e=>sceneBodyPoints(e.car));
+ const needed=sceneLens(mount.eye,target,points,aspect,18);
+ if(!Number.isFinite(needed)||needed>76*Math.PI/180)return mount;
+ const distance=Math.hypot(...sub(mount.eye,target)),contextLens=2*Math.atan(12/Math.max(2,distance*aspect));
+ return {...mount,target,fov:Math.max(19*Math.PI/180,contextLens,needed),panMounted:true,panIds:aimed.map(e=>e.id)};
+}
 export function mountedCamera(track,entries,shot={},aspect=16/9,obstacles=[]){
  const anchor=selectBroadcastAnchor(track,entries,shot),range=shot.sceneRange??scenicCameraPlan(track,anchor),finish=shot.finishSession||anchor.kind==='finish';let mount;
- if(finish&&track.trackId==='neon-rush'){
+ const finalTime=Math.max(-Infinity,...entries.filter(e=>e.status==='finished'&&Number.isFinite(e.finishTime)).map(e=>e.finishTime)),allArrived=entries.every(e=>e.status!=='active'&&e.status!=='ghost'),parking=finish&&shot.coverageFollow&&allArrived&&(shot.presentationTime??finalTime)-finalTime>=1.2;
+ if(parking){
+  const station=FINISH_PARKING.firstBay+42,p=track.at(station),aim=track.at(FINISH_PARKING.firstBay-70);
+  mount={eye:groundPoint(p,20,track.trackId==='terrace-switchback'?20:10),target:groundPoint(aim,0,.9),fov:32*Math.PI/180,sceneStation:station,sceneRange:range,coverage:1,mountPreset:'finish-parking'};
+ }else if(finish&&shot.coverageFollow&&track.trackId==='neon-rush'){
+  const station=115,p=track.at(station),aim=track.at(45);
+  mount={eye:groundPoint(p,-6,6),target:groundPoint(aim,0,.85),fov:22*Math.PI/180,sceneStation:station,sceneRange:range,coverage:1,mountPreset:'finish-crossing'};
+ }else if(finish&&shot.coverageFollow&&track.trackId==='saltline-speedway'){
+  const station=210,p=track.at(station),aim=track.at(40);
+  mount={eye:groundPoint(p,-Math.min(10,p.width/2-2),9),target:groundPoint(aim,0,.9),fov:14*Math.PI/180,sceneStation:station,sceneRange:range,coverage:1,mountPreset:'finish-crossing'};
+ }else if(finish&&track.trackId==='neon-rush'){
   // The final straight continues into Downtown after the classification line.
   // The former eye at +56 m could be overtaken by a 250 km/h finisher before
   // the next real video frame; increasing FOV cannot see behind the camera.
@@ -1116,7 +1204,8 @@ export function mountedCamera(track,entries,shot={},aspect=16/9,obstacles=[]){
   const finished=entries.some(e=>e.status==='finished'),leader=[...entries].sort((a,b)=>b.car.progress-a.car.progress)[0]?.car.s??0;
   const reveal=finished?1:cinematicEase((leader-(track.length-120))/105),base=(ridge?58:lerp(salt?32:17,38,reveal))*Math.PI/180;
   mount={eye,target,fov:Math.min(90*Math.PI/180,2*Math.atan(Math.tan(base/2)*Math.max(1,(16/9)/aspect))),sceneStation:station,sceneRange:range,coverage:1};
- }else mount=sceneMount(track,anchor,range,aspect,obstacles);
+ }else mount=shot.coverageFollow?receiverMount(track,anchor,range,aspect,obstacles,entries,shot):sceneMount(track,anchor,range,aspect,obstacles);
+ if(shot.coverageFollow&&!mount.panMounted)mount=panMountedScene(mount,track,entries,shot,aspect,obstacles);
  const view=projectView({...mount,mode:shot.mode??'trackside',ids:[...(shot.ids??[])],mounted:true,sceneId:shot.scenic&&shot.id?shot.id:`${track.trackId}:${anchor.id}`,cameraId:anchor.id,zoneId:shot.zoneId??anchor.sectorId,finishSession:!!finish,clearCorridor:false,obstructionAvoided:false,obstructed:false},aspect);
  return sceneVisibility(view,entries,obstacles);
 }
@@ -1354,52 +1443,38 @@ const cinematicEase=value=>{const t=clamp(value,0,1);return t*t*t*(t*(t*6-15)+10
 const distanceBetween=(a,b)=>Math.hypot(...sub(a,b));
 const projectView=(view,aspect)=>({...view,vp:matrix(perspective(view.fov,aspect,.10,1500),lookAt(view.eye,view.target))});
 const interpolateView=(a,b,t)=>t<=0?{eye:[...a.eye],target:[...a.target],fov:a.fov}:t>=1?{eye:[...b.eye],target:[...b.target],fov:b.fov}:{eye:a.eye.map((v,i)=>lerp(v,b.eye[i],t)),target:a.target.map((v,i)=>lerp(v,b.target[i],t)),fov:lerp(a.fov,b.fov,t)};
-// One spatially continuous opening: three-quarter -> grid crane -> launch.
-// Front protagonists use the front crane; rear selections get an outside-shoulder
-// reveal so neither foreground traffic nor the start gantry hides their body.
-// The last countdown seconds already use the exact chase pose, so GO never pulls back.
+// A timed programme, not ten seconds circling one parked car: survey the
+// actual course, pass the grid from its nose to the last row, then settle into
+// the selected launch view. The single map-to-grid cut is intentional.
 export function introCamera(track,car,time,aspect,follow,entries=[]){
  const road=track.road(car.roadId),p=road.at(car.roadS),forward=[Math.sin(p.yaw),0,Math.cos(p.yaw)],right=[p.rx,0,p.rz];
  const grid=entries.length?entries:[{id:0,car}],ids=follow.ids?.length?[...follow.ids]:[grid.find(e=>e.car===car)?.id??grid[0].id];
- const target=[car.x,car.y+.78,car.z],front=Math.max(0,...grid.map(e=>dot(sub([e.car.x,e.car.y,e.car.z],target),forward)));
- const lane=dot(sub([car.x,car.y,car.z],[p.x,p.height,p.z]),right),rearFocus=front>3;
- // A manually selected rear-row racer is introduced from its outside shoulder;
- // looking through every row from the front would hide its nose behind traffic.
- const heroSide=rearFocus?Math.sign(lane||1)*(p.width/2-1.7)-lane:3.8;
- const lowEye=add([car.x,car.y+(rearFocus?2.5:1.85),car.z],add(mul(forward,rearFocus?7:front+10.5),mul(right,heroSide)));
- const low={eye:lowEye,target,fov:54*Math.PI/180};
- const gridCenter=grid.reduce((v,e)=>add(v,[e.car.x,e.car.y+.8,e.car.z]),[0,0,0]).map(v=>v/grid.length);
- const wideEye=rearFocus?add(add(gridCenter,[0,13.7,0]),mul(right,Math.sign(lane||1)*(p.width/2-1.7))):add([car.x,car.y+14.5,car.z],add(mul(forward,front+17.5),mul(right,6.5)));
- // Bias the aim toward the protagonist while retaining the full grid above it;
- // the lower third remains clear for the opening title.
- const wide={eye:wideEye,target:rearFocus?add(gridCenter,[0,-.45,0]):gridCenter.map((v,i)=>lerp(v,target[i],.78)),fov:(rearFocus?62:58)*Math.PI/180};
- // Even a short or reordered roster is framed from its actual car positions.
- if(aspect<1){wide.fov=64*Math.PI/180;low.fov=62*Math.PI/180;}
- let view;
- if(time<LAUNCH.preview)view=interpolateView(low,wide,cinematicEase(time/LAUNCH.preview));
- else{
-  const t=cinematicEase((time-(LAUNCH.preview+.55))/(TIMING_START-LAUNCH.preview-1.05));view=interpolateView(wide,follow,t);
-  if(rearFocus){
-   view.fov+=20*Math.PI/180*4*t*(1-t);
-   // Keep the selected rear car centered as the boom returns along its outside
-   // shoulder; only extend the final chase look after the eye has settled.
-   view.eye=add(view.eye,mul(right,(t*t-t)*dot(sub(follow.eye,wide.eye),right)));
-   const aimIn=cinematicEase((time-(LAUNCH.preview+.55))/1.8),aimOut=cinematicEase((time-(TIMING_START-.5))/.7);
-   view.target=wide.target.map((v,i)=>lerp(lerp(v,target[i],aimIn),follow.target[i],aimOut));
-  }
-  if(t>0&&t<1&&!rearFocus){
-   // Arc around the car instead of flying directly over its look target. A
-   // vertical lookAt crosses the up-vector singularity and flips the horizon.
-   const a=sub(wide.eye,target),b=sub(follow.eye,target),start=Math.atan2(a[0],a[2]),yaw=start+wrap(Math.atan2(b[0],b[2])-start)*t;
-   const radius=lerp(Math.hypot(a[0],a[2]),Math.hypot(b[0],b[2]),t);
-   view.eye=[target[0]+Math.sin(yaw)*radius,view.eye[1],target[2]+Math.cos(yaw)*radius];
+ const sorted=[...grid].sort((a,b)=>(a.grid??a.id)-(b.grid??b.id));
+ // Centre each row between its actual lanes rather than assuming a grid seed.
+ const rowCenter=entry=>{const row=sorted.filter(e=>Math.floor((e.grid??0)/2)===Math.floor((entry.grid??0)/2));return row.reduce((v,e)=>add(v,[e.car.x,e.car.y+.85,e.car.z]),[0,0,0]).map(v=>v/row.length);};
+ const closestRow=target=>{const entry=[...sorted].sort((a,b)=>distanceBetween(rowCenter(a),target)-distanceBetween(rowCenter(b),target)||a.id-b.id)[0];return sorted.filter(e=>Math.floor((e.grid??0)/2)===Math.floor((entry.grid??0)/2)).map(e=>e.id);};
+ const front=rowCenter(sorted[0]),rear=rowCenter(sorted.at(-1));
+ const gridPose=t=>{const target=front.map((v,i)=>lerp(v,rear[i],t)),eye=add(target,add(mul(forward,17),mul(right,Math.min(7,p.width/2-1.2))));eye[1]+=4.8;
+  const envelope=[-5.6,5.6].flatMap(x=>[-8,8].flatMap(z=>[-.8,1].map(y=>add(target,add(add(mul(right,x),mul(forward,z)),[0,y,0])))));
+  return {eye,target,fov:sceneLens(eye,target,envelope,aspect,50)};};
+ let view,introStage,featuredIds=[];
+ if(time<3.2){
+  const t=cinematicEase(time/3.2),station=lerp(Math.min(450,track.length*.18),150,t),survey=track.at(station),aim=track.at(station+72);
+  view={eye:groundPoint(survey,-Math.min(5,survey.width*.22),lerp(30,20,t)),target:groundPoint(aim,0,3),fov:(aspect<1?72:58)*Math.PI/180};introStage='map';
+ }else if(time<6.6){
+  const t=cinematicEase((time-3.2)/3.4);view=gridPose(t);introStage='grid';
+  featuredIds=closestRow(view.target);
+ }else{
+  const t=cinematicEase((time-6.6)/2.65),start=gridPose(1);view=interpolateView(start,follow,t);introStage='focus';featuredIds=t<.8?closestRow(view.target):ids.slice();
+  if(t>0&&t<1){
+   // Return along the same clear shoulder. Keeping a small lateral boom at
+   // the turn prevents a vertical look-at without swinging into city blocks.
+   view.eye=add(view.eye,mul(right,3*t*(1-t)));
   }
  }
- // Apply the same C2 shoulder easing to both establishing poses and the arc,
- // so entering/leaving the arc cannot suddenly clamp an otherwise valid eye.
- const surface=road.nearest(view.eye[0],view.eye[2],car.index,false,40),limit=surface.width/2-1.25,band=Math.min(4,limit*.5);
- if(Math.abs(surface.offset)>limit-band){const desiredOffset=Math.sign(surface.offset)*(limit-band+band*Math.tanh((Math.abs(surface.offset)-(limit-band))/band)),correction=surface.offset-desiredOffset;view.eye[0]-=surface.rx*correction;view.eye[2]-=surface.rz*correction;}
- return projectView({...view,mode:'intro',ids,openingSeconds:INTRO_END},aspect);
+ let result=projectView({...view,mode:'intro',ids,openingSeconds:INTRO_END,introStage,featuredIds,introCut:time>=3.2&&time<3.2+1/60},aspect);
+ const visibleIds=grid.filter(e=>pointsInFrame(result,sceneBodyPoints(e.car),.95)).map(e=>e.id);
+ return {...result,visibleIds,featuredIds:featuredIds.filter(id=>visibleIds.includes(id))};
 }
 // Fit the actual body extents. A two-car opening uses their shared aim point;
 // the selected driver never gets a badge while their partner sits off screen.
@@ -1432,14 +1507,18 @@ export class CameraRig {
  reset(){this.view=null;this.key=null;this.corridorKey=null;this.corridorPreset=null;this.tunnelPrimaryKey=null;this.tunnelPresetKey=null;this.tunnelPreset=null;this.positions=new Map();this.anchor=null;this.anchorVelocity=[0,0,0];this.aim=[0,0,0];this.aimVelocity=[0,0,0];this.azimuth=0;this.elevation=0;this.radius=1;this.fov=1;this.velocity={azimuth:0,elevation:0,radius:0,fov:0};this.cut=true;}
  update(desired,track,entries,dt,aspect=16/9,{key=desired.mode??'chase',analytic=false,obstacles=[]}={}){
   if(desired.mounted){
+   key+=desired.mountPreset?`:${desired.mountPreset}`:'';
    this.cut=!this.view?.mounted||this.key!==key;
    if(this.cut||analytic){this.fov=desired.fov;this.velocity.fov=0;}
    else [this.fov,this.velocity.fov]=dampCamera(this.fov,this.velocity.fov,desired.fov,5,clamp(dt,0,.25),.32);
-   // A tripod does not inherit a racer's translation. Badge changes may alter
-   // neither its mount nor its aim, and an off-screen car cannot move the rig.
+   let target=desired.target.slice();
+   if(desired.panMounted&&!this.cut&&!analytic){const elapsed=clamp(dt,0,.25);target=target.map((v,i)=>smooth(this.view.target[i],v,9,elapsed));}
+   if(desired.panMounted&&desired.panIds?.length){const points=entries.filter(e=>desired.panIds.includes(e.id)).flatMap(e=>sceneBodyPoints(e.car)),needed=sceneLens(desired.eye,target,points,aspect,8);if(Number.isFinite(needed))this.fov=Math.max(this.fov,Math.min(78*Math.PI/180,needed));}
+   // The optical position remains on its physical mount. A pan follows the
+   // passing group smoothly; changing a lower-third badge cannot move it.
    this.key=key;this.positions=new Map();this.anchor=null;this.corridorKey=null;this.corridorPreset=null;this.tunnelPrimaryKey=null;this.tunnelPresetKey=null;this.tunnelPreset=null;
-   this.view=projectView({...desired,eye:desired.eye.slice(),target:desired.target.slice(),fov:this.fov,cameraCut:this.cut,cutReason:this.cut?'scene-change':undefined,transitioning:Math.abs(this.fov-desired.fov)>.004},aspect);
-   if(Math.abs(this.fov-desired.fov)>1e-8)this.view=sceneVisibility(this.view,entries,obstacles);return this.view;
+   this.view=projectView({...desired,eye:desired.eye.slice(),target,fov:this.fov,cameraCut:this.cut,cutReason:this.cut?'scene-change':undefined,transitioning:Math.abs(this.fov-desired.fov)>.004},aspect);
+   if(desired.panMounted||Math.abs(this.fov-desired.fov)>1e-8)this.view=sceneVisibility(this.view,entries,obstacles);return this.view;
   }
   const requestedIds=desired.ids?.length?desired.ids:[entries[0]?.id],requested=requestedIds.map(id=>entries.find(e=>e.id===id)).filter(Boolean);
   if(!requested.length)return desired;
@@ -1453,7 +1532,10 @@ export class CameraRig {
    if(!tunnel){this.tunnelPrimaryKey=null;this.tunnelPresetKey=null;this.tunnelPreset=null;}
    if(this.corridorKey===key&&!analytic){desired=broadcastCamera(track,entries,{...desired,mode:'pair',clearCorridor:true,avoidancePreset:this.corridorPreset},aspect,obstacles);this.corridorPreset=desired.avoidancePreset;}
   }
-  const ids=desired.visibleIds??requestedIds,selected=ids.map(id=>entries.find(e=>e.id===id)).filter(Boolean);
+  // An establishing shot intentionally has no visible racer. Its analytic
+  // world-space pose still uses the requested launch subjects internally so
+  // the boom can hand over continuously when the ten-second programme ends.
+  const ids=analytic||!desired.visibleIds?.length?requestedIds:desired.visibleIds,selected=ids.map(id=>entries.find(e=>e.id===id)).filter(Boolean);
   const center=selected.reduce((v,e)=>add(v,[e.car.x,e.car.y+.72,e.car.z]),[0,0,0]).map(v=>v/selected.length);
   const positions=new Map(selected.map(e=>[e.id,[e.car.x,e.car.y,e.car.z]]));
   const common=selected.filter(e=>this.positions.has(e.id)),motion=common.length?common.reduce((v,e)=>add(v,sub(positions.get(e.id),this.positions.get(e.id))),[0,0,0]).map(v=>v/common.length):[0,0,0];
@@ -1547,8 +1629,8 @@ export class Renderer {
   // Solve fixed sightlines with the world load, not on the first racing frame
   // at each feature. The renderer then uses only its cached mount and lens.
   const aspect=(this.canvas.width||1920)/(this.canvas.height||1080);
-  for(const anchor of this.track.cameras??[])if(anchor.kind!=='finish')sceneMount(this.track,anchor,scenicCameraPlan(this.track,anchor),aspect,this.cameraOccluders);
-  this.worldStats={chunks:this.world.length,totalTriangles:this.world.reduce((n,c)=>n+c.count/3,0),visibleChunks:0,visibleTriangles:0,quality:this.quality,roadsideFixtures:city.roadsideFixtures.length};
+  for(const anchor of cameraStations(this.track))if(anchor.kind!=='finish')sceneMount(this.track,anchor,scenicCameraPlan(this.track,anchor),aspect,this.cameraOccluders);
+  this.worldStats={chunks:this.world.length,totalTriangles:this.world.reduce((n,c)=>n+c.count/3,0),visibleChunks:0,visibleTriangles:0,quality:this.quality,roadsideFixtures:city.roadsideFixtures.length,city:city.architectureStats??null,cityStreets:city.cityStreets?.length??0,parkingBays:city.parkingApron?.bays.length??0};
  }
  setTrack(track){this.track=track;this.rebuildWorld();this.reset();}
  setQuality(quality){if(!QUALITY[quality]||quality===this.quality)return;this.quality=quality;this.rebuildWorld();this.history=null;this.renderStats.quality=quality;}

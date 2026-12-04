@@ -7,7 +7,7 @@ import {Race} from '../game/race.mjs';
 import {saveVehicle,saveDriver} from '../game/snapshot.mjs';
 import {RaceReplay} from '../game/replay.mjs';
 import {finishRunoutView,FINISH_HOLD_SECONDS} from '../game/finish-runout.mjs';
-import {StoryDirector,openingShot,OPENING_HOLD_SECONDS,scenicCameraPlan,FINISH_APPROACH_METRES} from '../game/story-director.mjs';
+import {StoryDirector,openingShot,OPENING_HOLD_SECONDS,scenicCameraPlan,cameraStations,FINISH_APPROACH_METRES} from '../game/story-director.mjs';
 
 const rules={laps:1,intensity:1,drift:true,boost:true,technique:'auto'};
 const runs=new Map();
@@ -42,15 +42,15 @@ function actualRun(trackId){
 for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])test(`${trackId}: real eight-car race schedules every authored camera scene and retains close-action shots`,()=>{
  const {track,sixty,four,mutationChecks}=actualRun(trackId);
  for(const trace of [sixty,four]){
-  assert.deepEqual([...trace.cameras].sort(),track.cameras.map(camera=>camera.id).sort(),'all course sectors must get their authored view');
+  assert.deepEqual([...trace.cameras].sort(),cameraStations(track).map(camera=>camera.id).sort(),'all course sectors must get their authored view');
   assert.ok(trace.spans.some(span=>span.mode==='pair'&&!span.scenic),'use close action between mounted scenic views');
   const scenes=trace.spans.filter(span=>span.scenic&&!span.finishSession);
-  assert.ok(scenes.some(span=>span.subjects.size>2),'a scene must follow the passing pack without a new scene for each badge');
+  assert.ok(scenes.some(span=>span.subjects.size>=2),'a camera must cover more than one passing racer');
   assert.equal(new Set(scenes.map(span=>span.id)).size,scenes.length,'never cut back to the same scene repeatedly on one lap');
   for(const span of scenes){
-   const anchor=track.cameras.find(camera=>camera.id===span.cameraId);
+   const anchor=cameraStations(track).find(camera=>camera.id===span.cameraId);
    assert.equal(span.zoneId,anchor.sectorId);assert.deepEqual(span.sceneRange,scenicCameraPlan(track,anchor));
-   assert.ok(span.end-span.start>1,'a useful scenic view must survive multiple rendered frames');
+   assert.ok(span.end-span.start>=.5,'even the shortest receiving shot survives multiple samples at4Hz');
   }
  }
  assert.ok(mutationChecks>=2);
@@ -87,20 +87,20 @@ test('director selection and different render rates leave complete simulation st
  assert.deepEqual(physicalState(race),physicalState(control));
 });
 
-test('the mounted Neon scenes span the actual jump landing and shortcut merge outcomes',()=>{
- const {replay,sixty,four}=actualRun('neon-rush');
+test('Neon camera relays cover jump and fork geography without holding one distant panorama',()=>{
+ const {track,replay,sixty,four}=actualRun('neon-rush');
  for(const trace of [sixty,four]){
-  const bridge=trace.spans.find(span=>span.cameraId==='bridge-jump');
+  const mounted=trace.spans.filter(span=>span.scenic&&!span.finishSession);
+  const bridge=mounted.filter(span=>span.sceneRange.end>=track.jump.start&&span.sceneRange.start<=track.jump.end+170);
+  assert.ok(bridge.length>=2,'takeoff and landing get successive receiving cameras');
   const jumps=replay.events.filter(event=>event.type==='jump'),landings=replay.events.filter(event=>event.type==='landing');
-  assert.ok(bridge.start<jumps[0].time-.5,'show the first jumping car before takeoff');
-  assert.ok(bridge.end>landings.at(-1).time+.25,'keep the flat and jumping paths until the last landing settles');
-  for(const [cameraId,roadId] of [['sky-choice','sky-link'],['hairpin-merge','inside-cut'],['cargo-result','cargo-alley']]){
-   const scene=trace.spans.find(span=>span.cameraId===cameraId);
-   const enter=replay.events.find(event=>event.type==='shortcut_enter'&&event.details.to===roadId);
-   const exit=replay.events.findLast(event=>event.type==='shortcut_exit'&&event.details.from===roadId);
-   assert.ok(enter&&exit,roadId+' must be exercised by the actual race');
-   assert.ok(scene.start<enter.time-.5,cameraId+' must precede the route decision');
-   assert.ok(scene.end>exit.time+2,cameraId+' must retain the post-merge speed outcome');
+  assert.ok(bridge[0].start<jumps[0].time,'establish the bridge before its first jump');
+  assert.ok(bridge.at(-1).end>landings[0].time,'keep a road camera on the landing region');
+  for(const roadId of ['sky-link','inside-cut','cargo-alley']){
+   const branch=track.branches.find(road=>road.id===roadId),cover=mounted.filter(span=>span.sceneRange.end>=branch.entry&&span.sceneRange.start<=branch.exit);
+   assert.ok(cover.length>=2,roadId+' needs separate approach and result views');
+   assert.ok(cover.some(span=>span.sceneRange.start<branch.entry)&&cover.some(span=>span.sceneRange.end>branch.exit),'the network spans both mouths of '+roadId);
+   assert.ok(cover.every(span=>span.end-span.start<5),'a fork may not hold an empty panorama through the whole pack');
   }
  }
 });
@@ -121,6 +121,17 @@ test('finish scenes wait for the final lap and still work for a solo winner and 
  const locked=director.lock([0],{mode:'chase',reason:'ผู้ผลิตเลือก'}).update(race,0,[],twoLaps);
  assert.equal(locked.mode,'chase');assert.equal(locked.locked,true);assert.equal(!!locked.scenic,false);
  director.unlock();assert.equal(director.update(race,0,[],twoLaps).id,firstSession.id);
+});
+
+test('a distant final racer receives its own road camera before returning to the line',()=>{
+ const track=new Track(),race=new Race(track).reset(8,3,1),director=new StoryDirector();race.start(true);race.time=60;
+ for(const [place,entry] of race.entries.entries())if(place<7){entry.status='finished';entry.finishTime=50+place*.2;}
+ const last=race.entries[7],placeAt=station=>{const p=track.at(station);Object.assign(last.car,{s:station,roadS:station,progress:station,lap:0,x:p.x,y:p.height,z:p.z,yaw:p.yaw,roadId:'main'});};
+ placeAt(track.length-600);const before=JSON.stringify(race.save()),waiting=director.update(race,0,[],rules);
+ assert.equal(waiting.awaitingFinal,true);assert.equal(waiting.finishSession,false);assert.ok(waiting.ids.includes(last.id));assert.equal(waiting.scenic,true);assert.equal(JSON.stringify(race.save()),before);
+ assert.ok(last.car.s>=waiting.sceneRange.start&&last.car.s<=waiting.sceneRange.end,'the receiving camera covers the actual remaining car');
+ placeAt(track.length-70);race.time=70;const arrival=director.update(race,0,[],rules);
+ assert.equal(arrival.finishSession,true);assert.equal(arrival.cameraId,track.cameras.find(camera=>camera.kind==='finish').id);assert.ok(arrival.ids.includes(last.id));
 });
 
 after(()=>{

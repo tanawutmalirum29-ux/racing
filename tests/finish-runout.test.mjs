@@ -38,7 +38,7 @@ test('30 Hz, 60 Hz, 2.5 Hz and irregular queries converge to identical 120 Hz ru
  const schedules=[Array.from({length:72},(_,i)=>(i+1)/30),Array.from({length:144},(_,i)=>(i+1)/60),[.4,.8,1.2,1.6,2,2.4],[.017,.19,.203,.79,1.81,2.4],[2.4]];
  const results=schedules.map(times=>{const race=sampleRace();for(const t of times){race.time=10+t;const before=competitiveState(race);finishRunoutView(race);assert.equal(competitiveState(race),before);}return motion(finishRunoutView(race).player);});
  for(const result of results.slice(1))assert.deepEqual(result,results[0]);
- assert.ok(results[0].vehicle.speed<40,'the shared coast controller must actually shed speed');
+ assert.ok(results[0].vehicle.speed<45,'the longer service apron must still shed at least10percent of the crossing speed by2.4s');
 });
 
 test('backward replay seeks rebuild motion and in-place source restores invalidate the cache',()=>{
