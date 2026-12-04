@@ -913,6 +913,7 @@ export function buildCity(track,quality='high'){
 }
 
 const scarShaderSource=`
+#ifdef BODY_DAMAGE
 uniform highp int uScarCount;uniform highp vec4 uScars[10],uScarNormals[10];
 float scarPatch(vec3 p,vec3 normal,vec4 scar,vec3 direction){
  vec3 delta=p-scar.xyz;
@@ -921,16 +922,33 @@ float scarPatch(vec3 p,vec3 normal,vec4 scar,vec3 direction){
  float face=smoothstep(.05,.4,dot(normal,direction));
  return face*(1.-smoothstep(.09,.34,abs(dot(delta,direction))))*(1.-smoothstep(.45,1.,length(plane/radius)));
 }
+#endif
 `;
-const vertexSource='#version 300 es\n'+
- 'layout(location=0) in vec3 aPos;layout(location=1) in vec3 aNorm;layout(location=2) in vec3 aColor;layout(location=3) in vec2 aMat;uniform mat4 uVP,uModel;out vec3 vP,vN,vC,vObjectPos,vObjectNorm;out vec2 vM;'+scarShaderSource+
- 'void main(){vec3 position=aPos;for(int i=0;i<10;i++){if(i>=uScarCount)break;float dent=scarPatch(aPos,aNorm,uScars[i],uScarNormals[i].xyz)*uScarNormals[i].w;position-=uScarNormals[i].xyz*dent*.16;}vObjectPos=aPos;vObjectNorm=aNorm;vec4 p=uModel*vec4(position,1.);vP=p.xyz;vN=normalize(mat3(uModel)*aNorm);vC=aColor;vM=aMat;gl_Position=uVP*p;}';
+const vertexSource=`#version 300 es
+#define BODY_DAMAGE
+layout(location=0) in vec3 aPos;layout(location=1) in vec3 aNorm;layout(location=2) in vec3 aColor;layout(location=3) in vec2 aMat;
+uniform mat4 uVP,uModel;out vec3 vP,vN,vC,vObjectPos;out vec2 vM;
+#ifdef BODY_DAMAGE
+out vec3 vObjectNorm;
+#endif
+${scarShaderSource}
+void main(){vec3 position=aPos;
+#ifdef BODY_DAMAGE
+ for(int i=0;i<10;i++){if(i>=uScarCount)break;float dent=scarPatch(aPos,aNorm,uScars[i],uScarNormals[i].xyz)*uScarNormals[i].w;position-=uScarNormals[i].xyz*dent*.16;}
+ vObjectNorm=aNorm;
+#endif
+ vObjectPos=aPos;vec4 p=uModel*vec4(position,1.);vP=p.xyz;vN=normalize(mat3(uModel)*aNorm);vC=aColor;vM=aMat;gl_Position=uVP*p;}
+`;
 // Share the actual sky pixels with the overview's terminal atmospheric fade.
 // Matching the gradient removes the distant ground's hard far-plane edge.
 const skyColorSource=`vec3 skyColor(vec2 uv){vec3 c=mix(uSkyHorizon,uSkyTop,smoothstep(.04,.95,uv.y));float glow=exp(-pow((uv.x-.66)*3.,2.)-pow((uv.y-.48)*6.,2.));c+=mix(vec3(.055,.020,.055),vec3(.25,.19,.07),uDay)*glow;float cloud=sin(uv.x*8.+sin(uv.y*14.))*sin(uv.y*23.+uv.x*6.);c+=mix(vec3(.018,.024,.045),vec3(.06),uDay)*max(0.,cloud)*smoothstep(.38,.65,uv.y);return c;}`;
 const fragSource=`#version 300 es
+#define BODY_DAMAGE
 precision highp float;
-in vec3 vP,vN,vC,vObjectPos,vObjectNorm;in vec2 vM;
+in vec3 vP,vN,vC,vObjectPos;in vec2 vM;
+#ifdef BODY_DAMAGE
+in vec3 vObjectNorm;
+#endif
 uniform vec3 uEye,uCarTint,uSun,uFog,uKey;
 uniform float uAlpha,uLocal,uFlameMode,uDamage,uDay,uAmbient;
 uniform vec2 uSize;uniform vec3 uSkyTop,uSkyHorizon;uniform float uOverviewFade;
@@ -947,6 +965,7 @@ void main(){
  vec3 baseColor=vC;
  if(isPaint&&length(uCarTint)>.1)baseColor=uCarTint*(.65+.45*vC.r);
  if(isPaint&&uDamage>0.){float scuff=step(.78-uDamage*.30,hash(floor(vObjectPos.xz*vec2(18.,4.)+vObjectPos.y*3.)));baseColor=mix(baseColor,vec3(.10,.11,.13),uDamage*(.32+.38*scuff));metal*=1.-uDamage*.50;}
+#ifdef BODY_DAMAGE
  float scar=0.,dent=0.;for(int i=0;i<10;i++){if(i>=uScarCount)break;float mask=scarPatch(vObjectPos,normalize(vObjectNorm),uScars[i],uScarNormals[i].xyz);scar=max(scar,mask*sqrt(uScars[i].w));dent=max(dent,mask*uScarNormals[i].w);}
  if(scar>.005&&isGlass<.5&&vM.y<.3){
   float rake=vObjectPos.y*73.+sin(vObjectPos.z*10.+vObjectPos.x*7.)*1.7+sin(vObjectPos.z*27.)*.55;
@@ -957,6 +976,7 @@ void main(){
   baseColor=mix(baseColor,isPaint?vec3(.63,.69,.73):vec3(.28,.30,.33),exposed*.84);metal=mix(metal,.86,exposed);
   n=normalize(n+vec3(sin(rake)*.16,dent*.28,cos(rake)*.10)*scar);
  }
+#endif
  vec3 c=baseColor*(sky+nd*(.48+.12*uDay))*mix(vec3(1.),uKey,.22);
  vec3 refl=reflect(-v,n);
  float band=pow(max(0.,sin(refl.x*6.+refl.z*3.+1.4)),9.);
@@ -998,6 +1018,10 @@ void main(){
  if(uOverviewFade>.5)c=mix(c,skyColor(gl_FragCoord.xy/uSize),smoothstep(1150.,1480.,1./gl_FragCoord.w));
  outColor=vec4(c,uLocal>.5?.06:uAlpha);
 }`;
+// Buildings, asphalt and skid meshes cannot acquire body damage. Compile that
+// entire path out of their shader, preserving the same lighting expressions.
+const worldVertexSource=vertexSource.replace('#define BODY_DAMAGE\n','');
+const worldFragSource=fragSource.replace('#define BODY_DAMAGE\n','');
 const skyVS='#version 300 es\nout vec2 vUV;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));vUV=p;gl_Position=vec4(p*2.-1.,0.,1.);}';
 const skyFS=`#version 300 es
 precision highp float;uniform vec2 uSize;uniform vec3 uSkyTop,uSkyHorizon;uniform float uDay;out vec4 col;
@@ -1432,12 +1456,13 @@ function tunnelFrame(view,track,entries,aspect,obstacles,forcePrimary=false,pres
 }
 // An editorial rail follows the road and the chosen battle, not a driver's
 // instantaneous yaw, tyre slip or boost. One lens and boom preset are held
-// for the shot; the tangent is averaged across forty metres of roadway.
+// for the shot; the tangent spans 120 metres of roadway so a tight bend
+// does not whip the viewing direction around an otherwise calm rig.
 export function cinematicTrackingCamera(track,entries,shot={},aspect=16/9,obstacles=[]){
  const selected=(shot.ids??[]).map(id=>entries.find(entry=>entry.id===id)).filter(Boolean);
  if(!selected.length)throw Error('Tracking shot needs a real racer');
  const focus=selected[0].car,road=track.road(focus.roadId),station=selected.reduce((sum,e)=>sum+(e.car.roadId===focus.roadId?e.car.roadS:focus.roadS),0)/selected.length;
- const a=road.at(station-18),b=road.at(station+22),forward=norm([b.x-a.x,0,b.z-a.z]),right=[forward[2],0,-forward[0]],center=selected.reduce((sum,e)=>add(sum,[e.car.x,e.car.y+.8,e.car.z]),[0,0,0]).map(value=>value/selected.length);
+ const a=road.at(station-58),b=road.at(station+62),forward=norm([b.x-a.x,0,b.z-a.z]),right=[forward[2],0,-forward[0]],center=selected.reduce((sum,e)=>add(sum,[e.car.x,e.car.y+.8,e.car.z]),[0,0,0]).map(value=>value/selected.length);
  const mode=shot.mode??'pair',fov=(shot.trackingOptics?.fov??(mode==='side'?56:mode==='chase'?50:58))*Math.PI/180;
  const initial=mode==='side'?{behind:21,height:7.5,offset:7.5}:mode==='chase'?{behind:23,height:6.5,offset:1.8}:{behind:27,height:9,offset:3.5};
  const make=preset=>{
@@ -1710,7 +1735,7 @@ export class CameraRig {
  update(desired,track,entries,dt,aspect=16/9,{key=desired.mode??'chase',analytic=false,obstacles=[]}={}){
   if(desired.cinematicTracking){
    // The authored rail is a continuous spatial curve (the road tangent is
-   // averaged over forty metres). Applying a second car-yaw chase rig here
+   // averaged over 120 metres). Applying a second car-yaw chase rig here
    // reintroduced boost zoom and repeated occlusion cuts. Keep its held lens
    // and exact translation; edit only when the programme changes shots.
    this.cut=!this.view?.cinematicTracking||this.key!==key;this.key=key;this.positions=new Map();this.anchor=null;this.corridorKey=null;this.corridorPreset=null;
@@ -1808,17 +1833,18 @@ function renderTarget(gl,w,h,depth=false){const tex=gl.createTexture();gl.bindTe
  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){gl.deleteTexture(tex);gl.deleteFramebuffer(fbo);if(db)gl.deleteTexture(db);throw Error('Post-processing framebuffer incomplete');}gl.bindFramebuffer(gl.FRAMEBUFFER,null);return {tex,fbo,db,w,h};}
 function freeTarget(gl,t){if(!t)return;gl.deleteTexture(t.tex);gl.deleteFramebuffer(t.fbo);if(t.db)gl.deleteTexture(t.db);}
 function uniformMap(gl,p,names){return Object.fromEntries(names.map(k=>[k,gl.getUniformLocation(p,k)]));}
+const SURFACE_UNIFORMS=['uVP','uModel','uEye','uAlpha','uLocal','uFlameMode','uCarTint','uDamage','uScarCount','uScars[0]','uScarNormals[0]','uSun','uFog','uKey','uDay','uAmbient','uSize','uSkyTop','uSkyHorizon','uOverviewFade','uLights[0]','uTints[0]','uHeadlights[0]','uHeadDirs[0]','uHeadCount'];
 export class Renderer {
  constructor(canvas,track){
   this.canvas=canvas;this.gl=canvas.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});
   if(!this.gl)throw Error('WebGL 2 is required');
-  const gl=this.gl;this.p=program(gl,vertexSource,fragSource);this.sky=program(gl,skyVS,skyFS);this.pp=program(gl,particleVS,particleFS);
+  const gl=this.gl;this.p=program(gl,vertexSource,fragSource);this.worldP=program(gl,worldVertexSource,worldFragSource);this.sky=program(gl,skyVS,skyFS);this.pp=program(gl,particleVS,particleFS);
   const debug=gl.getExtension('WEBGL_debug_renderer_info');
   this.gpuInfo={vendor:gl.getParameter(debug?.UNMASKED_VENDOR_WEBGL??gl.VENDOR),renderer:gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL??gl.RENDERER),version:gl.getParameter(gl.VERSION),shadingLanguage:gl.getParameter(gl.SHADING_LANGUAGE_VERSION)};
   this.extract=program(gl,skyVS,extractFS);this.blur=program(gl,skyVS,blurFS);this.composite=program(gl,skyVS,compositeFS);
   this.exU=uniformMap(gl,this.extract,['uTex','uPixel','uDepth','uDay']);this.blurU=uniformMap(gl,this.blur,['uTex','uStep']);
   this.compU=uniformMap(gl,this.composite,['uScene','uGlow','uDepth','uInvVP','uPrevVP','uMotion','uBoost','uShutter','uHistory','uBloom','uSamples','uDay']);
-  this.u=uniformMap(gl,this.p,['uVP','uModel','uEye','uAlpha','uLocal','uFlameMode','uCarTint','uDamage','uScarCount','uScars[0]','uScarNormals[0]','uSun','uFog','uKey','uDay','uAmbient','uSize','uSkyTop','uSkyHorizon','uOverviewFade','uLights[0]','uTints[0]','uHeadlights[0]','uHeadDirs[0]','uHeadCount']);
+  this.bodyU=uniformMap(gl,this.p,SURFACE_UNIFORMS);this.worldU=uniformMap(gl,this.worldP,SURFACE_UNIFORMS);this.u=this.bodyU;
   this.targets=null;this.history=null;this.motionStats={active:false,history:false,strength:0,boost:0,shutter:0};
   this.skyU=uniformMap(gl,this.sky,['uSize','uSkyTop','uSkyHorizon','uDay']);this.su=this.skyU.uSize;
   this.pu={vp:gl.getUniformLocation(this.pp,'uVP'),size:gl.getUniformLocation(this.pp,'uSize')};this.empty=gl.createVertexArray();
@@ -1830,7 +1856,38 @@ export class Renderer {
   this.pdata=new Float32Array(900*10);this.skids=[];this.skidMesh=null;this.skidDirty=false;this.lastSkid=null;this.spawn=0;this.suspension=new WeakMap();
   this.timerExt=gl.getExtension('EXT_disjoint_timer_query_webgl2');this.gpuQueries=[];
   this.renderStats={frames:0,cpuMs:0,gpuMs:null,maxCpuMs:0,droppedFrames:0,quality:this.quality};
-  this.setTrack(track);
+  this.setTrack(track);this.warmPrograms();
+ }
+ useSurfaceProgram(view,env,day,exposure,headlights,body=false){
+  const gl=this.gl,u=body?this.bodyU:this.worldU;this.u=u;gl.useProgram(body?this.p:this.worldP);
+  gl.uniformMatrix4fv(u.uVP,false,view.vp);gl.uniform3fv(u.uEye,view.eye);
+  gl.uniform3fv(u.uSun,env.sun??[-.4,.9,.32]);gl.uniform3fv(u.uFog,env.fog??[.086,.115,.18]);gl.uniform3fv(u.uKey,env.light??[.82,.91,1]);gl.uniform1f(u.uDay,day);gl.uniform1f(u.uAmbient,(day?.51:.39)-exposure*.15);
+  gl.uniform2f(u.uSize,this.canvas.width,this.canvas.height);gl.uniform3fv(u.uSkyTop,env.sky??[.012,.025,.07]);gl.uniform3fv(u.uSkyHorizon,day?env.fog??[.72,.84,.88]:[.15,.17,.25]);
+  gl.uniform1f(u.uOverviewFade,view.introStage==='map'&&this.track.trackId==='neon-rush'?1:0);
+  gl.uniform3fv(u['uHeadlights[0]'],headlights.positions);gl.uniform3fv(u['uHeadDirs[0]'],headlights.directions);gl.uniform1i(u.uHeadCount,day?0:headlights.count);
+  gl.uniform1f(u.uLocal,0);gl.uniform1f(u.uDamage,0);gl.uniform1f(u.uFlameMode,0);gl.uniform3fv(u.uCarTint,[0,0,0]);if(body)gl.uniform1i(u.uScarCount,0);
+ }
+ warmPrograms(){
+  // Shader compilation may finish only on the first actual draw. Exercise
+  // both material paths and the particle pipeline on a tiny private target
+  // before the intro/recording clock starts, then wait for those GPU commands.
+  // The target has the production scene's exact RGBA8/depth24 formats.
+  const gl=this.gl,started=performance.now(),target=renderTarget(gl,4,4,true),vp=I();vp[0]=vp[5]=vp[10]=.25;
+  const view={vp,eye:[0,2,8]},env=this.track.environment??{},day=env.theme&&env.theme!=='neon'?1:0,lights={positions:new Float32Array(12),directions:new Float32Array(12),count:0};
+  try{
+   gl.bindFramebuffer(gl.FRAMEBUFFER,target.fbo);gl.viewport(0,0,4,4);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.clear(gl.DEPTH_BUFFER_BIT);
+   this.useSurfaceProgram(view,env,day,0,lights,false);this.draw(this.car.body);
+   this.useSurfaceProgram(view,env,day,0,lights,true);gl.uniform1f(this.u.uLocal,1);gl.uniform3fv(this.u.uCarTint,[.8,.2,.2]);
+   const scars=new Float32Array(40),normals=new Float32Array(40);for(let i=0;i<10;i++){scars.set([i<5?-1:1,.5,(i%5-2)*.8,.6],i*4);normals.set([i<5?-1:1,0,0,.4],i*4);}
+   gl.uniform1i(this.u.uScarCount,10);gl.uniform4fv(this.u['uScars[0]'],scars);gl.uniform4fv(this.u['uScarNormals[0]'],normals);this.draw(this.car.body);
+   gl.uniform1i(this.u.uScarCount,0);gl.uniform1f(this.u.uLocal,0);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);this.draw(this.car.shadow,I(),.5);
+   gl.useProgram(this.pp);gl.uniformMatrix4fv(this.pu.vp,false,I());gl.uniform2f(this.pu.size,4,4);gl.bindVertexArray(this.pvao);gl.bindBuffer(gl.ARRAY_BUFFER,this.pbuf);
+   const samples=new Float32Array(40);for(let i=0;i<4;i++)samples.set([0,0,0,.12,.7,i+1,0,1,1,1],i*10);
+   gl.bufferSubData(gl.ARRAY_BUFFER,0,samples);gl.drawArrays(gl.POINTS,0,4);gl.finish();
+   this.renderStats.shaderWarmupMs=performance.now()-started;
+  }finally{
+   gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);gl.bindFramebuffer(gl.FRAMEBUFFER,null);freeTarget(gl,target);this.u=this.bodyU;
+  }
  }
  rebuildWorld(){
   const gl=this.gl;for(const mesh of this.world){gl.deleteBuffer(mesh.buf);gl.deleteVertexArray(mesh.vao);}
@@ -1853,7 +1910,7 @@ export class Renderer {
  dispose(){
   const gl=this.gl;for(const mesh of [...this.world,...Object.values(this.car),...this.liveries.values(),this.skidMesh].filter(Boolean)){gl.deleteBuffer(mesh.buf);gl.deleteVertexArray(mesh.vao);}
   for(const t of Object.values(this.targets??{}))freeTarget(gl,t);
-  for(const p of [this.p,this.sky,this.pp,this.extract,this.blur,this.composite])gl.deleteProgram(p);
+  for(const p of [this.p,this.worldP,this.sky,this.pp,this.extract,this.blur,this.composite])gl.deleteProgram(p);
   gl.deleteBuffer(this.pbuf);gl.deleteVertexArray(this.pvao);gl.deleteVertexArray(this.empty);
   for(const q of this.gpuQueries)gl.deleteQuery(q);this.gpuQueries=[];
  }
@@ -1973,13 +2030,8 @@ export class Renderer {
   gl.useProgram(this.sky);gl.uniform2f(this.su,w,h);gl.uniform1f(this.skyU.uDay,day);
   gl.uniform3fv(this.skyU.uSkyTop,env.sky??[.012,.025,.07]);gl.uniform3fv(this.skyU.uSkyHorizon,day?env.fog??[.72,.84,.88]:[.15,.17,.25]);
   gl.bindVertexArray(this.empty);gl.drawArrays(gl.TRIANGLES,0,3);
-  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.useProgram(this.p);gl.uniformMatrix4fv(this.u.uVP,false,view.vp);gl.uniform3fv(this.u.uEye,view.eye);
-  gl.uniform3fv(this.u.uSun,env.sun??[-.4,.9,.32]);gl.uniform3fv(this.u.uFog,env.fog??[.086,.115,.18]);gl.uniform3fv(this.u.uKey,env.light??[.82,.91,1]);gl.uniform1f(this.u.uDay,day);gl.uniform1f(this.u.uAmbient,(day?.51:.39)-exposure*.15);
-  gl.uniform2f(this.u.uSize,w,h);gl.uniform3fv(this.u.uSkyTop,env.sky??[.012,.025,.07]);gl.uniform3fv(this.u.uSkyHorizon,day?env.fog??[.72,.84,.88]:[.15,.17,.25]);
-  gl.uniform1f(this.u.uOverviewFade,view.introStage==='map'&&this.track.trackId==='neon-rush'?1:0);
   const headlights=headlightRig(roster,view.eye,this.quality==='low'?2:4);
-  gl.uniform3fv(this.u['uHeadlights[0]'],headlights.positions);gl.uniform3fv(this.u['uHeadDirs[0]'],headlights.directions);gl.uniform1i(this.u.uHeadCount,day?0:headlights.count);
-  gl.uniform1f(this.u.uLocal,0);gl.uniform1f(this.u.uDamage,0);gl.uniform1f(this.u.uFlameMode,0);gl.uniform1i(this.u.uScarCount,0);
+  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);this.useSurfaceProgram(view,env,day,exposure,headlights,false);
   const planes=frustumPlanes(view.vp),overviewDistance=view.introStage==='map'&&this.track.trackId==='neon-rush'?1100:null;let visibleChunks=0,visibleTriangles=0;
   for(const chunk of this.world){
    // Road geometry lives in the near chunks at every tier. Only distant districts are culled.
@@ -1995,6 +2047,7 @@ export class Renderer {
    if(this.skidMesh){gl.deleteBuffer(this.skidMesh.buf);gl.deleteVertexArray(this.skidMesh.vao);}this.skidMesh=upload(gl,mesh);
   }
   if(effects&&this.skidMesh)this.draw(this.skidMesh);
+  this.useSurfaceProgram(view,env,day,exposure,headlights,true);
   const focusIds=new Set(view.ids??[roster.find(e=>e.car===car)?.id??0]);
   for(const e of roster){
    if(e.status==='wrecked'||e.status==='dnf'||e.status==='finished'&&!e.finishRunout&&!focusIds.has(e.id)||e.status==='ghost'&&Math.floor(e.car.time*8)%2===0)continue;

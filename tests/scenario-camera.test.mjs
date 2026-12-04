@@ -8,6 +8,10 @@ import {buildCity,buildCar,carPose,CameraRig,broadcastCamera,cameraShotKey,intro
 const mesh=buildCar().body.a,min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
 for(let i=0;i<mesh.length;i+=11)for(let axis=0;axis<3;axis++){min[axis]=Math.min(min[axis],mesh[i+axis]);max[axis]=Math.max(max[axis],mesh[i+axis]);}
 const distance=(a,b)=>Math.hypot(...a.map((value,index)=>value-b[index]));
+const aimAngle=(a,b)=>{
+ const u=a.target.map((value,index)=>value-a.eye[index]),v=b.target.map((value,index)=>value-b.eye[index]);
+ return Math.acos(Math.max(-1,Math.min(1,u.reduce((sum,value,index)=>sum+value*v[index],0)/(Math.hypot(...u)*Math.hypot(...v)))))*180/Math.PI;
+};
 function bodyWidth(view,car){
  const pose=carPose(car,car.track.road(car.roadId).at(car.roadS)),sy=Math.sin(car.yaw),cy=Math.cos(car.yaw),sp=Math.sin(pose.pitch),cp=Math.cos(pose.pitch),sr=Math.sin(pose.roll),cr=Math.cos(pose.roll),xs=[],ys=[];
  for(const x of [min[0],max[0]])for(const y of [min[1],max[1]])for(const z of [min[2],max[2]]){
@@ -39,6 +43,7 @@ test('Race One mixes road receivers with restrained rail duels and preserves the
    unreadable=pixels>=48?0:unreadable+1/hz;maxUnreadable=Math.max(maxUnreadable,unreadable);
    if(view.worldFixed){const prior=poses.get(view.sceneId);if(prior){assert.deepEqual(view.eye,prior.eye);assert.deepEqual(view.target,prior.target);assert.equal(view.fov,prior.fov);}else poses.set(view.sceneId,view);}
    if(view.cinematicTracking){
+    if(previous?.cinematicTracking&&!view.cameraCut)assert.ok(aimAngle(previous,view)*hz<45,`${key} turns too quickly at ${race.time.toFixed(3)}s`);
     assert.ok(pixels>=80,`${key} must show contact detail at ${race.time.toFixed(3)}s, got ${pixels.toFixed(1)}px`);
     const subject=race.entries.find(entry=>entry.id===shot.ids[0]);
     assert.ok(view.visibleIds.includes(subject.id)&&bodyWidth(view,subject.car)>=80,`${key} must keep its named subject readable at ${race.time.toFixed(3)}s`);

@@ -16,15 +16,15 @@ const RACE_ONE_RAILS=Object.freeze({
  'brake-counter':{behind:-17,height:4,offset:4,fov:56},
  'sky-merge':{behind:18,height:3.5,offset:-4,fov:56},
  'bridge-attack':{behind:-16,height:3.5,offset:-4,fov:58},
- 'descent-fight':{behind:24,height:5,offset:5,fov:58},
+ 'descent-fight':{behind:21,height:5,offset:0,fov:58},
  'harbor-pressure':{behind:-18,height:3.5,offset:-4,fov:58},
- 'cargo-gamble':{behind:24,height:3,offset:5,fov:58},
+ 'cargo-gamble':{behind:21,height:3,offset:2.5,fov:58},
  'final-sprint':{behind:-18,height:5,offset:5,fov:58}
 });
 // End a travelling insert where its next road camera can receive a full
 // readable passage. The jump needs a little more air; the cargo insert gives
 // the approach camera time to establish the two routes before the tunnel.
-const RACE_ONE_SHOT_SECONDS=Object.freeze({'launch-duel':6.3,'brake-counter':3.6,'sky-merge':4.5,'bridge-attack':4.2,'harbor-pressure':3.6,'cargo-gamble':4});
+const RACE_ONE_SHOT_SECONDS=Object.freeze({'launch-duel':6,'brake-counter':3.6,'sky-merge':4.5,'bridge-attack':4.2,'harbor-pressure':3.6,'cargo-gamble':4});
 const trackingDuration=(race,beat)=>race.scenario?.version===1?({'bridge-attack':5.2,'cargo-gamble':3}[beat.id]??NORMAL_FIELD_HOLD_SECONDS):(RACE_ONE_SHOT_SECONDS[beat.id]??NORMAL_FIELD_HOLD_SECONDS);
 // Hold the bridge exit while the trailing cars land. Its next useful wide
 // view is the hairpin; a brief intermediate crest shot only makes them tiny.
