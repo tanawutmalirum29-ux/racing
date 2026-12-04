@@ -167,3 +167,21 @@ test('lit facade panes and their backing glazing retain a real depth separation 
   assert.ok(checked>25,quality+' checks actual overlapping rendered window/backing triangles');
  }
 });
+
+test('the Terrace rock grove stays inside the island without covering a driving lane',()=>{
+ const world=buildCity(new Track('terrace-switchback'),'low'),stones=world.cameraOccluders.filter(o=>o.kind==='rural-stone');
+ const key=points=>points.flat().map(v=>v.toFixed(7)).join(','),renderedTriangles=new Set();
+ for(let i=0;i<world.a.length;i+=33)renderedTriangles.add(key([0,11,22].map(o=>world.a.slice(i+o,i+o+3))));
+ const roads=world.cameraOccluders.filter(o=>o.kind==='road-surface').flatMap(o=>o.triangles).map(t=>[t.a,t.a.map((v,i)=>v+t.e1[i]),t.a.map((v,i)=>v+t.e2[i])].map(p=>[p[0],p[2]])).filter(t=>Math.abs(side(t[0],t[1],t[2]))>1e-8).map(t=>side(t[0],t[1],t[2])<0?t.reverse():t);
+ assert.equal(stones.length,5,'retain the five authored peaks');
+ for(const [index,stone] of stones.entries()){
+  for(const t of stone.triangles)assert.ok(renderedTriangles.has(key([t.a,t.a.map((v,i)=>v+t.e1[i]),t.a.map((v,i)=>v+t.e2[i])])),'clearance must use the actual rendered rock triangles');
+  const outline=stone.triangles.map(t=>[t.a[0],t.a[2]]);let margin=Infinity;
+  for(const road of roads){
+   assert.ok(overlapArea(outline,road)<1e-6,'the full rock footprint must clear main and branch pavement, including its below-road base');
+   for(let i=0;i<outline.length;i++)for(let j=0;j<road.length;j++)margin=Math.min(margin,lineDistance(outline[i],road[j],road[(j+1)%road.length]),lineDistance(road[j],outline[i],outline[(i+1)%outline.length]));
+  }
+  assert.ok(margin>.2,'every rock base retains a visible separation from the road');
+  if(index===4)assert.ok(margin>=1,'the intrusive tail peak has at least one metre of full-footprint clearance');
+ }
+});

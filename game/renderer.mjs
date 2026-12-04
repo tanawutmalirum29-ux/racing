@@ -620,7 +620,12 @@ function ruralLandmark(m,track,landmark){
    for(let k=0;k<3;k++)mound(m,x,y+height*(.23+k*.19),z,height*(.32-k*.055),height*.48,pine,7,'rural-pine');
   }
  }else if(landmark.kind==='stone'){
-  for(let j=0;j<5;j++)mound(m,q[0]+j*8-16,p.height-5,q[2]+Math.sin(j)*5,10,h*(.7+j*.06),stone,7,'rural-stone');
+  for(let j=0;j<5;j++){
+   // Keep the two tail peaks inside this hairpin's island. Their original
+   // global-X spacing put the last cone across the inner driving lane.
+   const inset=track.trackId==='terrace-switchback'&&landmark.station===430?(j===4?9.3:j===3?.5:0):0;
+   mound(m,q[0]+j*8-16-inset,p.height-5,q[2]+Math.sin(j)*5,10,h*(.7+j*.06),stone,7,'rural-stone');
+  }
  }
 }
 // Both new circuits use the same road ribbons and open junction geometry as physics.

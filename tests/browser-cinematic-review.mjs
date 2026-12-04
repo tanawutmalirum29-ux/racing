@@ -40,8 +40,8 @@ for(let tick=1;tick<=Math.max(...requested);tick++){
 assert.equal(poses.size,requested.size);
 const report={schema:'nitro-fury.cinematic-review.v2',version:GAME_VERSION,status:'running',
  environment:{cpu:cpus()[0]?.model,platform:platform(),node:process.version,render:[960,540],master:[1920,1080],portrait:[1080,1920]},
- provenance:{race:'One actual 120 Hz eight-car seed-3 race with standard S+ rules; no racing state fabricated.',keyframes:'Actual app snapshot restore and its production Renderer + broadcast/portrait pipeline.',openingClip:'Actual Start action through the complete launch hold plus its first handoff and app audio stream, using the production CanvasCaptureFeed/flush/drain lifecycle with file-mode MediaRecorder. Final raw-track pixels and the decoded file endpoint are checked independently; production export normalization is covered by the recording suites.',motionSeries:'Production introCamera, broadcastCamera, CameraRig and StoryDirector feedback at 30/60 Hz, driven by real 120 Hz physics. Readability projects the buildCar body-mesh envelope with carPose, separately from the larger visibility proxies. Numerical camera/geometry evidence, not a GPU frame-rate claim.',relayWindows:'Sequential actual race poses, production StoryDirector.observe and Renderer. Each window starts with a fresh camera/director.'},
- limitations:['Linux Chromium and SwiftShader are not a physical iPad or its GPU.','Projected body bounds and occlusion metadata are geometry checks; the saved PNGs and native opening clip require visual review.','Dense camera series do not draw GPU pixels. Native cut-adjacent images and the actual Start recording independently verify the rendered composition.','Relay windows sample at4Hz; continuous recordings are separately exercised by production and finish suites.'],opening:[],race:[],relayWindows:[],motionSeries:[],nativeCuts:[]};
+ provenance:{race:'One actual 120 Hz eight-car seed-3 race with standard S+ rules; no racing state fabricated.',keyframes:'Actual app snapshot restore and its production Renderer + broadcast/portrait pipeline.',openingClip:'Actual Start action through the complete launch hold plus its first handoff and app audio stream, using the production CanvasCaptureFeed/flush/drain lifecycle with file-mode MediaRecorder. Final raw-track pixels and the decoded file endpoint are checked independently; production export normalization is covered by the recording suites.',launchBoundary:'Explicit native Renderer keyframes from the same real 120 Hz race and production director-selected shots immediately before the launch hold ends and at its receiving cut. These prove the boundary independently of whether a slow software GPU happens to paint the live clip during its final half-second.',motionSeries:'Production introCamera, broadcastCamera, CameraRig and StoryDirector feedback at 30/60 Hz, driven by real 120 Hz physics. Readability projects the buildCar body-mesh envelope with carPose, separately from the larger visibility proxies. Numerical camera/geometry evidence, not a GPU frame-rate claim.',relayWindows:'Sequential actual race poses, production StoryDirector.observe and Renderer. Each window starts with a fresh camera/director.'},
+ limitations:['Linux Chromium and SwiftShader are not a physical iPad or its GPU.','Projected body bounds and occlusion metadata are geometry checks; the saved PNGs and native opening clip require visual review.','Dense camera series do not draw GPU pixels. Native cut-adjacent images and the actual Start recording independently verify the rendered composition.','A sparse live capture may skip a boundary interval; explicit native launch-boundary keyframes are reported separately and are not inserted into the actual Start video.','Relay windows sample at4Hz; continuous recordings are separately exercised by production and finish suites.'],opening:[],race:[],relayWindows:[],motionSeries:[],nativeCuts:[],launchBoundary:null};
 const persist=()=>writeFileSync(`${output}/review-report.json`,JSON.stringify(report,null,2));
 function saveFrame(frame,stem){
  for(const kind of ['master','portrait'])if(frame[kind]){writeFileSync(`${output}/${stem}-${kind}.png`,Buffer.from(frame[kind],'base64'));delete frame[kind];frame[kind+'File']=stem+'-'+kind+'.png';}
@@ -135,6 +135,10 @@ try{
  assert.deepEqual(report.cadenceComparison.cameraSequence30Hz,report.cadenceComparison.cameraSequence60Hz,'render cadence does not select a different sequence of physical cameras');
  assert.ok(report.cadenceComparison.cutTimeDeltas.every(delta=>delta<=1/30+1e-7),'cut timing agrees within one 30 Hz frame');
  const denseRacing=sixty.frames.filter(frame=>frame.phase==='running'),nativeCutPlan=sixty.summary.cuts.map(cut=>({cut,frames:denseRacing.filter(frame=>Math.abs(frame.raceTime-cut.time)<=1/60+1e-7)}));
+ const heldBoundary=denseRacing.findLast(frame=>frame.raceTime<OPENING_HOLD_SECONDS-1e-8),receivingBoundary=denseRacing.find(frame=>frame.raceTime>=OPENING_HOLD_SECONDS&&frame.cameraCut&&frame.mountPreset!=='start-bridge');
+ assert.ok(heldBoundary&&heldBoundary.raceTime>=OPENING_HOLD_SECONDS-.5,'the explicit native boundary plan includes the final half-second of the held launch');
+ assert.ok(receivingBoundary&&receivingBoundary.raceTime-OPENING_HOLD_SECONDS<=1/30+1e-7,'the explicit native boundary plan covers the first receiving cut');
+ const launchBoundaryPlan=[{stage:'held',frame:heldBoundary},{stage:'receiver',frame:receivingBoundary}];
  console.log('PASS full-interval 30/60 Hz production camera poses, fixed countdown/launch and cut dwell');
  if(process.env.NITRO_CINEMATIC_MATH_ONLY==='1'){
   report.status='passed-numerical-only';console.log('Native pixels/video were not run in numerical-only mode');
@@ -321,8 +325,15 @@ try{
  assert.ok(startEvent.wall-clip.startWall>=INTRO_END*1000-5,'the actual Start action must allow the entire ten-second opening before Race.start');
  assert.deepEqual([...new Set(introFrames.map(frame=>frame.introStage))],['map','grid','focus']);assert.ok(firstRunning);assert.equal(firstRunning.introTime,INTRO_END);
  const heldLaunch=clip.frames.filter(frame=>(frame.phase==='intro'&&frame.introTime>=7)||(frame.phase==='running'&&frame.raceTime<OPENING_HOLD_SECONDS-1e-8));
- assert.ok(heldLaunch.some(frame=>frame.phase==='intro')&&heldLaunch.some(frame=>frame.phase==='running'&&frame.raceTime>=OPENING_HOLD_SECONDS-.5),'the actual recording samples countdown and the final half-second of the held launch');
+ const liveCountdown=heldLaunch.filter(frame=>frame.phase==='intro'),liveLaunch=heldLaunch.filter(frame=>frame.phase==='running');
+ // CI125 painted race2.392s and then4.058s: a live render cannot prove a
+ // moment that the software GPU did not sample. Keep the real Start/timing
+ // and every observed held pose, and prove both sides of the exact boundary
+ // below with explicit native keyframes from the actual seeded race.
+ report.actualOpening.liveHoldSampling={countdownFrames:liveCountdown.length,launchFrames:liveLaunch.length,lastHeldRaceTime:liveLaunch.at(-1)?.raceTime??null,firstPostHoldRaceTime:clip.frames.find(frame=>frame.phase==='running'&&frame.raceTime>=OPENING_HOLD_SECONDS)?.raceTime??null,maximumObservedFrameGapSeconds:Math.max(0,...clip.frames.slice(1).map((frame,index)=>(frame.wall-clip.frames[index].wall)/1000))};persist();
+ assert.ok(liveCountdown.length>=2&&liveLaunch.length>=2,'the actual recording must observe multiple countdown and launch frames');
  for(const frame of heldLaunch){assert.deepEqual(frame.eye,heldLaunch[0].eye,'native countdown/launch camera position stays fixed');assert.deepEqual(frame.target,heldLaunch[0].target,'native countdown/launch aim stays fixed');assert.equal(frame.fov,heldLaunch[0].fov,'native countdown/launch lens stays fixed');fixedPortrait(frame,'native held launch');}
+ assert.ok(heldLaunch.every(frame=>samePose(frame,lastPose)),'the live held camera matches the independently rendered countdown keyframes');
  const firstHandoff=clip.frames.find(frame=>frame.phase==='running'&&frame.raceTime>=OPENING_HOLD_SECONDS&&!samePose(frame,heldLaunch[0]));
  if(firstHandoff)assert.equal(firstHandoff.cameraCut,true,'the observed first post-launch handoff is a deliberate cut');
  console.log('PASS native actual-start opening video with game audio');
@@ -354,6 +365,26 @@ try{
    return {time:race.time,raceTime:race.time,phase:'running',cameraId:view.cameraId,sceneId:view.sceneId,mountPreset:view.mountPreset??null,cameraCut:!!view.cameraCut,cutReason:view.cutReason??null,eye:view.eye,target:view.target,fov:view.fov,worldFixed:!!view.worldFixed,mounted:!!view.mounted,visibleIds:ids,readableIds:view.readableIds??[],maximumBodyWidth:view.maximumBodyWidth??null,meshReadableIds,maximumMeshBodyWidth,bodies,glError:renderer.gl.getError(),unchanged:before===JSON.stringify(race.save()),portraitImage:review.portraitImages.at(-1)??null,forbiddenTexts:texts.filter(call=>forbidden.test(call.text)),master:capture?master.toDataURL('image/png').split(',')[1]:null,portrait:capture?portrait.toDataURL('image/png').split(',')[1]:null};
   },close(){renderer.dispose();renderer.gl.getExtension('WEBGL_lose_context')?.loseContext();}};
  });
+ // This is a native boundary proof, separate from the unmodified real-time
+ // Start recording. Preserve the racing poses and the director's selected
+ // shots; do not synthesize a frame in the clip or supply a camera eye/aim.
+ await page.evaluate(()=>window.__relay.reset());
+ report.launchBoundary={holdSeconds:OPENING_HOLD_SECONDS,provenance:report.provenance.launchBoundary,keyframes:[]};
+ for(const {stage,frame:expected} of launchBoundaryPlan){
+  const pose=poses.get(Math.round(expected.raceTime/DT));assert.ok(pose,'the native launch boundary has an actual120Hz racing pose');
+  const frame=await page.evaluate(({pose,shot})=>window.__relay.render(pose,true,{dt:1/60,shot}),{pose,shot:expected.shot}),stem='launch-boundary-'+stage;
+  report.launchBoundary.keyframes.push(saveFrame(frame,stem));clean(frame,stem);fixedPortrait(frame,stem);assert.equal(frame.unchanged,true);assert.equal(frame.worldFixed,true);
+  assert.ok(samePose(frame,expected),stem+' uses the actual production camera pose');
+  assert.ok(frame.bodies.some(readableMesh),stem+' contains a complete readable48×12px car body');
+  if(stage==='held'){
+   assert.ok(frame.time>=OPENING_HOLD_SECONDS-.5&&frame.time<OPENING_HOLD_SECONDS,'the native held keyframe covers the final half-second before the cut');
+   assert.ok(samePose(frame,lastPose),'the final native launch pose is exactly the settled countdown pose');
+  }else{
+   assert.ok(frame.time>=OPENING_HOLD_SECONDS&&frame.time-OPENING_HOLD_SECONDS<=1/30+1e-7,'the native receiver covers the first cut after the hold');
+   assert.equal(frame.cameraCut,true,'the native receiving installation is a deliberate cut');assert.ok(!samePose(frame,lastPose),'the receiving installation is distinct from the held launch camera');
+  }
+ }
+ report.launchBoundary.status='passed';persist();console.log('PASS explicit native launch boundary and clear receiving cut');
  // The dense production director supplies its real selected shot at the
  // frame before, at and after every cut. The native Renderer is independently
  // checked against that numerical pose, then its master/portrait pixels are
