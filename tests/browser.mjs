@@ -5,6 +5,7 @@ import {cpus,totalmem,platform,release} from 'node:os';
 import {checkPresentation} from './browser-presentation.mjs';
 import {timeText} from '../game/broadcast.mjs';
 import {clockSamplesMatch} from './clock-comparison.mjs';
+import {fitsHostedSnapshot} from '../game/hosted-snapshot.mjs';
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const page=await browser.newPage({viewport:{width:1600,height:1000},acceptDownloads:true});
 const errors=[],report={environment:{os:platform()+' '+release(),cpu:cpus()[0]?.model,logicalCPUs:cpus().length,memoryGB:totalmem()/1024**3,node:process.version,renderer:'SwiftShader software WebGL 2, not a physical mobile GPU'},checks:[],clips:[],playback:[],failedRequests:[]};
@@ -32,7 +33,7 @@ const downloadRecording=async (index,base,{seed,start,end}={})=>{
   const png=window.RacingDiagnostics.getCaptureFrame(label);if(!png)return null;
   const image=new Image();image.src=png;await image.decode();const output=document.createElement('canvas');output.width=image.width;output.height=image.height;const context=output.getContext('2d');context.drawImage(image,0,0);
   const {compareClockSamples,clockSampleRegion}=await import('/tests/clock-comparison.mjs'),{timeText}=await import('/game/broadcast.mjs');
-  const landscape=image.width===1920,source=document.querySelector(landscape?'#game':'#portrait-output').getContext('2d'),state=window.RacingDiagnostics.getState(),settings=window.__registered.snapshot.save().settings,text=timeText(state.race.time);
+  const landscape=image.width===1920,source=document.querySelector(landscape?'#game':'#portrait-output').getContext('2d'),state=window.RacingDiagnostics.getState(),settings=window.RacingDiagnostics.getSnapshot().settings,text=timeText(state.race.time);
   const region=clockSampleRegion(source,{landscape,raceNumber:settings.raceNumber,laps:settings.laps,lap:Math.min(settings.laps,state.car.lap+1),text}),{x,y,width,height}=region;
   const clock=compareClockSamples(source.getImageData(x,y,width,height).data,context.getImageData(x,y,width,height).data,width,height,text,{landscape});
   return {png,clockGlyphDice:clock.legacyDice,expectedClockPixels:clock.expectedClockPixels,expectedClock:timeText(expectedTime),expectedRaceTime:expectedTime,sourceRaceTime:state.race.time,region,clock};
@@ -64,7 +65,7 @@ const downloadRecording=async (index,base,{seed,start,end}={})=>{
   await new Promise(requestAnimationFrame);
   const output=document.createElement('canvas');output.width=v.videoWidth;output.height=v.videoHeight;const context=output.getContext('2d');context.drawImage(v,0,0);
   const {compareClockSamples,clockSampleRegion}=await import('/tests/clock-comparison.mjs'),{timeText}=await import('/game/broadcast.mjs');
-  const landscape=v.videoWidth===1920,source=document.querySelector(landscape?'#game':'#portrait-output').getContext('2d'),state=window.RacingDiagnostics.getState(),settings=window.__registered.snapshot.save().settings,text=timeText(state.race.time);
+  const landscape=v.videoWidth===1920,source=document.querySelector(landscape?'#game':'#portrait-output').getContext('2d'),state=window.RacingDiagnostics.getState(),settings=window.RacingDiagnostics.getSnapshot().settings,text=timeText(state.race.time);
   const region=clockSampleRegion(source,{landscape,raceNumber:settings.raceNumber,laps:settings.laps,lap:Math.min(settings.laps,state.car.lap+1),text}),{x,y,width,height}=region;
   const clock=compareClockSamples(source.getImageData(x,y,width,height).data,context.getImageData(x,y,width,height).data,width,height,text,{landscape});
   return {png:output.toDataURL('image/png'),clockGlyphDice:clock.legacyDice,expectedClockPixels:clock.expectedClockPixels,raceTime:state.race.time,expectedClock:timeText(expectedTime),expectedRaceTime:expectedTime,region,clock};
@@ -103,7 +104,7 @@ try{
  await page.locator('#start').click();
  await page.waitForFunction(()=>window.RacingDiagnostics.getState().race.done&&!window.RacingDiagnostics.getState().recording,undefined,{timeout:240000,polling:250});
  await page.waitForFunction(()=>window.RacingDiagnostics.getState().downloads.length===2,undefined,{timeout:30000});
- const liveFinished=await page.evaluate(()=>window.__registered.snapshot.save()),liveState=await state(),referenceFinished=JSON.parse(readFileSync('artifacts/fixtures/neon-rush-3.json','utf8'));
+ const liveFinished=await page.evaluate(()=>window.RacingDiagnostics.getSnapshot()),liveState=await state(),referenceFinished=JSON.parse(readFileSync('artifacts/fixtures/neon-rush-3.json','utf8'));
  for(const expected of referenceFinished.race.entries){const actual=liveState.race.entries.find(e=>e.racerId===expected.racerId);assert.ok(Math.abs(actual.finishTime-expected.finishTime)<=1/120,'live UI finish tick must equal the deterministic reference');}
  const shownGolden=liveState.presentation.entries.find(e=>e.number===55),shownCrimson=liveState.presentation.entries.find(e=>e.number===11);
  const finishSeparation=Math.hypot(shownGolden.x-shownCrimson.x,shownGolden.z-shownCrimson.z);
@@ -118,20 +119,36 @@ try{
  }
  report.liveRace={seed:3,files:liveFiles,finishTimes:liveState.race.entries.map(e=>({name:e.name,time:e.finishTime})),performance:liveState.performance};
  check('Complete live producer race records both orientations and matches every reference finish tick',{files:liveFiles});
+ const hostSave=await page.evaluate(()=>window.__registered.snapshot.save());
+ assert.ok(fitsHostedSnapshot(hostSave),'actual host save must obey the 512 KiB / 50k nodes / 32 depth SDK limits');
+ assert.equal(hostSave.hostedSnapshot?.historyOmitted,true);assert.equal(hostSave.replay,null);
+ assert.deepEqual(hostSave.race,liveFinished.race);assert.deepEqual(hostSave.producer.episode,liveFinished.producer.episode);
+ await page.evaluate(s=>window.__registered.snapshot.restore(s),hostSave);
+ const restoredHost=await state();assert.equal(restoredHost.phase,'finished');assert.equal(restoredHost.paused,true);assert.equal(restoredHost.episode.results,1);
+ assert.deepEqual(restoredHost.race.entries.map(e=>[e.racerId,e.finishTime]),liveState.race.entries.map(e=>[e.racerId,e.finishTime]));
+ check('SimVerse SDK bounded scene save preserves the completed race and standings',{hostBytes:Buffer.byteLength(JSON.stringify(hostSave)),fullBytes:Buffer.byteLength(JSON.stringify(liveFinished))});
+ await page.evaluate(s=>window.__registered.snapshot.restore(s),liveFinished);
  // Old v5 payload restores into Neon Rush, even when the current selection is another course.
  const baseline=JSON.parse(readFileSync(new URL('../docs/verification/baseline-66661c6.json',import.meta.url),'utf8')).runs[1],pose=baseline.poses[3];
- await page.evaluate(({pose})=>{const base=window.__registered.snapshot.save();window.__registered.snapshot.restore({...base,version:5,phase:'running',introTime:9.1,finishedTime:0,vehicle:pose.vehicle,driver:pose.driver,race:pose.race,replay:null,producer:undefined,settings:{...base.settings,quality:'low',racers:6,camera:'chase',intensity:.86}});},{pose});
+ await page.evaluate(({pose})=>{const base=window.RacingDiagnostics.getSnapshot();window.__registered.snapshot.restore({...base,version:5,phase:'running',introTime:9.1,finishedTime:0,vehicle:pose.vehicle,driver:pose.driver,race:pose.race,replay:null,producer:undefined,settings:{...base.settings,quality:'low',racers:6,camera:'chase',intensity:.86}});},{pose});
  s=await state();assert.equal(s.trackId,'neon-rush');assert.equal(s.seed,307);assert.ok(Math.abs(s.race.time-pose.time)<1e-8);const beforeResume=s.race.time;await control('start');await page.waitForFunction(t=>window.RacingDiagnostics.getState().race.time>t+.05,beforeResume,{timeout:60000});await control('pause',true);assert.equal((await state()).seed,307);check('Legacy v5 save migrates to Neon Rush and resumes without resetting');
  // End-to-end replay import uses the actual file input and validates every saved checkpoint.
  await page.getByRole('tab',{name:'ไฮไลต์ / คลิป'}).click();
  await page.locator('#import-file').setInputFiles('artifacts/fixtures/neon-rush-307.json');
  await page.waitForFunction(()=>window.RacingDiagnostics.getState().phase==='finished'&&window.RacingDiagnostics.getState().seed===307,undefined,{timeout:90000});
  s=await state();assert.ok(s.highlights.length>5);assert.ok(s.events>20);check('Open completed save and discover events from every racer',{events:s.events,highlights:s.highlights.length});
- const snapshot=await page.evaluate(()=>window.__registered.snapshot.save());
+ const snapshot=await page.evaluate(()=>window.RacingDiagnostics.getSnapshot());
  await page.evaluate(s=>window.__registered.snapshot.restore(s),snapshot);assert.equal((await state()).episode,null);check('Reopening a completed replay does not add episode points');
  const shot=s.highlights.find(h=>h.cars.length===2&&h.start<snapshot.replay.duration-10)??s.highlights[0];await clickHighlight(shot);
  s=await state();assert.equal(s.replaying,true);assert.ok(Math.abs(s.race.time-shot.start)<=1/120+.001);assert.deepEqual(s.shot.ids,shot.cars.slice(0,2));check('Highlight starts before the event and locks its actual pair',{shot:shot.title,cars:shot.cars,start:shot.start});
- const lockedSnapshot=await page.evaluate(()=>window.__registered.snapshot.save());await page.evaluate(s=>window.__registered.snapshot.restore(s),lockedSnapshot);assert.deepEqual((await state()).shot.ids,shot.cars.slice(0,2));check('Saved replay restores the selected camera pair');
+ const lockedSnapshot=await page.evaluate(()=>window.RacingDiagnostics.getSnapshot());await page.evaluate(s=>window.__registered.snapshot.restore(s),lockedSnapshot);assert.deepEqual((await state()).shot.ids,shot.cars.slice(0,2));check('Saved replay restores the selected camera pair');
+ const hostedPreview=await page.evaluate(()=>window.__registered.snapshot.save());
+ assert.ok(fitsHostedSnapshot(hostedPreview));assert.equal(hostedPreview.hostedSnapshot?.savedLive,true);assert.equal(hostedPreview.producer.replaying,false);
+ assert.equal(hostedPreview.phase,'finished');assert.ok(Math.abs(hostedPreview.race.time-snapshot.race.time)<1e-8);
+ await page.evaluate(s=>window.__registered.snapshot.restore(s),hostedPreview);
+ assert.equal((await state()).replaying,false);assert.equal((await state()).phase,'finished');
+ await page.evaluate(s=>window.__registered.snapshot.restore(s),lockedSnapshot);
+ check('Oversized hosted replay saves official race, while full replay export restores selected preview');
  const beforeReturnDownloads=(await state()).downloads.length;await page.locator('#record-start').click();
  await page.waitForFunction(start=>window.RacingDiagnostics.getState().race.time>start+.05,shot.start,{timeout:60000});
  await page.locator('#return-result').click();await page.waitForFunction(()=>!window.RacingDiagnostics.getState().recording,undefined,{timeout:20000,polling:100});
