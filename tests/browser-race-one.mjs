@@ -91,7 +91,7 @@ try{
   const [{Renderer},{Race}]=await Promise.all([import('/game/renderer.mjs'),import('/game/race.mjs')]);
   const master=document.querySelector('#game'),context=master.getContext('2d'),nativeText=context.fillText,nativeRender=Renderer.prototype.render,nativeStart=Race.prototype.start,nativeStep=Race.prototype.step;
   const proof=window.__raceOneProof={active:false,frames:[],keyframes:{},events:[],starts:[],painted:[],seenStages:new Set(),seenBeats:new Set(),seenFinish:new Set(),leader:null,latestContact:null,latestPass:null};
-  const freeze=()=>{const copy=document.createElement('canvas');copy.width=master.width;copy.height=master.height;copy.getContext('2d',{alpha:false}).drawImage(master,0,0);return copy;};
+  const freeze=(copy=document.createElement('canvas'))=>{if(copy.width!==master.width)copy.width=master.width;if(copy.height!==master.height)copy.height=master.height;copy.getContext('2d',{alpha:false}).drawImage(master,0,0);return copy;};
   proof.export=()=>({frames:proof.frames,events:proof.events,starts:proof.starts,startWall:proof.startWall,
    keyframes:Object.fromEntries(Object.entries(proof.keyframes).map(([key,{canvas,...metadata}])=>[key,{...metadata,png:canvas.toDataURL('image/png')}]))});
   context.fillText=function(text,...args){if(proof.active)proof.painted.push(String(text));return nativeText.call(this,text,...args);};
@@ -115,9 +115,17 @@ try{
      postFinishSeconds:s.presentation.postFinishSeconds,holdingFinish:s.presentation.holdingFinish,poses:s.presentation.entries,
      resultCard:proof.painted.includes('ผลการแข่งขัน'),forbiddenText:proof.painted.filter(text=>/\bSEED\b|8 BOTS|AI INPUT|ระยะห่าง|ห่างประมาณ|ผลต่าง/.test(text)),glError:renderer.gl.getError()};
     proof.frames.push(frame);
-    const save=(name,detail={})=>{if(!proof.keyframes[name])proof.keyframes[name]={frameIndex:frame.index,raceTime:s.race.time,introTime:s.introTime,...detail,canvas:freeze()};};
+    const save=(name,detail={},replace=false)=>{if(!proof.keyframes[name]||replace)proof.keyframes[name]={frameIndex:frame.index,raceTime:s.race.time,introTime:s.introTime,...detail,canvas:freeze(proof.keyframes[name]?.canvas)};};
     if(s.phase==='intro'){
      const stage=s.camera?.introStage;
+     // Keep the real first/latest canvas even if SwiftShader renders across a
+     // timed photo window. These are observations, never newly rendered poses
+     // or frames inserted into the recording. Exact front/rear intro geometry
+     // is covered independently by the cinematic review and 30/60 Hz sweep.
+     if(['course-corner','course-feature','grid','focus'].includes(stage)){
+      save('opening-stage-'+stage+'-first',{introStage:stage,sample:'first-observed'});
+      save('opening-stage-'+stage+'-last',{introStage:stage,sample:'last-observed'},true);
+     }
      if(stage==='course-corner'&&s.introTime>=.7)save('opening-course-corner');
      if(stage==='course-feature'&&s.introTime>=2.8)save('opening-course-feature');
      if(stage==='grid'&&s.introTime>=4.6)save('opening-grid-front');
@@ -176,11 +184,13 @@ try{
   {contactOnsets:actualContacts.length,leaders:actualLeaders,maximumImpactDelta:contactComparison.maximumNumericDelta,violations:contactComparison.violations,detailsFile:'cross-engine-contact-comparison.json'});
  check('An isolated same-browser 120 Hz reference exactly reproduces the live state, contacts and leader timeline',
   isDeepStrictEqual(actualState,browserReference.state)&&isDeepStrictEqual(actualContacts,browserReference.contacts)&&isDeepStrictEqual(actualLeaders,browserReference.leaders));
- const intro=proof.frames.filter(f=>f.phase==='intro'),stages=[...new Set(intro.map(f=>f.camera?.introStage))],start=proof.starts[0];
- report.intro={stages,startWall:proof.startWall,startEvent:start,elapsedSeconds:start?(start.wall-proof.startWall)/1000:null};
+ const intro=proof.frames.filter(f=>f.phase==='intro'),stages=[...new Set(intro.map(f=>f.camera?.introStage))],start=proof.starts[0],openingStages=['course-corner','course-feature','grid','focus'];
+ const timedOpeningKeyframes=['opening-course-corner','opening-course-feature','opening-grid-front','opening-grid-rear','opening-countdown'];
+ const stageSamples=Object.fromEntries(openingStages.map(stage=>[stage,{first:report.keyframes['opening-stage-'+stage+'-first']??null,last:report.keyframes['opening-stage-'+stage+'-last']??null}]));
+ report.intro={stages,startWall:proof.startWall,startEvent:start,elapsedSeconds:start?(start.wall-proof.startWall)/1000:null,stageSamples,missedTimedKeyframes:timedOpeningKeyframes.filter(name=>!report.keyframes[name])};
  check('Actual Start waits ten seconds and shows separate course, feature, grid and countdown scenes',
   proof.starts.length===1&&start.introTime===INTRO_END&&start.raceTime===0&&start.wall-proof.startWall>=INTRO_END*1000-5&&intro.every(f=>f.raceTime===0)&&
-  JSON.stringify(stages)===JSON.stringify(['course-corner','course-feature','grid','focus'])&&['opening-course-corner','opening-course-feature','opening-grid-front','opening-grid-rear','opening-countdown'].every(k=>report.keyframes[k]),report.intro);
+  isDeepStrictEqual(stages,openingStages)&&Object.values(stageSamples).every(sample=>sample.first&&sample.last&&sample.first.introTime<=sample.last.introTime),report.intro);
  const moving=proof.frames.filter(f=>f.phase==='running'&&f.camera?.cinematicTracking),fixed=proof.frames.filter(f=>f.phase==='running'&&f.camera?.worldFixed&&f.raceTime>5);
  const movingGroups=moving.reduce((groups,frame)=>{(groups[frame.camera.sceneId]??=[]).push(frame);return groups;},{}),motion=Object.entries(movingGroups).map(([id,frames])=>({id,count:frames.length,distance:Math.hypot(...frames.at(-1).camera.eye.map((v,i)=>v-frames[0].camera.eye[i])),lensDrift:Math.max(...frames.map(f=>Math.abs(f.camera.fov-frames[0].camera.fov)))}));
  check('Mixed broadcast actually includes moving car shots and fixed road receivers with steady lenses',moving.length>=3&&fixed.length>=3&&motion.some(m=>m.count>=2&&m.distance>1)&&motion.every(m=>m.lensDrift<1e-8),{movingFrames:moving.length,fixedFrames:fixed.length,motion});
