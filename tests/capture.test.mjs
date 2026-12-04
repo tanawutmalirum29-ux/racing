@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FrameAcknowledgements,flushCaptureFeeds,encoderDrainBudget,pauseAndDrainRecorders} from '../game/capture.mjs';
+import {FrameAcknowledgements,CanvasCaptureFeed,compareCapturePixels,flushCaptureFeeds,encoderDrainBudget,pauseAndDrainRecorders} from '../game/capture.mjs';
 
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
 function fakeFeed(name){const acks=new FrameAcknowledgements();return {name,acks,method:'test-captured-track',paints:0,frozen:false,freeze(){this.frozen=true;},frameAfterPaint(ms){assert.equal(this.frozen,true);this.paints++;return acks.next(ms);}};}
 
 test('capture finish waits for both outputs and a fresh frame after the in-flight barrier',async()=>{
- const landscape=fakeFeed('landscape'),portrait=fakeFeed('portrait'),result=flushCaptureFeeds([landscape,portrait]);let complete=false;result.then(()=>complete=true);
+ const landscape=fakeFeed('landscape'),portrait=fakeFeed('portrait'),result=flushCaptureFeeds([landscape,portrait],{holdMs:0});let complete=false;result.then(()=>complete=true);
  assert.deepEqual([landscape.paints,portrait.paints],[1,1]);
  landscape.acks.receive(1);await turn();assert.deepEqual([landscape.paints,portrait.paints],[1,1]);assert.equal(complete,false);
  portrait.acks.receive(1);await turn();assert.deepEqual([landscape.paints,portrait.paints],[2,2]);assert.equal(complete,false);
@@ -16,13 +16,54 @@ test('capture finish waits for both outputs and a fresh frame after the in-fligh
 });
 
 test('a stalled capture times out instead of claiming a final video frame',async()=>{
- const feed=fakeFeed('stalled');await assert.rejects(flushCaptureFeeds([feed],{timeoutMs:10}),/Timed out/);
+ const feed=fakeFeed('stalled');await assert.rejects(flushCaptureFeeds([feed],{timeoutMs:10,holdMs:0}),/Timed out/);
  assert.equal(feed.acks.pending.size,0);assert.equal(feed.paints,1);
 });
 
 test('closing a capture rejects pending acknowledgements and cannot reuse an old frame',async()=>{
  const acks=new FrameAcknowledgements();acks.receive(1);const pending=acks.next(1000);acks.fail(Error('closed'));
  await assert.rejects(pending,/closed/);await assert.rejects(acks.next(1000),/closed/);assert.equal(acks.pending.size,0);
+});
+
+test('raw capture comparison allows RGB conversion noise but rejects a changed scene',()=>{
+ const pixels=(red,green,blue)=>Uint8ClampedArray.from(Array.from({length:100},()=>[red,green,blue,255]).flat());
+ const expected=pixels(30,70,110),same=compareCapturePixels(expected,expected);
+ assert.equal(same.matched,true);assert.equal(same.meanAbsoluteChannelError,0);assert.equal(same.referenceHash,same.observedHash);
+ assert.equal(compareCapturePixels(expected,pixels(32,69,108)).matched,true);
+ const stale=pixels(30,70,110);for(let i=0;i<40;i+=4)stale[i]=230;
+ const proof=compareCapturePixels(expected,stale);assert.equal(proof.matched,false);assert.equal(proof.changedPixelFraction,.1);assert.notEqual(proof.referenceHash,proof.observedHash);
+ assert.throws(()=>compareCapturePixels(expected,new Uint8Array(4)),/matching RGBA/);
+});
+
+test('an earlier raw frame cannot acknowledge frozen pixels and remains available for diagnosis',async()=>{
+ const acks=new FrameAcknowledgements(),expected=new Uint8ClampedArray([30,70,110,255,40,80,120,255]);
+ const lastObservedFrame={width:2,height:1,data:null},confirmedFrame={width:2,height:1,data:null};let sampled=null,paints=0;
+ const feed={acks,frozen:{},canvas:{width:2,height:1},sample:{width:2,height:1},expectedSample:expected,lastObservedFrame,confirmedFrame,
+  observedContext:{drawImage(frame){lastObservedFrame.data=frame.data;}},
+  confirmedContext:{drawImage(frame){confirmedFrame.data=new Uint8ClampedArray(frame.data);}},
+  sampleContext:{drawImage(frame){sampled=frame.data;},getImageData(){return {data:sampled};}},
+  paint(){paints++;}
+ };
+ const pending=acks.next(1000),stale={data:new Uint8ClampedArray([220,10,10,255,210,10,10,255])};
+ CanvasCaptureFeed.prototype.observeFrame.call(feed,stale,10);
+ assert.equal(acks.pending.size,1);assert.equal(acks.count,0);assert.equal(paints,1);assert.equal(feed.lastPixelProof.matched,false);assert.deepEqual(lastObservedFrame.data,stale.data);assert.equal(confirmedFrame.data,null);
+ CanvasCaptureFeed.prototype.observeFrame.call(feed,{data:expected},20);
+ const result=await pending;assert.equal(result.timestamp,20);assert.equal(result.pixelProof.matched,true);assert.deepEqual(confirmedFrame.data,expected);
+ CanvasCaptureFeed.prototype.observeFrame.call(feed,stale,30);
+ assert.deepEqual(confirmedFrame.data,expected,'a later unmatched frame must not overwrite the confirmed raw frame');assert.deepEqual(lastObservedFrame.data,stale.data);assert.equal(paints,1,'a mismatch without a pending capture must not generate more frames');
+});
+
+test('frozen final pixels are paced while recording and their hold remains inside media duration',async()=>{
+ let now=1000;const paintTimes=[],waits=[],recorders=['landscape','portrait'].map(name=>({name,state:'recording',pause(){this.state='paused';}}));
+ const feeds=recorders.map(recorder=>({method:'test-raw-pixels',freeze(){},frameAfterPaint(){
+  assert.equal(recorder.state,'recording','recorders must still accept input during the hold');paintTimes.push([recorder.name,now]);
+  return Promise.resolve({at:now,timestamp:now*1000,pixelProof:{matched:true}});
+ }}));
+ const frames=await flushCaptureFeeds(feeds,{holdMs:240,paceMs:100,now:()=>now,wait:async ms=>{waits.push(ms);now+=ms;}});
+ assert.deepEqual(waits,[100,100,40]);assert.deepEqual(paintTimes.filter(([name])=>name==='landscape').map(([,time])=>time),[1000,1000,1100,1200,1240]);
+ assert.ok(frames.every(frame=>frame.holdMs===240&&frame.heldMs===240&&frame.pacedFrames===3&&frame.at===1240&&frame.pixelProof.matched));
+ const drain=await pauseAndDrainRecorders(recorders,{now:()=>now,wait:async ms=>{assert.ok(recorders.every(recorder=>recorder.state==='paused'));now+=ms;}});
+ assert.equal(drain.pausedAt,1240,'media duration includes final-frame delivery before pausing');assert.equal(drain.drainedAt,3240,'the separate paused encoder drain is excluded from media duration');
 });
 
 test('encoder drain uses recent frame timing with a two-second floor and four-second ceiling',()=>{

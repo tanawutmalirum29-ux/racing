@@ -4,8 +4,8 @@
 
 export class FrameAcknowledgements {
  constructor(){this.count=0;this.last=null;this.pending=new Set();this.error=null;}
- receive(timestamp=null){
-  this.count++;this.last={count:this.count,at:performance.now(),timestamp};
+ receive(timestamp=null,detail={}){
+  this.count++;this.last={...detail,count:this.count,at:performance.now(),timestamp};
   for(const waiter of [...this.pending]){clearTimeout(waiter.timer);this.pending.delete(waiter);waiter.resolve(this.last);}
  }
  next(timeoutMs){
@@ -20,6 +20,26 @@ export class FrameAcknowledgements {
   this.error=error;
   for(const waiter of this.pending){clearTimeout(waiter.timer);waiter.reject(error);}this.pending.clear();
  }
+}
+
+// This comparison concerns the raw capture feed, before encoding. Allow the
+// small RGB conversion error of a captured VideoFrame, while rejecting a
+// different scene. The saved full-size raw frame supplies independent content
+// checks (for example the race clock); this is not encoded-file verification.
+export function compareCapturePixels(expected,actual){
+ if(!expected.length||expected.length!==actual.length||expected.length%4)throw Error('Capture pixel samples must have matching RGBA dimensions');
+ let difference=0,changed=0,maximum=0,expectedHash=2166136261,actualHash=2166136261;
+ for(let i=0;i<expected.length;i+=4){
+  let pixelDifference=0;
+  for(let channel=0;channel<3;channel++){
+   const a=expected[i+channel],b=actual[i+channel],delta=Math.abs(a-b);
+   difference+=delta;pixelDifference=Math.max(pixelDifference,delta);
+   expectedHash=Math.imul(expectedHash^a,16777619);actualHash=Math.imul(actualHash^b,16777619);
+  }
+  maximum=Math.max(maximum,pixelDifference);if(pixelDifference>16)changed++;
+ }
+ const pixels=expected.length/4,meanAbsoluteChannelError=difference/(pixels*3),changedPixelFraction=changed/pixels;
+ return {matched:meanAbsoluteChannelError<=4&&changedPixelFraction<=.025,meanAbsoluteChannelError,changedPixelFraction,maxChannelDifference:maximum,comparedPixels:pixels,referenceHash:(expectedHash>>>0).toString(16).padStart(8,'0'),observedHash:(actualHash>>>0).toString(16).padStart(8,'0')};
 }
 
 export class CanvasCaptureFeed {
@@ -41,7 +61,7 @@ export class CanvasCaptureFeed {
     video.style.cssText='position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none';
     video.srcObject=new MediaStream([this.observer]);document.body.append(video);
     this.method='video-frame-callback';
-    const receive=(_now,metadata)=>{if(this.closed)return;this.acks.receive(metadata.mediaTime*1e6);this.callback=video.requestVideoFrameCallback(receive);};
+    const receive=(_now,metadata)=>{if(this.closed)return;try{this.observeFrame(video,metadata.mediaTime*1e6);}catch(error){this.acks.fail(error);return;}this.callback=video.requestVideoFrameCallback(receive);};
     this.callback=video.requestVideoFrameCallback(receive);
     video.play().catch(error=>this.acks.fail(error));
    }
@@ -49,13 +69,35 @@ export class CanvasCaptureFeed {
  }
  async readFrames(){
   try{
-   while(!this.closed){const {value,done}=await this.reader.read();if(done)break;const timestamp=value.timestamp;value.close();if(!this.closed)this.acks.receive(timestamp);}
+   while(!this.closed){const {value,done}=await this.reader.read();if(done)break;try{if(!this.closed)this.observeFrame(value,value.timestamp);}finally{value.close();}}
   }catch(error){if(!this.closed)this.acks.fail(error);}
+ }
+ observeFrame(frame,timestamp){
+  if(!this.frozen){this.acks.receive(timestamp);return;}
+  if(!this.lastObservedFrame){this.lastObservedFrame=document.createElement('canvas');this.lastObservedFrame.width=this.canvas.width;this.lastObservedFrame.height=this.canvas.height;this.observedContext=this.lastObservedFrame.getContext('2d',{alpha:false});}
+  this.observedContext.drawImage(frame,0,0,this.lastObservedFrame.width,this.lastObservedFrame.height);
+  this.sampleContext.drawImage(this.lastObservedFrame,0,0,this.sample.width,this.sample.height);
+  const pixelProof={...compareCapturePixels(this.expectedSample,this.sampleContext.getImageData(0,0,this.sample.width,this.sample.height).data),sampleWidth:this.sample.width,sampleHeight:this.sample.height};
+  this.lastPixelProof=pixelProof;
+  if(!pixelProof.matched){
+   // A cloned track can deliver an earlier in-flight frame. Keep waiting for
+   // the frozen pixels instead of treating any frame callback as confirmation.
+   if(this.acks.pending.size)this.paint(this.frozen);
+   return;
+  }
+  if(!this.confirmedFrame){this.confirmedFrame=document.createElement('canvas');this.confirmedFrame.width=this.canvas.width;this.confirmedFrame.height=this.canvas.height;this.confirmedContext=this.confirmedFrame.getContext('2d',{alpha:false});}
+  this.confirmedContext.drawImage(this.lastObservedFrame,0,0,this.confirmedFrame.width,this.confirmedFrame.height);
+  this.acks.receive(timestamp,{pixelProof});
  }
  paint(source){if(this.closed)return;this.context.drawImage(source,0,0);this.track.requestFrame();}
  freeze(){
   this.frozen=document.createElement('canvas');this.frozen.width=this.canvas.width;this.frozen.height=this.canvas.height;
   this.frozen.getContext('2d',{alpha:false}).drawImage(this.canvas,0,0);
+  const scale=96/Math.max(this.canvas.width,this.canvas.height);
+  this.sample=document.createElement('canvas');this.sample.width=Math.max(1,Math.round(this.canvas.width*scale));this.sample.height=Math.max(1,Math.round(this.canvas.height*scale));
+  this.sampleContext=this.sample.getContext('2d',{alpha:false,willReadFrequently:true});this.sampleContext.imageSmoothingEnabled=false;
+  this.sampleContext.drawImage(this.frozen,0,0,this.sample.width,this.sample.height);
+  this.expectedSample=this.sampleContext.getImageData(0,0,this.sample.width,this.sample.height).data;
  }
  frameAfterPaint(timeoutMs){const captured=this.acks.next(timeoutMs);this.paint(this.frozen);return captured;}
  close(){
@@ -63,17 +105,33 @@ export class CanvasCaptureFeed {
   this.reader?.cancel().catch(()=>{});this.observer?.stop();
   if(this.monitor){if(this.callback!==undefined)this.monitor.cancelVideoFrameCallback?.(this.callback);this.monitor.pause();this.monitor.srcObject=null;this.monitor.remove();}
   for(const track of this.stream?.getTracks()??[])track.stop();
+  this.frozen=null;this.expectedSample=null;
  }
 }
 
-export async function flushCaptureFeeds(feeds,{timeoutMs=8000}={}){
- const deadline=performance.now()+timeoutMs;
+export async function flushCaptureFeeds(feeds,{timeoutMs=8000,holdMs=2000,paceMs=100,now=()=>performance.now(),wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+ if(!Number.isFinite(holdMs)||holdMs<0||holdMs>=timeoutMs||!Number.isFinite(paceMs)||paceMs<=0)throw Error('Invalid final capture hold timing');
+ const deadline=now()+timeoutMs;
  for(const feed of feeds)feed.freeze();
  // The first round retires an already in-flight capture. The second requests a
  // fresh paint only after all outputs crossed that barrier, using frozen pixels.
- let frames=[];
- for(let round=0;round<2;round++)frames=await Promise.all(feeds.map(feed=>feed.frameAfterPaint(Math.max(1,deadline-performance.now()))));
- return frames.map((frame,index)=>({...frame,method:feeds[index].method}));
+ let frames=[],pacedFrames=0;
+ const captureRound=async()=>{
+  const remaining=deadline-now();if(remaining<=0)throw Error('Timed out waiting for the final captured video frame');
+  frames=await Promise.all(feeds.map(feed=>feed.frameAfterPaint(remaining)));
+ };
+ for(let round=0;round<2;round++)await captureRound();
+ const heldAt=now();
+ // Keep the recorder accepting input while its separate sink catches up. A
+ // capture-track ACK is not an encoder ACK, and pausing immediately after a
+ // burst can discard those final frames in the recorder's input queue.
+ while(now()-heldAt<holdMs){
+  const remaining=deadline-now();if(remaining<=0)throw Error('Timed out waiting for the final captured video frame');
+  await wait(Math.min(paceMs,holdMs-(now()-heldAt),remaining));
+  await captureRound();pacedFrames++;
+ }
+ const heldMs=now()-heldAt;
+ return frames.map((frame,index)=>({...frame,method:feeds[index].method,holdMs,heldMs,pacedFrames}));
 }
 
 export function encoderDrainBudget(frameIntervalsMs=[]){

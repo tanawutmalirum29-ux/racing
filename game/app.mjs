@@ -11,7 +11,7 @@ import {createEpisode,nextEpisodeRace,episodeRace,recordEpisodeResult,episodeSta
 import {drawBroadcast,drawPortrait,timeText} from './broadcast.mjs';
 import {LAUNCH,INTRO_END,TIMING_START} from './launch.mjs';
 import {framePhysicsBudget,MAX_FRAME_WALL_SECONDS} from './simulation-clock.mjs';
-import {CanvasCaptureFeed,flushCaptureFeeds,pauseAndDrainRecorders} from './capture.mjs';
+import {CanvasCaptureFeed,flushCaptureFeeds,encoderDrainBudget,pauseAndDrainRecorders} from './capture.mjs';
 
 const GAME_VERSION='0.4.0';
 const OUTPUT_WIDTH=1920,OUTPUT_HEIGHT=1080;
@@ -24,6 +24,7 @@ let roster=[0,1,2,3,4,5],track=new Track(settings.trackId),race=new Race(track),
 let renderer=null,phase='ready',paused=true,prepared=false,introTime=0,accumulator=0,last=0,error='',registered=false;
 let episode=null,activeRace=null,replay=null,replaying=false,replaySelection=null,liveState=null,rerunGrid=null,shot={ids:[0],mode:'chase',reason:'เตรียมออกตัว'};
 let physicsRules=raceRules(settings),finishedTime=0,recorders=[],downloads=[],clipEnd=null,shortcutResult=null,captureStopAt=null,recordingSession=null,captureSequence=0,captureFlushCount=0,capturePreparing=false;
+let latestCaptureFeeds=new Map();
 const director=new StoryDirector(),audio=new RaceAudio($('live-audio'),$('unlock-audio'),settings);
 const performanceSamples=[],renderSamples=[];let fps=0,lastUI=0,renderCost=0,storageNotice='',portraitLayout='follow';
 let clockMetrics={wallSeconds:0,acceptedWallSeconds:0,droppedWallSeconds:0,simulationSeconds:0};
@@ -168,7 +169,7 @@ function recorderFor(target,label,session){
  const feed=new CanvasCaptureFeed(target),stream=feed.stream;for(const t of audio.capture?.stream.getAudioTracks()??[])stream.addTrack(t.clone());
  const captureSeed=session.seed;
  let recorder;try{recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:label.startsWith('master')?14000000:10000000,audioBitsPerSecond:192000});}catch(error){feed.close();throw error;}
- const chunks=[];recorder.captureFeed=feed;recorder.captureSource=target;recorder.captureLabel=label;
+ const chunks=[];recorder.captureFeed=feed;recorder.captureSource=target;recorder.captureLabel=label;latestCaptureFeeds.set(label,feed);
  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
  recorder.onstop=()=>{
   const blob=new Blob(chunks,{type:mimeType}),url=URL.createObjectURL(blob),file=`nitro-fury-${captureSeed}-${session.captureId}-${label}.${mimeType.includes('mp4')?'mp4':'webm'}`;
@@ -187,6 +188,7 @@ function startRecording(){
  audio.unlock();settings.timeScale=1;
  if(!replaying){prepareRestart();if(!episode&&!rerunGrid){makeEpisode();prepared=true;}}else{seekReplay(replaySelection?.start??0,{end:replaySelection?.end??replay.duration});}
  capturePreparing=true;try{render(0);}finally{capturePreparing=false;}
+ latestCaptureFeeds=new Map();
  recordingSession={schema:'nitro-fury.recording-map.v1',captureId:`t${Math.round(race.time/DT)}-${Date.now().toString(36)}-${++captureSequence}`,gameVersion:GAME_VERSION,aiPolicyVersion:AI_POLICY_VERSION,trackId:track.trackId,trackVersion:track.version,seed:race.seed,startedAt:performance.now(),mediaDuration:0,frames:[{mediaTime:0,raceTime:race.time,phase}]};
  try{recorders.push(recorderFor(canvas,'master-1920x1080',recordingSession));if(settings.recordPortrait)recorders.push(recorderFor(portrait,'portrait-1080x1920',recordingSession));launch();setMessage('กำลังบันทึกภาพพร้อมเสียง · กรอบไกด์ไม่อยู่ในไฟล์');}catch(e){stopRecording();setMessage('เริ่มบันทึกไม่ได้: '+e.message);}
  syncUI();
@@ -204,7 +206,7 @@ function stopRecording(){
  (async()=>{
   let acknowledgements=[],drain=null,flushError=null;
   try{
-   acknowledgements=await flushCaptureFeeds(pending.map(recorder=>recorder.captureFeed));
+   acknowledgements=await flushCaptureFeeds(pending.map(recorder=>recorder.captureFeed),{holdMs:encoderDrainBudget(recentFrameIntervals).encoderDrainMs,paceMs:100});
    drain=await pauseAndDrainRecorders(pending,{frameIntervalsMs:recentFrameIntervals});
   }catch(error){flushError=String(error.message??error);}
   const stoppedAt=performance.now();session.mediaDuration=((drain?.pausedAt??stoppedAt)-session.startedAt)/1000;session.captureFlush={};
@@ -212,7 +214,7 @@ function stopRecording(){
   if(finalFrameMediaTime!==null&&finalFrameMediaTime>session.frames.at(-1).mediaTime)session.frames.push({mediaTime:finalFrameMediaTime,...frozen});
   for(const [index,recorder] of pending.entries()){
    const acknowledgement=acknowledgements[index];
-   session.captureFlush[recorder.captureLabel]={confirmed:!flushError,confirmationScope:'captured-track',encodedFileVerified:false,method:recorder.captureFeed.method,rounds:2,requestedAtMediaTime,finalRaceTime:frozen.raceTime,finalFrameMediaTime:acknowledgement?(acknowledgement.at-session.startedAt)/1000:null,pausedAtMediaTime:drain?(drain.pausedAt-session.startedAt)/1000:null,encoderDrainMs:drain?.encoderDrainMs??0,recentFrameP95Ms:drain?.recentFrameP95Ms??null,encoderDrainWallSeconds:drain?(drain.drainedAt-drain.pausedAt)/1000:0,...(flushError?{error:flushError}:{})};
+   session.captureFlush[recorder.captureLabel]={confirmed:!flushError,confirmationScope:'captured-track',encodedFileVerified:false,method:recorder.captureFeed.method,rounds:2,requestedAtMediaTime,finalRaceTime:frozen.raceTime,finalFrameMediaTime:acknowledgement?(acknowledgement.at-session.startedAt)/1000:null,pixelProof:acknowledgement?.pixelProof??null,holdMs:acknowledgement?.holdMs??0,heldMs:acknowledgement?.heldMs??0,pacedFrames:acknowledgement?.pacedFrames??0,pausedAtMediaTime:drain?(drain.pausedAt-session.startedAt)/1000:null,encoderDrainMs:drain?.encoderDrainMs??0,recentFrameP95Ms:drain?.recentFrameP95Ms??null,encoderDrainWallSeconds:drain?(drain.drainedAt-drain.pausedAt)/1000:0,...(flushError?{error:flushError}:{})};
   }
   for(const recorder of pending)if(recorder.state!=='inactive')recorder.stop();
   captureFlushCount--;syncUI();if(flushError)setMessage('ไฟล์บันทึกแล้ว แต่ส่งภาพสุดท้ายเข้าตัวบันทึกไม่สำเร็จ: '+flushError);
@@ -376,4 +378,4 @@ resize();try{renderer=new Renderer(surface,track);resize();}catch(e){error=Strin
 surface.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;error='WebGL context lost';$('error-message').textContent='GPU หยุดทำงาน · บันทึกเซฟแล้วโหลดเกมใหม่';$('error-message').hidden=false;syncUI();});
 ready();register();requestAnimationFrame(tick);
 function perfSummary(){const stat=values=>{const a=[...values].sort((a,b)=>a-b);return {samples:a.length,meanMs:a.reduce((x,y)=>x+y,0)/Math.max(1,a.length),p95Ms:a[Math.floor((a.length-1)*.95)]??0,maxMs:a.at(-1)??0};};return {quality:settings.quality,frame:stat(performanceSamples),render:stat(renderSamples),clock:{...clockMetrics,remainderSeconds:accumulator,maxFrameWallSeconds:MAX_FRAME_WALL_SECONDS},over33ms:performanceSamples.filter(x=>x>33.34).length,over50ms:performanceSamples.filter(x=>x>50).length,estimatedMissed60HzFrames:performanceSamples.reduce((n,x)=>n+Math.max(0,Math.round(x/(1000/60))-1),0),renderer:renderer?.gpuInfo??null,userAgent:navigator.userAgent};}
-window.RacingDiagnostics=Object.freeze({getState:()=>({version:GAME_VERSION,phase,paused,error,introTime,seed:race.seed,trackId:track.trackId,trackVersion:track.version,autoDrive:true,replaying,recording:captureActive(),canvas:{width:canvas.width,height:canvas.height},portrait:{width:portrait.width,height:portrait.height,layout:portraitLayout},race:{playerHp:race.player.hp,time:race.time,count:race.entries.length,done:race.done,rendered:renderer?.racerDrawCount??0,entries:race.rank().map(e=>({id:e.id,racerId:e.racerId,number:e.number,name:e.name,color:e.color,status:e.status,finishTime:e.finishTime,grid:e.grid,roadId:e.car.roadId,speed:e.car.speed,progress:e.car.progress,telemetry:e.telemetry}))},car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,s:car.s,height:car.y,roadId:car.roadId,airborne:car.airborne},shot:{...shot},events:replay?.events.length??0,highlights:replay?.highlights()??[],episode:episode?{format:episode.format,results:episode.results.length,standings:episodeStandings(episode)}:null,downloads:downloads.map(({url,mapUrl,...d})=>d),gpu:!!renderer&&!error,registered,fps,world:renderer?.worldStats??null,renderStats:renderer?.renderStats??null,motion:renderer?.motionStats??null,audio:audio.mixStats??null,performance:perfSummary()})});
+window.RacingDiagnostics=Object.freeze({getCaptureFrame:label=>{const feed=latestCaptureFeeds.get(label);return (feed?.confirmedFrame??feed?.lastObservedFrame)?.toDataURL('image/png')??null;},getState:()=>({version:GAME_VERSION,phase,paused,error,introTime,seed:race.seed,trackId:track.trackId,trackVersion:track.version,autoDrive:true,replaying,recording:captureActive(),canvas:{width:canvas.width,height:canvas.height},portrait:{width:portrait.width,height:portrait.height,layout:portraitLayout},race:{playerHp:race.player.hp,time:race.time,count:race.entries.length,done:race.done,rendered:renderer?.racerDrawCount??0,entries:race.rank().map(e=>({id:e.id,racerId:e.racerId,number:e.number,name:e.name,color:e.color,status:e.status,finishTime:e.finishTime,grid:e.grid,roadId:e.car.roadId,speed:e.car.speed,progress:e.car.progress,telemetry:e.telemetry}))},car:{speed:car.speed,lap:car.lap,time:car.time,progress:car.progress,s:car.s,height:car.y,roadId:car.roadId,airborne:car.airborne},shot:{...shot},events:replay?.events.length??0,highlights:replay?.highlights()??[],episode:episode?{format:episode.format,results:episode.results.length,standings:episodeStandings(episode)}:null,downloads:downloads.map(({url,mapUrl,...d})=>d),gpu:!!renderer&&!error,registered,fps,world:renderer?.worldStats??null,renderStats:renderer?.renderStats??null,motion:renderer?.motionStats??null,audio:audio.mixStats??null,performance:perfSummary()})});

@@ -22,6 +22,10 @@ Chromium's recorder shutdown documents pending video frames that still need flus
 
 Primary implementation: [Chromium recorder stop, pause and muxer flush](https://chromium.googlesource.com/chromium/src/third_party/+/19646947eb735f84c5ae91af1fe901273d67d4f7/blink/renderer/modules/mediarecorder/media_recorder_handler.cc). Calling `requestData()` is deliberately avoided because the native memory-muxer flush disables seeking.
 
+CI run 47238286221 on workflow commit `9cf5dd9` (runtime `69c1e1a`) showed that pausing immediately after those two acknowledgements was insufficient. The actual decoded clock stopped at 83.617 rather than 84.600. Its last video packet ended at 98.405 file seconds and audio ended at 100.022, a 1.617-second difference. The two-second paused drain did not advance that video endpoint. No passed capture result is inferred from the successful raw-track acknowledgements.
+
+The next capture revision checks observed raw-frame pixels against the frozen source and retains that raw image for a separate browser-test artifact. It also spaces frozen-image requests while the recorder is still accepting input, before pausing and draining. This is an explicit still-image hold at the end of the take: race time remains fixed, its audio tail is silent, and its wall time is included in the recording map. The later paused processing wait remains outside media duration. The raw clock test and encoded-file clock test are separate so a stale capture can be distinguished from dropped encoder output; neither a larger wait nor the map reaching the finish counts as encoded proof.
+
 ## Timing map
 
 The recording map contains render-time race/file pairs, frozen capture identity, and `captureFlush` confirmation for each orientation. Its timestamps remain subject to the delivered frame spacing and browser capture latency. Timeline cuts interpolate those observations and reject uncovered race ranges. They do not convert a low-frame-rate source into smooth motion or certify perceptual audio/video synchronization.

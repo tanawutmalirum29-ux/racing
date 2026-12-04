@@ -21,8 +21,23 @@ const clickHighlight=async shot=>{
 const downloadRecording=async (index,base,{seed,start,end}={})=>{
  const promise=page.waitForEvent('download');await page.locator('#downloads .video-download').nth(index).click();const download=await promise,name=base+'.webm';await download.saveAs('artifacts/'+name);
  const mapPromise=page.waitForEvent('download');await page.locator('#downloads .recording-map-download').nth(index).click();const mapDownload=await mapPromise,mapName=base+'-recording-map.json',mapPath='artifacts/'+mapName;await mapDownload.saveAs(mapPath);
- const mapping=JSON.parse(readFileSync(mapPath,'utf8'));assert.equal(mapping.schema,'nitro-fury.recording-map.v1');assert.equal(mapping.seed,seed);assert.equal(mapping.frames[0].mediaTime,0);assert.ok(mapping.frames.length>2);assert.ok(mapping.mediaDuration>0);
+ const mapping=JSON.parse(readFileSync(mapPath,'utf8'));
+ const rawProof=await page.evaluate(async label=>{
+  const png=window.RacingDiagnostics.getCaptureFrame(label);if(!png)return null;
+  const image=new Image();image.src=png;await image.decode();const output=document.createElement('canvas');output.width=image.width;output.height=image.height;const context=output.getContext('2d');context.drawImage(image,0,0);
+  let clockGlyphDice=null,expectedClockPixels=null;
+  if(image.width===1920){
+   const a=document.querySelector('#game').getContext('2d').getImageData(1655,65,230,46).data,b=context.getImageData(1655,65,230,46).data;
+   let expected=0,actual=0,intersection=0;const white=(pixels,i)=>Math.min(pixels[i],pixels[i+1],pixels[i+2])>190&&Math.max(pixels[i],pixels[i+1],pixels[i+2])-Math.min(pixels[i],pixels[i+1],pixels[i+2])<35;
+   for(let i=0;i<a.length;i+=4){const x=white(a,i),y=white(b,i);expected+=x;actual+=y;intersection+=x&&y;}expectedClockPixels=expected;clockGlyphDice=2*intersection/Math.max(1,expected+actual);
+  }
+  return {png,clockGlyphDice,expectedClockPixels};
+ },base.endsWith('landscape')?'master-1920x1080':'portrait-1080x1920');
+ const rawFile=base+'-captured-track-frame.png';if(rawProof)writeFileSync('artifacts/'+rawFile,Buffer.from(rawProof.png.split(',')[1],'base64'));
+ const {png:rawPng,...rawResult}=rawProof??{};(report.captureDiagnostics??=[]).push({file:name,rawFrame:rawProof?{file:rawFile,...rawResult}:null,captureFlush:mapping.captureFlush});
+ assert.equal(mapping.schema,'nitro-fury.recording-map.v1');assert.equal(mapping.seed,seed);assert.equal(mapping.frames[0].mediaTime,0);assert.ok(mapping.frames.length>2);assert.ok(mapping.mediaDuration>0);
  assert.equal(mapping.captureFlush?.confirmed,true,'the captured video track must acknowledge the final painted frame');assert.equal(mapping.captureFlush.rounds,2);assert.ok(Math.abs(mapping.captureFlush.finalRaceTime-end)<=1/120+.001);
+ assert.ok(rawProof,'the final captured track must retain its observed raw pixels');if(rawProof.clockGlyphDice!==null){assert.ok(rawProof.expectedClockPixels>200);assert.ok(rawProof.clockGlyphDice>.97,'the raw captured video clock must match the frozen race frame: '+rawProof.clockGlyphDice);}
  assert.ok(Math.abs(mapping.frames[0].raceTime-start)<=1/120+.001);assert.ok(mapping.frames.at(-1).raceTime>=end-1/120-.001);
  for(let frame=1;frame<mapping.frames.length;frame++){assert.ok(mapping.frames[frame].mediaTime>mapping.frames[frame-1].mediaTime);assert.ok(mapping.frames[frame].raceTime>=mapping.frames[frame-1].raceTime);}
  mapping.sourceFile=mapping.file;mapping.file=name;writeFileSync(mapPath,JSON.stringify(mapping,null,2));
