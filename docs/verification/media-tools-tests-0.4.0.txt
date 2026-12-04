@@ -1,0 +1,19 @@
+test_missing_video_packet_duration_is_reported_without_inventing_a_hold (__main__.PacketBounds.test_missing_video_packet_duration_is_reported_without_inventing_a_hold) ... ok
+test_actual_browser_audio_duration_matches_decoded_samples (__main__.RecordedMediaTools.test_actual_browser_audio_duration_matches_decoded_samples) ... ok
+test_cli_rejects_missing_mapping_nonfinite_offsets_and_uncovered_shots (__main__.RecordedMediaTools.test_cli_rejects_missing_mapping_nonfinite_offsets_and_uncovered_shots) ... ok
+test_explicit_start_and_end_remain_file_times_when_a_map_is_supplied (__main__.RecordedMediaTools.test_explicit_start_and_end_remain_file_times_when_a_map_is_supplied) ... ok
+test_negative_race_offset_exports_a_mid_replay_clip (__main__.RecordedMediaTools.test_negative_race_offset_exports_a_mid_replay_clip) ... ok
+test_non_realtime_recording_map_interpolates_the_actual_file_interval (__main__.RecordedMediaTools.test_non_realtime_recording_map_interpolates_the_actual_file_interval) ... ok
+test_past_end_trim_is_still_rejected (__main__.RecordedMediaTools.test_past_end_trim_is_still_rejected) ... ok
+test_streaming_video_and_audio_have_measured_packet_duration (__main__.RecordedMediaTools.test_streaming_video_and_audio_have_measured_packet_duration) ... ok
+test_verifier_rejects_short_video_hidden_by_matching_aggregate_audio_duration (__main__.RecordedMediaTools.test_verifier_rejects_short_video_hidden_by_matching_aggregate_audio_duration) ... ok
+test_vertical_export_accepts_streaming_webm_without_duration_header (__main__.RecordedMediaTools.test_vertical_export_accepts_streaming_webm_without_duration_header) ... ok
+test_an_interior_pause_is_skipped_at_a_start_but_not_added_to_an_end (__main__.RecordingMapBoundaries.test_an_interior_pause_is_skipped_at_a_start_but_not_added_to_an_end) ... ok
+test_intro_start_and_finish_tail_use_the_correct_sides_of_plateaus (__main__.RecordingMapBoundaries.test_intro_start_and_finish_tail_use_the_correct_sides_of_plateaus) ... ok
+test_malformed_clocks_identity_and_file_duration_are_rejected (__main__.RecordingMapBoundaries.test_malformed_clocks_identity_and_file_duration_are_rejected) ... ok
+test_unrecorded_ranges_are_rejected_even_inside_the_wall_clock_tolerance (__main__.RecordingMapBoundaries.test_unrecorded_ranges_are_rejected_even_inside_the_wall_clock_tolerance) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 8.454s
+
+OK

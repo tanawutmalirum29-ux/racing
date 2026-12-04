@@ -11,11 +11,12 @@
     "node": "v24.22.3"
   },
   "nodeTests": {
-    "passed": 99,
+    "passed": 114,
     "failed": 0,
     "skipped": 0,
-    "durationMs": 12582.600967,
-    "log": "node-tests-0.4.0.txt"
+    "durationMs": 13825.141845,
+    "log": "node-tests-0.4.0.txt",
+    "sourceCommit": "0bf48512e05c0fff742d7b94972c66b9729077e3"
   },
   "baselineNodeTests": {
     "passed": 68,
@@ -28,6 +29,7 @@
     "game/audio.mjs",
     "game/boost.mjs",
     "game/broadcast.mjs",
+    "game/capture.mjs",
     "game/collision.mjs",
     "game/damage.mjs",
     "game/hud-layout.mjs",
@@ -41,6 +43,7 @@
     "game/renderer.mjs",
     "game/replay.mjs",
     "game/road-network.mjs",
+    "game/simulation-clock.mjs",
     "game/snapshot.mjs",
     "game/story-director.mjs",
     "game/tracks.mjs",
@@ -54,6 +57,7 @@
     "tests/build-browser-fixtures.mjs",
     "tests/camera-junctions.test.mjs",
     "tests/capture-reference.mjs",
+    "tests/capture.test.mjs",
     "tests/course-balance.mjs",
     "tests/historical-stories.mjs",
     "tests/hud-layout.test.mjs",
@@ -68,7 +72,8 @@
     "tests/replay-production.test.mjs",
     "tests/replay-stress.mjs",
     "tests/road-network.test.mjs",
-    "tests/road-seams.test.mjs"
+    "tests/road-seams.test.mjs",
+    "tests/simulation-clock.test.mjs"
   ],
   "gitDiffCheck": "passed",
   "browserPartial": {
@@ -95,10 +100,44 @@
     "evidenceFiles": [
       "audio-browser-0.4.0.json",
       "shortcut-ui-0.4.0.json"
-    ]
+    ],
+    "scope": "Earlier local Cloud Chrome probe only. WebGL and recording results on GitHub Actions are reported separately in RELEASE-0.4.0.th.md."
   },
   "remotePublication": {
-    "pushed": false,
-    "reason": "Automatic approval review rejected the git push because explicit permission to publish the branch was not yet provided. Requested permission; no alternate push route was attempted."
+    "pushed": true,
+    "branch": "feat/nitro-fury-production",
+    "commit": "0bf48512e05c0fff742d7b94972c66b9729077e3",
+    "tree": "2ec5766caf7a06404c37785313392107a64ce819",
+    "method": "Authenticated GitHub Git Data API; remote tree verified byte-for-byte against the tested local tree.",
+    "pullRequest": 16,
+    "pullRequestUrl": "https://github.com/tanawutmalirum29-ux/racing/pull/16",
+    "draft": true
+  },
+  "sourceCommit": "0bf48512e05c0fff742d7b94972c66b9729077e3",
+  "sourceTree": "2ec5766caf7a06404c37785313392107a64ce819",
+  "mediaToolsTests": {
+    "passed": 14,
+    "failed": 0,
+    "durationSeconds": 8.454,
+    "actualAudioInput": "CI run 47230876774 / presentation/audio-eight-cars.webm",
+    "log": "media-tools-tests-0.4.0.txt"
+  },
+  "ciVerification": {
+    "sourceCommit": "0bf48512e05c0fff742d7b94972c66b9729077e3",
+    "status": "awaiting_workflow_start",
+    "priorRun": {
+      "id": 47238286221,
+      "sourceCommit": "9cf5dd9f021af01b6c40c7e4013d483193495d87",
+      "encodedClockTest": "failed",
+      "lastDecodedRaceTime": 83.61666666667928,
+      "requiredRaceTime": 84.6000000000134
+    },
+    "setupFailure": {
+      "runId": 47236081918,
+      "jobId": 144715449991,
+      "conclusion": "cancelled",
+      "reason": "30-minute job timeout during Chromium dependency installation; npm completed and apt package retrieval stalled",
+      "originalReference": "passed"
+    }
   }
 }

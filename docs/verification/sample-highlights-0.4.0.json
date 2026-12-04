@@ -13,7 +13,7 @@
   },
   "duration": 84.6000000000134,
   "finishWithinOneTick": true,
-  "limitation": "These are actual deterministic replay data and shot timings. No rendered game video has yet been verified in this environment.",
+  "limitation": "These are verified deterministic replay data and shot timings. Actual rendered recordings exist, but the previous native capture missed final race frames. Acceptance of the latest capture revision requires decoded-file checks; simulation results alone do not certify video output.",
   "shots": [
     {
       "kind": "junction",
@@ -232,5 +232,10 @@
         "CRIMSON"
       ]
     }
-  ]
+  ],
+  "recordingVerification": {
+    "status": "pending",
+    "sourceCommit": "0bf48512e05c0fff742d7b94972c66b9729077e3",
+    "previousFailedRun": 47238286221
+  }
 }
