@@ -141,6 +141,13 @@ jobs:
           for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && curl -fsS http://127.0.0.1:8003/game/ >/dev/null && break; sleep 1; done
       - name: Check actual Thai text pixels in Chromium and WebKit
         run: node tests/browser-text-review.mjs
+      - name: Publish text pixels before the longer GPU recording review
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-text-pixels
+          path: artifacts/text-tunnel/text/
+          if-no-files-found: ignore
       - name: Render matching tunnel-entry, inside and exit camera proofs
         if: ${{ !cancelled() }}
         run: node tests/browser-tunnel-review.mjs

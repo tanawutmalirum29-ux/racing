@@ -48,11 +48,11 @@ export function bodyInFrame(view,car,margin=.995){
 }
 export function traceTunnelCamera(fixture,{mode='pair',ids=[7,3],pattern=[2],aspect=16/9,renderer=currentRenderer,world,collect=false}={}){
  const {track,frames}=fixture;world??=renderer.buildCity(track,'low');const triangles=tunnelTriangles(track),camera=new renderer.Camera(),rig=new renderer.CameraRig();
- const stats={mode,ids,pattern,frames:0,tunnelFrames:0,blocked:0,outside:0,unframed:0,declaredOffscreen:0,maxContinuousVerticalSpeed:0,cuts:[],failures:[],samples:[]};
+ const stats={mode,ids,pattern,frames:0,tunnelFrames:0,blocked:0,fixtureBlocked:0,outside:0,unframed:0,declaredOffscreen:0,maxContinuousVerticalSpeed:0,cuts:[],failures:[],samples:[]};
  let key='',anchor,clearCorridor=false,avoidancePreset=null,fixedCameraOffset=null,previous=null,lastTick=null,step=0;
  for(let i=0;i<frames.length;i+=pattern[step++%pattern.length]){
   const frame=frames[i],shot=mode==='director'?frame.shot:{mode,ids},focus=frame.entries.find(e=>e.id===shot.ids[0]),car=focus.car;
-  if(focus.status!=='active'||car.s<1920||car.s>2450)continue;
+  if(shot.ids.some(id=>frame.entries.find(e=>e.id===id).status!=='active')||car.s<1920||car.s>2450)continue;
   const dt=lastTick===null?pattern[0]*DT:(frame.tick-lastTick)*DT;lastTick=frame.tick;
   const broadcast=['pair','junction','finish','trackside'].includes(shot.mode),baseMode=['chase','hood','side','orbit','crane'].includes(shot.mode)?shot.mode:'chase',nextKey=shot.mode+':'+shot.ids.join(',')+':'+(shot.reason??'');
   if(nextKey!==key){key=nextKey;anchor=broadcast?renderer.selectBroadcastAnchor(track,frame.entries,shot):null;clearCorridor=false;avoidancePreset=null;fixedCameraOffset=null;}
@@ -67,6 +67,7 @@ export function traceTunnelCamera(fixture,{mode='pair',ids=[7,3],pattern=[2],asp
   if(view.cameraCut)stats.cuts.push({...record});
   const fail=reason=>{if(stats.failures.length<12)stats.failures.push({...record,reason});};
   if(!view.eye.every(Number.isFinite)||!view.vp.every(Number.isFinite))fail('non-finite');
+  if(JSON.stringify(view.ids)!==JSON.stringify(shot.ids))fail('requested-identity-changed');
   if(previous&&!view.cameraCut&&relevant){const speed=Math.abs(view.eye[1]-previous.view.eye[1]-(car.y-previous.carY))/dt;stats.maxContinuousVerticalSpeed=Math.max(stats.maxContinuousVerticalSpeed,speed);}
   if(shot.mode!=='hood')for(const e of selected){
    if(e.status!=='active')continue;
@@ -74,6 +75,7 @@ export function traceTunnelCamera(fixture,{mode='pair',ids=[7,3],pattern=[2],asp
    if(obstruction){stats.blocked++;fail('tunnel-ray');}
    if(!bodyInFrame(view,e.car)){stats.unframed++;fail('body-clipped');}
   }
+  if(relevant&&shot.mode!=='hood'&&renderer.racersObstructed(view.eye,selected,world.cameraOccluders)){stats.fixtureBlocked++;fail('solid-fixture');}
   const q=track.nearest(view.eye[0],view.eye[2],Math.round(car.s/track.step),false,Math.ceil((Math.hypot(view.eye[0]-car.x,view.eye[2]-car.z)+35)/track.step));
   if(q.s>=2120&&q.s<=2335&&(Math.abs(q.offset)>q.width/2+.65||view.eye[1]>q.height+6.15||view.eye[1]<q.height+.85)){stats.outside++;fail('eye-outside-interior');}
   if(collect)stats.samples.push(record);previous={view,carY:car.y};

@@ -1057,7 +1057,7 @@ function tunnelEyeClear(track,eye,entries){
  const blend=Math.max(...entries.map(e=>cameraTunnelBlend(track,e.car.s)));
  return eye[1]<=q.height+lerp(40,5.25,blend);
 }
-function tunnelFrame(view,track,entries,aspect,obstacles,forcePrimary=false,preset=null){
+function tunnelFrame(view,track,entries,aspect,obstacles,forcePrimary=false,preset=null,forceCorridor=false){
  const requested=(view.ids??[]).map(id=>entries.find(e=>e.id===id)).filter(Boolean);
  if(!requested.length||!nearCameraTunnel(track,requested)||view.mode==='hood')return view;
  const ids=requested.map(e=>e.id),focus=requested[0].car;
@@ -1089,7 +1089,7 @@ function tunnelFrame(view,track,entries,aspect,obstacles,forcePrimary=false,pres
   if(legal(candidate,selected))return result(candidate,selected,preset);
  }
  const fitted=fit(view,requested);
- if(!separated&&!preset&&legal(fitted,requested))return {...fitted,ids,tunnelFraming:true,tunnelPreset:null,obstructed:false};
+ if(!separated&&!preset&&!forceCorridor&&legal(fitted,requested))return {...fitted,ids,tunnelFraming:true,tunnelPreset:null,obstructed:false};
  if(!separated&&requested.length>1){
   for(const [anchor,shift]of[['first',-13],['first',-8],['last',13],['center',-22]])for(const height of [3.3,5.1])for(const offset of [0,-3,3]){
    const saved={scope:'pair',anchor,shift,height,offset},candidate=fromPreset(saved,requested);
@@ -1400,7 +1400,10 @@ export class CameraRig {
     // keep announcing racers that have disappeared outside the frame.
     let safe=frameCamera(desired,entries,aspect);
     if(tunnel){
-     safe=tunnelFrame(safe,track,entries,aspect,obstacles,this.tunnelPrimaryKey===key,this.tunnelPresetKey===key?this.tunnelPreset:null);
+     // Hold the corridor after an eased side/orbit boom reaches a wall, even
+     // when today's uneased endpoint is clear. Reusing that endpoint caused
+     // a new safety cut every few frames as the car followed the tunnel bend.
+     safe=tunnelFrame(safe,track,entries,aspect,obstacles,this.tunnelPrimaryKey===key,this.tunnelPresetKey===key?this.tunnelPreset:null,true);
      if(safe.offscreenIds?.length)this.tunnelPrimaryKey=key;
      if(safe.tunnelPreset){this.tunnelPresetKey=key;this.tunnelPreset=safe.tunnelPreset;}
     }else if(racersObstructed(safe.eye,selected,obstacles)||blocked&&!['trackside','finish'].includes(desired.mode)){
@@ -1408,7 +1411,7 @@ export class CameraRig {
      safe=broadcastCamera(track,entries,{...desired,mode:'pair',clearCorridor:true,avoidancePreset:reserve},aspect,obstacles);this.corridorKey=key;this.corridorPreset=safe.avoidancePreset;
     }
     const result=this.update(safe,track,entries,0,aspect,{key,analytic:true,obstacles});
-    result.cameraCut=true;result.cutReason=blocked?'occlusion':'new-story-framing';this.cut=true;return result;
+    result.cameraCut=true;result.cutReason=tunnel?'tunnel-corridor':blocked?'occlusion':'new-story-framing';this.cut=true;return result;
    }
    if(fitted.fov>view.fov){view=fitted;this.fov=fitted.fov;this.velocity.fov=0;}
   }

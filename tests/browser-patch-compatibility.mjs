@@ -50,7 +50,10 @@ try{
   if(!control?.apply)throw Error('Missing SimVerse control '+id);
   return control.apply(value);
  },{id,value});
- const screenshot=async name=>{await page.locator('#game').screenshot({path:join(output,name)});report.files.push(name);};
+ const screenshot=async name=>{
+  const png=await page.locator('#game').evaluate(canvas=>canvas.toDataURL('image/png'));
+  writeFileSync(join(output,name),Buffer.from(png.split(',')[1],'base64'));report.files.push(name);
+ };
  const download=async selector=>{
   const pending=page.waitForEvent('download');await page.locator(selector).click();
   const item=await pending,name=basename(item.suggestedFilename());await item.saveAs(join(output,name));report.files.push(name);return name;
@@ -66,6 +69,7 @@ try{
  const registration=await page.evaluate(()=>({schema:window.__registered.snapshot.schema,audioTracks:window.__registered.audioStream?.getAudioTracks().length,canvas:{width:window.__registered.canvas.width,height:window.__registered.canvas.height}}));
  assert.deepEqual(registration,{schema:'racing.phase01.v3',audioTracks:1,canvas:{width:1920,height:1080}});
  assert.equal((await state()).version,'0.5.1');
+ await screenshot('initial-ready-master.png');
  check('Current app registers the actual master, audio and compact-save API with SimVerse',registration);
 
  // This is the untouched archived compact save, not a newly simulated pose.
