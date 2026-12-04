@@ -1,0 +1,83 @@
+✔ race lights sound once per visible digit, including after a restart or mid-count restore (32.264303ms)
+✔ car cues follow new physics events and snapshot counters establish a quiet baseline (16.841971ms)
+✔ passive slip, tapping and unavailable presses cannot create boost (6.581567ms)
+✔ valid controlled drift grants two W charges and stock earned only from drift (25.012873ms)
+✔ nitro is a discrete stock and a held button never consumes the next tank (2.042169ms)
+✔ WW accepts two fresh presses without a cooldown and cannot exceed earned stock (1.031299ms)
+✔ CWW / Best CWW and WCW are earned by order and timing; different force and duration (6.549808ms)
+✔ fresh C can spend the next tank during an active burst without stacking duration (0.249793ms)
+✔ early CWW remains legal but does not earn Best CWW (2.090989ms)
+✔ wall impact cancels active thrust and opportunities without refund (0.693299ms)
+✔ disabled boost cannot fire and snapshot validation rejects invalid stock and timers (7.531928ms)
+✔ continuous chase view across shortcut junctions at intensity 0.7 (967.426943ms)
+✔ continuous chase view across shortcut junctions at intensity 0.86 (588.26665ms)
+✔ continuous chase view across shortcut junctions at intensity 1 (339.668641ms)
+✔ Nitro Fury paddles and cartridges fit landscape and share hit targets (1.936869ms)
+✔ CSS-scaled canvas uses the same logical hit coordinates (0.353387ms)
+✔ every nonzero steering command lights the matching button; internal braking stays hidden (2.169601ms)
+✔ single-step commands survive until at least two displayed frames, even with low FPS (0.525237ms)
+✔ real opening track corrections are visible without changing simulation (79.530551ms)
+✔ independent touch and keyboard sources allow steering and drift together (1.992571ms)
+✔ manual burst taps survive short presses, repeats require new edges and clear removes pending inputs (0.289157ms)
+✔ manual brake reduces throttle and speed-sensitive steering has correct direction (0.177628ms)
+✔ manual commands actually move and brake the physics vehicle; empty boost cannot fire (42.712943ms)
+✔ quick steering, drift and brake taps between ticks are real one-step commands (0.567463ms)
+{
+  laps: 3,
+  maxKmh: 230.66910783866078,
+  driftSeconds: 85.59166666668085,
+  boostTime: 56.16666666666412,
+  maxOffset: 6.196288113914136
+}
+✔ closed track is finite and arc-length sampled (35.908529ms)
+✔ default driver completes multiple laps with drift and nitro without walls (446.60411ms)
+✔ deterministic replay of input and fixed step (139.752052ms)
+✔ grip-only driver completes a lap (221.612361ms)
+✔ all procedural meshes have finite vertices (835.402602ms)
+✔ all camera modes have finite matrices at speed (87.418682ms)
+✔ manifest and local runtime source (3.66654ms)
+✔ landscape-only entry and SDK controls (0.343595ms)
+✔ continuous elevated road, bridge, downhill and tunnel sectors (5.346709ms)
+✔ all intensity presets drive the elevated course without wall impacts (3467.646719ms)
+✔ spatial chunks retain every city vertex and bounded geometry (924.050266ms)
+✔ chase, side and orbit keep the whole car framed on ramps and drifts (448.423678ms)
+✔ perceptual speed curve is bounded and rises smoothly with speed and boost (0.287452ms)
+✔ view-projection inverse remains accurate across the elevated track (82.758965ms)
+✔ AI learns legal WW, CWW and WCW and never gains stock from passive slip (1237.925765ms)
+✔ boost combos improve lap progress relative to drift without boost (396.497522ms)
+✔ OBB side/rear contact transfers momentum but separate decks never collide (2.222334ms)
+✔ launch is one legal press, bounded power with no free nitro (2.375385ms)
+✔ grid is deterministic and all cars begin clear of one another (4.150122ms)
+✔ sustained wall pinning wrecks, respawn preserves road, gate and pad credits (4.715343ms)
+✔ short scrape recovers and does not wreck (0.69736ms)
+✔ race snapshot restores all drivers and positions deterministically (304.269273ms)
+✔ multi-car races have real finish times, rank and finite motion (2167.67228ms)
+✔ real wall sliding depletes damaged HP, backward respawn and 1.5 seconds of immunity (5.975004ms)
+✔ normal impact severity, friction and pinning are proportional; no solver-pass duplication (0.432927ms)
+✔ HP belongs to every racer; zero HP alone wrecks; ghost is immune; HP never heals passively (0.819499ms)
+✔ v5 health state round trips; v4 migrates; jam recovery does not heal (1.831713ms)
+✔ real car contact damages both cars in the race step; high relative speed hurts more (0.864628ms)
+✔ a real rival pressing the player into a wall increases damage beyond solo scraping (4.223343ms)
+✔ arcade balance: low ordinary collision and scrape damage; pinned scrape is dangerous (0.748544ms)
+✔ light tangential wall rub preserves speed and boost; real wall impact costs momentum (0.153772ms)
+✔ three open ribbons meet the main grade and have distinct, walled interiors (9.647831ms)
+✔ manual steering at each mouth physically selects a different road from the same rolling start (40.998245ms)
+✔ speed pads require footprint contact, add thrust and fire once per validated lap (5.41329ms)
+✔ tunnel nose costs speed and both flanking lanes remain passable (5.129952ms)
+✔ forward gate planes require ordered physical crossings and reverse crossings undo gate credit (0.581013ms)
+✔ bridge ramp has a ground-level bypass, ballistic flight, a single apex pulse and an aligned landing reward (12.853142ms)
+✔ intensity changes route decisions and all cuts reward clean runs with or without nitro (851.953655ms)
+✔ branch, pad and airborne saves resume the same fixed steps, including fork decisions (155.810299ms)
+✔ v1 and v2 snapshots migrate lap fraction and velocity onto the widened main circuit (1.752179ms)
+✔ the right-hand road edge projects to the right of the hood and chase cameras (1.796241ms)
+✔ seam mesh and clear junction mouths: sky-link (59.927383ms)
+✔ seam mesh and clear junction mouths: inside-cut (69.531962ms)
+✔ seam mesh and clear junction mouths: cargo-alley (77.493002ms)
+ℹ tests 68
+ℹ suites 0
+ℹ pass 68
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8630.430883

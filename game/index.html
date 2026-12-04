@@ -3,64 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101722">
-<title>Racing — Nitro Fury</title>
+<meta name="theme-color" content="#0a111b">
+<meta name="description" content="Nitro Fury — ห้องผลิตรายการแข่งรถ AI สามสนาม พร้อมรีเพลย์ ไฮไลต์ และวิดีโอแนวนอนกับแนวตั้ง">
+<title>Nitro Fury — ห้องผลิตรายการแข่งรถ AI</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
 <main class="shell">
- <section class="stage" aria-label="สนามแข่ง">
-  <div class="canvas-frame"><canvas id="game" width="1920" height="1080" tabindex="0" aria-label="Nitro Fury racing simulation, automatic and manual driving"></canvas></div>
-  <div class="audio-unlock"><button id="unlock-audio" type="button">เปิดเสียงสด</button></div>
-  <audio id="live-audio" playsinline></audio>
-  <p class="error" id="error-message" hidden></p>
+ <section class="stage" aria-label="สนามแข่งและพรีวิวรายการ">
+  <header class="stage-header"><div><span class="brand-mark">NF</span><strong>NITRO FURY</strong><span class="badge">AI RACING STUDIO</span></div><span id="race-label">Neon Rush · SEED 3</span></header>
+  <div class="screens">
+   <div class="master-monitor"><div class="monitor-title"><span>มาสเตอร์ 1920 × 1080</span><span id="shot-reason">ผู้กำกับอัตโนมัติ</span></div><div class="canvas-frame"><canvas id="game" width="1920" height="1080" tabindex="0" aria-label="ภาพการแข่งขันรถ AI สำหรับบันทึกแนวนอน"></canvas></div><div class="stage-footer"><span>รถทุกคันขับด้วย AI · Space พัก · V เปลี่ยนกล้อง</span><button id="unlock-audio" type="button">เปิดเสียงสด</button></div></div>
+   <section class="portrait-panel" id="portrait-panel" aria-label="พรีวิวคลิปแนวตั้ง" hidden><div class="monitor-title">คลิป 1080 × 1920</div><div class="portrait-frame"><canvas id="portrait-output" width="1080" height="1920" aria-label="ภาพคลิปแนวตั้ง"></canvas><div class="safe-guide" aria-hidden="true"><span>พื้นที่ปลอดภัยสำหรับชื่อและคำบรรยาย</span></div></div><p>เส้นไกด์แสดงเฉพาะพรีวิว</p></section>
+  </div>
+  <div class="replay-strip" id="replay-controls" hidden><button id="return-result" type="button">กลับไปผลเรซ</button><label for="replay-time">ย้อนหลัง</label><input id="replay-time" type="range" min="0" max="0" step="0.008333333333333333" value="0"><output id="replay-position">00:00.000</output></div>
+  <p class="error" id="error-message" hidden></p><audio id="live-audio" playsinline></audio>
  </section>
- <aside id="controls" aria-label="ตั้งค่าเกม">
-  <header class="head">
-   <div class="eyebrow"><span class="live-dot"></span> RACING SIMULATION</div>
-   <h1>NITRO<span> FURY</span></h1>
-   <p>NEON RUSH <span>·</span> PHASE 02 <span>·</span> 16:9 <span>·</span> v0.3.2</p>
-  </header>
-  <section class="readouts">
-   <div><small>สถานะ</small><strong id="mode-status">พร้อมออกตัว</strong></div>
-   <div><small>ความเร็ว</small><strong id="speed-value">0 km/h</strong></div>
-   <div><small>เวลา</small><strong id="lap-value">00:00.000</strong></div>
-   <div><small>เฟรมเรต</small><strong id="fps-value">—</strong></div>
-  </section>
+ <aside id="controls" aria-label="ห้องควบคุมผู้ผลิตรายการ">
+  <header class="head"><div class="eyebrow">ห้องควบคุมผู้ผลิต <span id="version-label">v0.4.0</span></div><h1>สร้างเรื่องราว<br><span>จากทุกโค้ง</span></h1><p>ตั้งเรซ · ค้นหาช็อต · ถ่ายซ้ำ</p></header>
+  <section class="readouts"><div><small>สถานะ</small><strong id="mode-status">พร้อม</strong></div><div><small>รถในช็อต</small><strong id="speed-value">0 km/h</strong></div><div><small>เวลาเรซ</small><strong id="lap-value">00:00.000</strong></div><div><small>เฟรมเรต</small><strong id="fps-value">—</strong></div></section>
+  <nav class="tabs" aria-label="แผงผู้ผลิต"><button role="tab" aria-selected="true" data-panel="panel-episode" type="button">จัดรายการ</button><button role="tab" aria-selected="false" data-panel="panel-camera" type="button">ภาพ / เสียง</button><button role="tab" aria-selected="false" data-panel="panel-export" type="button">ไฮไลต์ / คลิป</button></nav>
   <div class="control-scroll">
-   <section class="group">
-    <h2>การแข่งขัน</h2>
-    <div class="actions"><button class="primary" id="start" type="button">เริ่มทดสอบ</button><button id="restart" type="button">เริ่มใหม่</button></div>
-    <div class="field"><label for="pause">หยุดเวลา</label><button class="toggle" id="pause" type="button" aria-pressed="true">เปิด</button></div>
-    <div class="field"><label for="laps">จำนวนรอบ</label><input type="number" id="laps" min="1" max="5" step="1" value="1"></div>
-    <div class="field"><label for="racers">จำนวนรถรวม</label><input type="number" id="racers" min="1" max="8" step="1" value="6"></div>
-    <div class="field"><label for="speed">ความเร็วเวลา</label><input type="number" id="speed" min=".25" max="2" step=".25" value="1"></div>
+   <section class="tab-panel" id="panel-episode">
+    <div class="group"><h2>ตั้งรายการ</h2><div class="field"><label for="format">ประเภทตอน</label><select id="format"></select></div><div class="field"><label for="raceNumber">หมายเลขรายการ</label><input id="raceNumber" type="number" min="1" max="999999" value="1"></div><div class="field"><label for="track">สนาม</label><select id="track"></select></div><div class="field seed-field"><label for="seed">Seed ของเรซ</label><input id="seed" type="number" min="0" max="4294967295" value="3"></div><div class="actions"><button id="random-race" type="button">สุ่มเรซใหม่</button><button id="restart" type="button">ถ่ายเรซเดิมอีกครั้ง</button></div><p class="hint">Seed เดิม + กติกาเดิม + รุ่นเดิม = เรซเดิม เปลี่ยนกล้องหรือคุณภาพภาพได้</p></div>
+    <div class="group"><h2>นักแข่ง <span class="section-note">ชื่อ · หมายเลข · สไตล์</span></h2><div class="field"><label for="racers">จำนวนรถ</label><input id="racers" type="number" min="1" max="8" value="6"></div><div class="roster" id="roster"></div></div>
+    <div class="group"><h2>กติกาเดียวกันทุกคัน</h2><div class="field"><label for="laps">จำนวนรอบ</label><input id="laps" type="number" min="1" max="5" value="1"></div><div class="field"><label for="intensity">ความดุดัน (%)</label><input id="intensity" type="number" min="35" max="100" value="70"></div><div class="field"><label for="drift">อนุญาตดริฟต์</label><button class="toggle" id="drift" type="button" aria-pressed="true">เปิด</button></div><div class="field"><label for="nitro">อนุญาตบูสต์</label><button class="toggle" id="nitro" type="button" aria-pressed="true">เปิด</button></div><div class="field"><label for="technique">เทคนิคบูสต์</label><select id="technique"></select></div><div class="field"><label for="speed">ความเร็วเวลา</label><input id="speed" type="number" min=".25" max="2" step=".25" value="1"></div></div>
+    <div class="group"><h2>ผลและความต่อเนื่อง</h2><p id="episode-state" class="hint">เลือกกติกาและนักแข่ง แล้วสร้างรายการ</p><div class="actions"><button id="create-episode" type="button">สร้างรายการ</button><button id="next-heat" type="button">ไปเที่ยว / สนามถัดไป</button></div><div id="standings"></div><div class="actions"><button id="episode-export" type="button">ส่งออกผลรายการ</button><button id="resume-episode" type="button">ทำรายการที่ค้างต่อ</button></div></div>
+    <div class="group"><h2>ทางลัดคุ้มไหม</h2><label class="stacked" for="shortcut">เส้นทางที่ต้องการเปรียบเทียบ<select id="shortcut"></select></label><button id="compare-shortcut" type="button" class="wide-button">ทดสอบทางหลัก / ทางลัด</button><p class="hint">เริ่มจากรถสถานะเดียวกัน วัดถึงหลังจุดรวม 35 เมตร พร้อมลองกรณีมีรถขวาง</p><div id="shortcut-results"></div></div>
    </section>
-   <section class="group">
-    <h2>รถและบอท</h2>
-    <div class="field"><label for="autoDrive">ขับอัตโนมัติ</label><button class="toggle" id="autoDrive" type="button" aria-pressed="true">เปิด</button></div>
-    <div class="field"><label for="intensity">ความดุดัน (%)</label><input id="intensity" type="number" min="35" max="100" step="5" value="86"></div>
-    <div class="field"><label for="drift">อนุญาตดริฟต์</label><button class="toggle" id="drift" type="button" aria-pressed="true">เปิด</button></div>
-    <div class="field"><label for="nitro">อนุญาตบูสต์</label><button class="toggle" id="nitro" type="button" aria-pressed="true">เปิด</button></div>
-    <div class="field"><label for="technique">เทคนิคบูสต์</label><select id="technique"><option value="auto">เลือกตามสนาม</option><option value="ww">เน้น WW</option><option value="cww">เน้น CWW</option><option value="wcw">เน้น WCW</option></select></div>
+   <section class="tab-panel" id="panel-camera" hidden>
+    <div class="group"><h2>กำกับภาพ</h2><div class="field"><label for="camera">มุมกล้อง</label><select id="camera"></select></div><div class="field"><label for="focus">ล็อกรถหลัก</label><select id="focus"></select></div><div class="field"><label for="focusPair">ล็อกรถคู่</label><select id="focusPair"></select></div><p class="hint">ผู้กำกับถือช็อตให้เห็นทั้งการตัดสินใจและผลหลังโค้ง รวมคู่ชิงอันดับท้ายขบวน</p><div class="field"><label for="quality">คุณภาพภาพ</label><select id="quality"></select></div><div class="field"><label for="hud">HUD ผู้ชม</label><button id="hud" class="toggle" aria-pressed="true" type="button">เปิด</button></div><p class="hint">ปิด HUD เพื่อได้ภาพสะอาดสำหรับงานตัดต่อ</p><div class="field"><label for="inputHud">ดูอินพุต AI</label><button id="inputHud" class="toggle" aria-pressed="false" type="button">ปิด</button></div><div class="field"><label for="effects">เอฟเฟกต์</label><button id="effects" class="toggle" aria-pressed="true" type="button">เปิด</button></div><div class="field"><label for="portraitPreview">พรีวิวแนวตั้ง</label><button id="portraitPreview" class="toggle" aria-pressed="false" type="button">ปิด</button></div></div>
+    <div class="group"><h2>เสียงรายการ</h2><div class="field"><label for="audioPreset">ชุดเสียง</label><select id="audioPreset"></select></div><div class="field"><label for="volume">เสียงรวม (%)</label><input id="volume" type="number" min="0" max="100" value="80"></div><div class="field"><label for="musicVolume">เพลง (%)</label><input id="musicVolume" type="number" min="0" max="100" value="0"></div><div class="field"><label for="engineVolume">เครื่องยนต์ (%)</label><input id="engineVolume" type="number" min="0" max="100" value="100"></div><div class="field"><label for="fieldVolume">เสียงสนาม (%)</label><input id="fieldVolume" type="number" min="0" max="100" value="80"></div><p class="hint">เสียงตามกล้องและรถที่กำลังถ่ายทอด ชุดพร้อมพากย์ลดเสียงแข่งและปิดเพลง</p></div>
    </section>
-   <section class="group">
-    <h2>กล้องและภาพ</h2>
-    <div class="field"><label for="camera">มุมกล้อง</label><select id="camera"><option value="chase">ไล่ตาม</option><option value="hood">ฝากระโปรง</option><option value="side">ด้านข้าง</option><option value="orbit">โคจร</option></select></div>
-    <div class="field"><label for="quality">รายละเอียดภาพ</label><select id="quality"><option value="low">ประหยัด</option><option value="medium" selected>สมดุล</option><option value="high">สูง</option></select></div>
-    <div class="field"><label for="hud">แสดง HUD</label><button class="toggle" id="hud" type="button" aria-pressed="true">เปิด</button></div>
-    <div class="field"><label for="inputHud">แสดงปุ่มการขับ</label><button class="toggle" id="inputHud" type="button" aria-pressed="true">เปิด</button></div>
-    <div class="field"><label for="effects">เอฟเฟกต์</label><button class="toggle" id="effects" type="button" aria-pressed="true">เปิด</button></div>
-   </section>
-   <section class="group">
-    <h2>เสียง</h2>
-    <div class="field"><label for="volume">ระดับเสียงรวม (%)</label><input id="volume" type="number" min="0" max="100" step="5" value="80"></div>
-    <div class="field"><label for="musicVolume">เพลงประกอบ (%)</label><input id="musicVolume" type="number" min="0" max="100" step="5" value="65"></div>
-    <p class="hint">ปิดขับอัตโนมัติในแผงควบคุมเพื่อเล่นเอง · เร่งอัตโนมัติ · ลูกศร/A,D เลี้ยว · Shift ดริฟต์ · W บูสต์เล็กหรือบูสต์กลางอากาศที่จุดสูงสุด · C/X ไนตรัส · ลูกศรลง/S เบรก · Enter หรือแตะวงแหวนจับจังหวะออกตัว · Space หยุดเวลา · V เปลี่ยนกล้อง</p>
+   <section class="tab-panel" id="panel-export" hidden>
+    <div class="group"><h2>ช็อตที่น่าสนใจ</h2><p class="hint">เลือกช็อตเพื่อย้อนก่อนเหตุการณ์ แล้วกดเริ่มเพื่อดูหรือถ่ายคลิป</p><div id="highlights"></div><div class="actions"><button id="timeline-export" type="button">ส่งออกเวลา JSON</button><button id="replay-export" type="button">ส่งออกรีเพลย์</button></div></div>
+    <div class="group"><h2>ถ่ายคลิปพร้อมเสียง</h2><p class="hint">มาสเตอร์ 1920 × 1080 สำหรับ YouTube พร้อมคลิป 1080 × 1920 สำหรับ TikTok / Shorts จากเรซเดียวกัน</p><div class="field"><label for="recordPortrait">บันทึกแนวตั้งด้วย</label><button id="recordPortrait" class="toggle" aria-pressed="true" type="button">เปิด</button></div><div class="actions"><button id="record-start" class="primary" type="button">ถ่ายคลิปพร้อมเสียง</button><button id="record-stop" type="button" disabled>หยุดบันทึก</button></div><p class="hint">เมื่อใช้ SimVerse ให้กดบันทึกจากตัวโฮสต์ได้ตามเดิม มาสเตอร์คงขนาด 16:9 เสมอ</p><div id="downloads"></div></div>
+    <div class="group"><h2>เซฟและไฟล์งาน</h2><button id="save-export" type="button" class="wide-button">บันทึกเซฟปัจจุบัน</button><label class="file-input" for="import-file">เปิดเซฟ / รีเพลย์ / รายการ<input id="import-file" type="file" accept="application/json,.json"></label><p class="hint">เซฟรุ่นก่อนเปิดที่ Neon Rush รายการที่แข่งจบแล้วจะไม่ถูกนับคะแนนซ้ำ</p></div>
    </section>
   </div>
+  <div class="transport"><p id="producer-message" role="status" aria-live="polite">ตั้งรายการแล้วเริ่มการแข่งขันได้เลย</p><div class="actions"><button id="start" class="primary" type="button">เริ่มการแข่งขัน</button><button id="pause" class="toggle" type="button" aria-pressed="true" aria-label="หยุดเวลา">เปิด</button></div></div>
  </aside>
 </main>
 <script type="module" src="./app.mjs"></script>
-</body></html>
+</body>
+</html>

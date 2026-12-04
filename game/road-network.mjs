@@ -1,4 +1,5 @@
-import {clamp, lerp, wrap, CUTS, mainSpine, cutSpine, mainWidth, roadHeight, SECTORS} from './neon-rush.mjs';
+import {clamp, lerp, wrap, cutSpine} from './neon-rush.mjs';
+import {getTrackDefinition} from './tracks.mjs';
 
 class Road {
   constructor(id, spine, closed, profile) {
@@ -81,15 +82,26 @@ class Road {
 }
 
 export class Track extends Road {
-  constructor() {
-    super('main', mainSpine(), true, (s, length) => ({
-      height:roadHeight(s, length), width:mainWidth(s), grip:s>=2120 && s<2335 ? .94 : 1
+  constructor(trackId='neon-rush') {
+    const definition=getTrackDefinition(trackId);
+    super('main', definition.spine(), true, (s, length) => ({
+      height:definition.height(s, length), width:definition.width(s), grip:definition.grip(s)
     }));
-    this.branches = CUTS.map(cut => {
-      const road = new Road(cut.id, cutSpine(this, cut), false, (s, len) => ({
+    this.trackId=definition.id;this.version=definition.version;this.name=definition.name;this.title=definition.title;this.surface=definition.surface??'asphalt';
+    this.sectors=definition.sectors.map(s=>({...s,end:Math.min(s.end,this.length)}));
+    this.pads=definition.pads;this.island=definition.island;this.jump=definition.jump;
+    this.environment=definition.environment;this.cameras=definition.cameras;this.landmarks=definition.landmarks;
+    this.branches = definition.cuts.map(cut => {
+      const spine=cutSpine(this,cut);
+      if(cut.weave){
+        const a=spine[0],b=spine.at(-1),distance=Math.hypot(b.x-a.x,b.z-a.z),rx=(b.z-a.z)/distance,rz=-(b.x-a.x)/distance;
+        for(let i=0;i<spine.length;i++){const t=i/(spine.length-1),offset=cut.weave*Math.sin(Math.PI*t)**2*Math.sin(2*Math.PI*t);spine[i].x+=rx*offset;spine[i].z+=rz*offset;}
+      }
+      const road = new Road(cut.id, spine, false, (s, len) => ({
         height:this.at(lerp(cut.entry, cut.exit, s/len)).height, width:cut.width, grip:cut.grip
       }));
       Object.assign(road, cut);
+      road.surface=cut.surface??'asphalt';
       // At a fork, both overlapping surfaces report the same race station.
       // Across the isolated middle, interpolate between the two junctions.
       let lastStation=cut.entry;
@@ -111,9 +123,13 @@ export class Track extends Road {
     this.roads = [this, ...this.branches];
     this.byId = new Map(this.roads.map(road => [road.id, road]));
     // Gates stand on shared tarmac, clear of the mouths of every cut.
-    this.gates = [...SECTORS.slice(1).map(sector => sector.start), this.length];
+    this.gates = [...this.sectors.slice(1).map(sector => sector.start), this.length];
     this.gateFrames=this.gates.map(s=>this.at(s));
+    this.respawns=this.gates.slice(0,-1).map((s,id)=>({id,roadId:'main',station:s+12,offset:0}));
   }
+  sectorAt(s){const station=(s%this.length+this.length)%this.length;return this.sectors.find(sector=>station<sector.end)??this.sectors[0];}
+  islandWidth(s){const i=this.island;return i?i.halfWidth*clamp(Math.min(s-i.start,i.end-s)/i.taper,0,1):0;}
+  rampProfile(s,offset){const j=this.jump;if(!j||s<j.start||s>j.end)return 0;return j.height*clamp((j.halfWidth-Math.abs(offset-j.offset))/.7,0,1)*((s-j.start)/(j.end-j.start))**2;}
   connect(road, direction) {
     // Walk out from each physical junction. Stop at the first gap between the ribbons.
     // A later crossing or the other arm of a hairpin can never become a portal.

@@ -1,0 +1,75 @@
+{
+  "schema": "nitro-fury.replay-stress.v1",
+  "gameVersion": "0.4.0",
+  "aiPolicyVersion": "identity-3",
+  "trackId": "neon-rush",
+  "trackVersion": 2,
+  "seed": 307,
+  "cars": 8,
+  "rules": {
+    "laps": 5,
+    "intensity": 0.86,
+    "drift": true,
+    "boost": true,
+    "technique": "auto"
+  },
+  "physicsHz": 120,
+  "duration": 395.2666666664715,
+  "finished": 8,
+  "checkpoints": 199,
+  "events": 1589,
+  "telemetryRecords": 1377,
+  "prettyJsonBytes": 11415293,
+  "maxImportBytes": 33554432,
+  "exactFinalState": true,
+  "exactEventTimeline": true,
+  "maximumFinishTickDifference": 0,
+  "environment": {
+    "platform": "linux",
+    "arch": "x64",
+    "node": "v24.22.3",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C"
+  },
+  "results": [
+    {
+      "name": "COBALT",
+      "seconds": 377.883333333154,
+      "tick": 45346
+    },
+    {
+      "name": "PHANTOM",
+      "seconds": 383.9749999998151,
+      "tick": 46077
+    },
+    {
+      "name": "MINT",
+      "seconds": 384.17499999981493,
+      "tick": 46101
+    },
+    {
+      "name": "FROST",
+      "seconds": 385.99166666647994,
+      "tick": 46319
+    },
+    {
+      "name": "VENOM",
+      "seconds": 389.99999999980963,
+      "tick": 46800
+    },
+    {
+      "name": "GOLDEN",
+      "seconds": 393.40833333313986,
+      "tick": 47209
+    },
+    {
+      "name": "CRIMSON",
+      "seconds": 394.1333333331392,
+      "tick": 47296
+    },
+    {
+      "name": "EMBER",
+      "seconds": 395.2666666664715,
+      "tick": 47432
+    }
+  ]
+}

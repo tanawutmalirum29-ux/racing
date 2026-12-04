@@ -1,0 +1,915 @@
+{
+  "gameVersion": "0.4.0",
+  "aiPolicyVersion": "identity-3",
+  "runtimeCommit": "7527ce21547b31085f32537dacf128d3d4bd5ac2",
+  "runtimeTree": "3362b80781910bf6dd923dd9ab96182eee7869a6",
+  "baselineCommit": "66661c6d687cb83a4c4b427384201dbea5dc8a78",
+  "workflow": {
+    "runId": 47244539998,
+    "number": 91,
+    "event": "push",
+    "conclusion": "success",
+    "completedBangkok": "2026-12-04T08:44:36+07:00",
+    "url": "https://github.com/tanawutmalirum29-ux/racing/actions/runs/47244539998",
+    "jobs": {
+      "verify": {
+        "id": 144744271016,
+        "conclusion": "success"
+      },
+      "original-reference": {
+        "id": 144744270740,
+        "conclusion": "success"
+      }
+    }
+  },
+  "artifacts": {
+    "production": {
+      "id": 15794033023,
+      "bytes": 114049768,
+      "sha256": "ffc5cf7a9ccf464142d62745e88fd833cf0a585e0fc96782d21669b1fc667330"
+    },
+    "original": {
+      "id": 15793401950,
+      "bytes": 21530426,
+      "sha256": "b84dadc161b5e49cad1b4a55cac8e34ca5580838c6a12880356948a788440163"
+    }
+  },
+  "environment": {
+    "os": "linux 7.0.0-1018-aws",
+    "cpu": "Intel(R) Xeon(R) 6975P-C",
+    "logicalCPUs": 4,
+    "memoryGB": 15.333553314208984,
+    "node": "v22.23.5",
+    "renderer": "SwiftShader software WebGL 2, not a physical mobile GPU"
+  },
+  "browserChecks": {
+    "passed": 20,
+    "failed": 0,
+    "checks": [
+      {
+        "name": "All-AI producer startup and SimVerse registration",
+        "seed": 3,
+        "pass": true
+      },
+      {
+        "name": "Camera, quality and prepareRestart preserve seeded physics and shared capture audio",
+        "pass": true
+      },
+      {
+        "name": "Portrait and landscape devices keep a fixed 1920x1080 SimVerse master",
+        "pass": true
+      },
+      {
+        "name": "Duel UI selects exactly two styles and creates an episode",
+        "pass": true
+      },
+      {
+        "name": "Live recording survives new episode setup, countdown, all-AI launch, driving and pause",
+        "pass": true
+      },
+      {
+        "name": "Finished cars coast beyond the line with shared presentation poses and unchanged finish ticks",
+        "separationMetres": 5.168453951404379,
+        "pass": true
+      },
+      {
+        "name": "Complete live producer race records both orientations and matches every reference finish tick",
+        "files": [
+          "live-seed3-landscape.webm",
+          "live-seed3-landscape-recording-map.json",
+          "live-seed3-portrait.webm",
+          "live-seed3-portrait-recording-map.json"
+        ],
+        "pass": true
+      },
+      {
+        "name": "Legacy v5 save migrates to Neon Rush and resumes without resetting",
+        "pass": true
+      },
+      {
+        "name": "Open completed save and discover events from every racer",
+        "events": 271,
+        "highlights": 60,
+        "pass": true
+      },
+      {
+        "name": "Reopening a completed replay does not add episode points",
+        "pass": true
+      },
+      {
+        "name": "Highlight starts before the event and locks its actual pair",
+        "shot": "แซงบนถนน",
+        "cars": [
+          1,
+          3
+        ],
+        "start": 7.666666666666702,
+        "pass": true
+      },
+      {
+        "name": "Saved replay restores the selected camera pair",
+        "pass": true
+      },
+      {
+        "name": "Returning to results closes recording and preserves its actual time coverage",
+        "pass": true
+      },
+      {
+        "name": "Browser replay seek reproduces all finish times within one 120Hz tick",
+        "pass": true
+      },
+      {
+        "name": "Playable junction landscape + portrait recordings with shared audio",
+        "files": [
+          "sample-junction-landscape.webm",
+          "sample-junction-landscape-recording-map.json",
+          "sample-junction-portrait.webm",
+          "sample-junction-portrait-recording-map.json"
+        ],
+        "pass": true
+      },
+      {
+        "name": "Playable overtake landscape + portrait recordings with shared audio",
+        "files": [
+          "sample-overtake-landscape.webm",
+          "sample-overtake-landscape-recording-map.json",
+          "sample-overtake-portrait.webm",
+          "sample-overtake-portrait-recording-map.json"
+        ],
+        "pass": true
+      },
+      {
+        "name": "Playable finish landscape + portrait recordings with shared audio",
+        "files": [
+          "sample-finish-landscape.webm",
+          "sample-finish-landscape-recording-map.json",
+          "sample-finish-portrait.webm",
+          "sample-finish-portrait-recording-map.json"
+        ],
+        "pass": true
+      },
+      {
+        "name": "Sustained eight-car frame timing and frame-drop estimates at every quality",
+        "pass": true
+      },
+      {
+        "name": "Presentation and eight-car audio probes",
+        "pass": true
+      },
+      {
+        "name": "No browser runtime or media range errors; recordings support forward and backward seeking",
+        "pass": true
+      }
+    ],
+    "transientAbortedMediaRequests": 5,
+    "note": "All retained aborted media requests are ERR_ABORTED during playback/seek; no browser runtime/media-range errors in the final gate."
+  },
+  "liveRace": {
+    "seed": 3,
+    "files": [
+      "live-seed3-landscape.webm",
+      "live-seed3-landscape-recording-map.json",
+      "live-seed3-portrait.webm",
+      "live-seed3-portrait-recording-map.json"
+    ],
+    "finishTimes": [
+      {
+        "name": "VENOM",
+        "time": 76.15000000000667
+      },
+      {
+        "name": "PHANTOM",
+        "time": 78.30833333334172
+      },
+      {
+        "name": "FROST",
+        "time": 81.95000000001129
+      },
+      {
+        "name": "COBALT",
+        "time": 83.83333333334612
+      },
+      {
+        "name": "GOLDEN",
+        "time": 84.49166666667998
+      },
+      {
+        "name": "CRIMSON",
+        "time": 84.6000000000134
+      }
+    ],
+    "performance": {
+      "quality": "low",
+      "frame": {
+        "samples": 183,
+        "meanMs": 462.0180327868853,
+        "p95Ms": 516.5999999999913,
+        "maxMs": 516.6999999999971
+      },
+      "render": {
+        "samples": 183,
+        "meanMs": 8.115846994535264,
+        "p95Ms": 16.5,
+        "maxMs": 28.89999999999418
+      },
+      "clock": {
+        "wallSeconds": 84.94100000000009,
+        "acceptedWallSeconds": 84.94100000000009,
+        "droppedWallSeconds": 0,
+        "simulationSeconds": 84.6000000000134,
+        "remainderSeconds": 0,
+        "maxFrameWallSeconds": 2
+      },
+      "over33ms": 183,
+      "over50ms": 183,
+      "estimatedMissed60HzFrames": 4890,
+      "renderer": {
+        "vendor": "Google Inc. (Google)",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)"
+      },
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/140.0.7339.16 Safari/537.36"
+    }
+  },
+  "finishPresentation": {
+    "version": "shared-physics-1",
+    "separationMetres": 5.168453951404379,
+    "entries": [
+      {
+        "id": 0,
+        "name": "CRIMSON",
+        "number": 11,
+        "finishRunout": true,
+        "x": -169.59399437505832,
+        "y": 0.5205627024346384,
+        "z": -256.51236761546846,
+        "speed": 49.23158475661038,
+        "finishTime": 84.6000000000134
+      },
+      {
+        "id": 1,
+        "name": "COBALT",
+        "number": 22,
+        "finishRunout": true,
+        "x": -131.9613691208267,
+        "y": 0.5714839600763931,
+        "z": -254.9363067386645,
+        "speed": 47.89865514372368,
+        "finishTime": 83.83333333334612
+      },
+      {
+        "id": 2,
+        "name": "VENOM",
+        "number": 33,
+        "finishRunout": true,
+        "x": -27.22464303103952,
+        "y": 0.8176826912180861,
+        "z": -255.99221233592775,
+        "speed": 0.03851894321440557,
+        "finishTime": 76.15000000000667
+      },
+      {
+        "id": 3,
+        "name": "PHANTOM",
+        "number": 44,
+        "finishRunout": true,
+        "x": -17.502468895528636,
+        "y": 1.1198511789448435,
+        "z": -256.213094361297,
+        "speed": 0.06306288734041376,
+        "finishTime": 78.30833333334172
+      },
+      {
+        "id": 4,
+        "name": "GOLDEN",
+        "number": 55,
+        "finishRunout": true,
+        "x": -164.42742284634838,
+        "y": 0.5277196728071125,
+        "z": -256.3728868407667,
+        "speed": 49.55515421413049,
+        "finishTime": 84.49166666667998
+      },
+      {
+        "id": 5,
+        "name": "FROST",
+        "number": 66,
+        "finishRunout": true,
+        "x": -58.87646817413798,
+        "y": 0.6450672133113541,
+        "z": -252.557726775268,
+        "speed": 27.9889306615376,
+        "finishTime": 81.95000000001129
+      }
+    ]
+  },
+  "recordedFiles": [
+    {
+      "file": "sample-finish-landscape.webm",
+      "portableFile": "sample-finish-landscape.mp4",
+      "width": 1920,
+      "height": 1080,
+      "packetDurationSeconds": 9.501000000000001,
+      "browserDurationSeconds": 9.44118,
+      "avStartDifferenceSeconds": 0.019,
+      "avEndDifferenceSeconds": 0.6550000000000011,
+      "endToleranceSeconds": 1.25,
+      "clippedSamples": 0,
+      "peakDBFS": -10.355083004084262,
+      "rmsDBFS": -27.281114143970875,
+      "seekChecks": 3,
+      "finalRaceTime": 84.6000000000134,
+      "expectedClock": "01:24.600",
+      "decodedMinimumGlyphAgreement": 0.996995080910474,
+      "rawMinimumGlyphAgreement": 0.999417365467279,
+      "captureConfirmed": true,
+      "recordingMap": "sample-finish-landscape-recording-map.json",
+      "mapValidated": true,
+      "verified": true
+    },
+    {
+      "file": "sample-finish-portrait.webm",
+      "portableFile": "sample-finish-portrait.mp4",
+      "width": 1080,
+      "height": 1920,
+      "packetDurationSeconds": 9.509,
+      "browserDurationSeconds": 9.449236,
+      "avStartDifferenceSeconds": 0.03,
+      "avEndDifferenceSeconds": 0.625,
+      "endToleranceSeconds": 1.25,
+      "clippedSamples": 0,
+      "peakDBFS": -10.355670564428232,
+      "rmsDBFS": -27.30260457783283,
+      "seekChecks": 3,
+      "finalRaceTime": 84.6000000000134,
+      "expectedClock": "01:24.600",
+      "decodedMinimumGlyphAgreement": 0.9967575496855069,
+      "rawMinimumGlyphAgreement": 0.9987634743942267,
+      "captureConfirmed": true,
+      "recordingMap": "sample-finish-portrait-recording-map.json",
+      "mapValidated": true,
+      "verified": true
+    },
+    {
+      "file": "sample-junction-landscape.webm",
+      "portableFile": "sample-junction-landscape.mp4",
+      "width": 1920,
+      "height": 1080,
+      "packetDurationSeconds": 19.45,
+      "browserDurationSeconds": 19.390435,
+      "avStartDifferenceSeconds": 0.01,
+      "avEndDifferenceSeconds": 0.5990000000000002,
+      "endToleranceSeconds": 1.25,
+      "clippedSamples": 0,
+      "peakDBFS": -7.355457725022307,
+      "rmsDBFS": -24.002613791102153,
+      "seekChecks": 3,
+      "finalRaceTime": 23.266666666665987,
+      "expectedClock": "00:23.267",
+      "decodedMinimumGlyphAgreement": 0.9983660167428812,
+      "rawMinimumGlyphAgreement": 0.9993959643122745,
+      "captureConfirmed": true,
+      "recordingMap": "sample-junction-landscape-recording-map.json",
+      "mapValidated": true,
+      "verified": true
+    },
+    {
+      "file": "sample-junction-portrait.webm",
+      "portableFile": "sample-junction-portrait.mp4",
+      "width": 1080,
+      "height": 1920,
+      "packetDurationSeconds": 19.447,
+      "browserDurationSeconds": 19.387201,
+      "avStartDifferenceSeconds": 0.007,
+      "avEndDifferenceSeconds": 0.7029999999999994,
+      "endToleranceSeconds": 1.25,
+      "clippedSamples": 0,
+      "peakDBFS": -7.355457725022307,
+      "rmsDBFS": -24.002613791102153,
+      "seekChecks": 3,
+      "finalRaceTime": 23.266666666665987,
+      "expectedClock": "00:23.267",
+      "decodedMinimumGlyphAgreement": 0.9958542981442691,
+      "rawMinimumGlyphAgreement": 0.9987197540567283,
+      "captureConfirmed": true,
+      "recordingMap": "sample-junction-portrait-recording-map.json",
+      "mapValidated": true,
+      "verified": true
+    },
+    {
+      "file": "sample-overtake-landscape.webm",
+      "portableFile": "sample-overtake-landscape.mp4",
+      "width": 1920,
+      "height": 1080,
+      "packetDurationSeconds": 27.750999999999998,
+      "browserDurationSeconds": 27.691134,
+      "avStartDifferenceSeconds": 0.022,
+      "avEndDifferenceSeconds": 0.7769999999999975,
+      "endToleranceSeconds": 1.25,
+      "clippedSamples": 0,
+      "peakDBFS": -6.972833283710801,
+      "rmsDBFS": -22.789168717835288,
+      "seekChecks": 3,
+      "finalRaceTime": 42.599999999998225,
+      "expectedClock": "00:42.600",
+      "decodedMinimumGlyphAgreement": 0.9979462737096021,
+      "rawMinimumGlyphAgreement": 0.9991403419369518,
+      "captureConfirmed": true,
+      "recordingMap": "sample-overtake-landscape-recording-map.json",
+      "mapValidated": true,
+      "verified": true
+    },
+    {
+      "file": "sample-overtake-portrait.webm",
+      "portableFile": "sample-overtake-portrait.mp4",
+      "width": 1080,
+      "height": 1920,
+      "packetDurationSeconds": 27.75,
+      "browserDurationSeconds": 27.690009,
+      "avStartDifferenceSeconds": 0.02,
+      "avEndDifferenceSeconds": 0.777000000000001,
+      "endToleranceSeconds": 1.25,
+      "clippedSamples": 0,
+      "peakDBFS": -6.972833283710801,
+      "rmsDBFS": -22.789168717835288,
+      "seekChecks": 3,
+      "finalRaceTime": 42.599999999998225,
+      "expectedClock": "00:42.600",
+      "decodedMinimumGlyphAgreement": 0.9954343919023924,
+      "rawMinimumGlyphAgreement": 0.9987390066403651,
+      "captureConfirmed": true,
+      "recordingMap": "sample-overtake-portrait-recording-map.json",
+      "mapValidated": true,
+      "verified": true
+    },
+    {
+      "file": "live-seed3-landscape.webm",
+      "portableFile": "live-seed3-landscape.mp4",
+      "width": 1920,
+      "height": 1080,
+      "packetDurationSeconds": 107.559,
+      "browserDurationSeconds": 107.499343,
+      "avStartDifferenceSeconds": 0.018,
+      "avEndDifferenceSeconds": 0.5789999999999935,
+      "endToleranceSeconds": 1.25,
+      "clippedSamples": 0,
+      "peakDBFS": -6.692492166621827,
+      "rmsDBFS": -22.569873471650975,
+      "seekChecks": 3,
+      "finalRaceTime": 84.6000000000134,
+      "expectedClock": "01:24.600",
+      "decodedMinimumGlyphAgreement": 0.9983418955075158,
+      "rawMinimumGlyphAgreement": 0.999417365467279,
+      "captureConfirmed": true,
+      "recordingMap": "live-seed3-landscape-recording-map.json",
+      "mapValidated": true,
+      "verified": true
+    },
+    {
+      "file": "live-seed3-portrait.webm",
+      "portableFile": "live-seed3-portrait.mp4",
+      "width": 1080,
+      "height": 1920,
+      "packetDurationSeconds": 107.566,
+      "browserDurationSeconds": 107.506992,
+      "avStartDifferenceSeconds": 0.028,
+      "avEndDifferenceSeconds": 0.578000000000003,
+      "endToleranceSeconds": 1.25,
+      "clippedSamples": 0,
+      "peakDBFS": -6.453805675579282,
+      "rmsDBFS": -22.567498322969605,
+      "seekChecks": 3,
+      "finalRaceTime": 84.6000000000134,
+      "expectedClock": "01:24.600",
+      "decodedMinimumGlyphAgreement": 0.9947496554005035,
+      "rawMinimumGlyphAgreement": 0.9987634743942267,
+      "captureConfirmed": true,
+      "recordingMap": "live-seed3-portrait-recording-map.json",
+      "mapValidated": true,
+      "verified": true
+    }
+  ],
+  "postproduction": {
+    "source": "sample-junction-landscape.webm",
+    "output": "sample-junction-postproduction-1080x1920.mp4",
+    "layout": "wide",
+    "keepsBothRoutes": true,
+    "timeline": "sample-timeline.json",
+    "shotId": "shot-11",
+    "recordingMap": "sample-junction-landscape-recording-map.json",
+    "export": {
+      "file": "artifacts/sample-junction-postproduction-1080x1920.mp4",
+      "width": 1080,
+      "height": 1920,
+      "video": "h264",
+      "audio": "aac",
+      "duration": 19.45,
+      "layout": "wide",
+      "sourceStart": 0.0,
+      "sourceEnd": 19.45,
+      "sourceTiming": {
+        "seconds": 19.45,
+        "source": "packet-timestamps",
+        "start": 0.0,
+        "end": 19.45,
+        "streams": [
+          {
+            "index": 0,
+            "codecType": "video",
+            "start": 0.0,
+            "end": 18.851,
+            "packets": 44,
+            "lastPacketTimestamp": 18.808,
+            "lastPacketDuration": 0.043,
+            "lastPacketDurationKnown": true,
+            "endIncludesPacketDuration": true,
+            "packetsWithoutDuration": 6
+          },
+          {
+            "index": 1,
+            "codecType": "audio",
+            "start": 0.01,
+            "end": 19.45,
+            "packets": 324,
+            "lastPacketTimestamp": 19.39,
+            "lastPacketDuration": 0.06,
+            "lastPacketDurationKnown": true,
+            "endIncludesPacketDuration": true,
+            "packetsWithoutDuration": 0
+          }
+        ]
+      },
+      "timeMapping": {
+        "method": "recorded-frame-interpolation",
+        "start": 0.0,
+        "end": 19.45,
+        "requestedRaceStart": 10.233333333333222,
+        "requestedRaceEnd": 23.266666666666215,
+        "raceStart": 10.233333333333393,
+        "raceEnd": 23.266666666665987,
+        "coveredRaceStart": 10.233333333333393,
+        "coveredRaceEnd": 23.266666666665987,
+        "startPlateauSkippedSeconds": 0,
+        "endHoldSeconds": 4.787299999999988
+      },
+      "recordingMap": "artifacts/sample-junction-landscape-recording-map.json"
+    }
+  },
+  "eightCarPerformance": [
+    {
+      "quality": "low",
+      "seed": 91,
+      "trackId": "neon-rush",
+      "wallSeconds": 8.035,
+      "simulationStart": 15,
+      "simulationEnd": 22.74999999999935,
+      "frame": {
+        "samples": 22,
+        "meanMs": 352.4909090909086,
+        "p95Ms": 483.29999999998836,
+        "maxMs": 616.7000000000116
+      },
+      "render": {
+        "samples": 22,
+        "meanMs": 4.672727272729389,
+        "p95Ms": 7,
+        "maxMs": 14
+      },
+      "clock": {
+        "wallSeconds": 7.754799999999988,
+        "acceptedWallSeconds": 7.754799999999988,
+        "droppedWallSeconds": 0,
+        "simulationSeconds": 7.750000000000175,
+        "remainderSeconds": 0,
+        "maxFrameWallSeconds": 2
+      },
+      "over33ms": 22,
+      "over50ms": 21,
+      "estimatedMissed60HzFrames": 443,
+      "renderer": {
+        "vendor": "Google Inc. (Google)",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)"
+      },
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/140.0.7339.16 Safari/537.36"
+    },
+    {
+      "quality": "medium",
+      "seed": 91,
+      "trackId": "neon-rush",
+      "wallSeconds": 8.055,
+      "simulationStart": 15,
+      "simulationEnd": 22.741666666666017,
+      "frame": {
+        "samples": 16,
+        "meanMs": 483.88750000000437,
+        "p95Ms": 783.2999999999884,
+        "maxMs": 850
+      },
+      "render": {
+        "samples": 16,
+        "meanMs": 4.818749999991269,
+        "p95Ms": 7.599999999976717,
+        "maxMs": 8
+      },
+      "clock": {
+        "wallSeconds": 7.742200000000068,
+        "acceptedWallSeconds": 7.742200000000068,
+        "droppedWallSeconds": 0,
+        "simulationSeconds": 7.741666666666841,
+        "remainderSeconds": 0,
+        "maxFrameWallSeconds": 2
+      },
+      "over33ms": 16,
+      "over50ms": 16,
+      "estimatedMissed60HzFrames": 449,
+      "renderer": {
+        "vendor": "Google Inc. (Google)",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)"
+      },
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/140.0.7339.16 Safari/537.36"
+    },
+    {
+      "quality": "high",
+      "seed": 91,
+      "trackId": "neon-rush",
+      "wallSeconds": 8.052,
+      "simulationStart": 15,
+      "simulationEnd": 22.30833333333271,
+      "frame": {
+        "samples": 12,
+        "meanMs": 609.7083333333334,
+        "p95Ms": 833.2999999999884,
+        "maxMs": 900
+      },
+      "render": {
+        "samples": 12,
+        "meanMs": 5.533333333344975,
+        "p95Ms": 8.400000000023283,
+        "maxMs": 9
+      },
+      "clock": {
+        "wallSeconds": 7.3165000000000004,
+        "acceptedWallSeconds": 7.3165000000000004,
+        "droppedWallSeconds": 0,
+        "simulationSeconds": 7.308333333333486,
+        "remainderSeconds": 0,
+        "maxFrameWallSeconds": 2
+      },
+      "over33ms": 12,
+      "over50ms": 12,
+      "estimatedMissed60HzFrames": 427,
+      "renderer": {
+        "vendor": "Google Inc. (Google)",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)"
+      },
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/140.0.7339.16 Safari/537.36"
+    }
+  ],
+  "graphicsSamples": [
+    {
+      "track": "neon-rush",
+      "quality": "low",
+      "width": 960,
+      "height": 540,
+      "seed": 3,
+      "raceTime": 31.999999999998824,
+      "poseUnchanged": true,
+      "glError": 0,
+      "renderedCars": 8,
+      "triangles": 180156,
+      "visibleTriangles": 54177
+    },
+    {
+      "track": "neon-rush",
+      "quality": "medium",
+      "width": 1280,
+      "height": 720,
+      "seed": 3,
+      "raceTime": 31.999999999998824,
+      "poseUnchanged": true,
+      "glError": 0,
+      "renderedCars": 8,
+      "triangles": 223262,
+      "visibleTriangles": 105305
+    },
+    {
+      "track": "neon-rush",
+      "quality": "high",
+      "width": 1920,
+      "height": 1080,
+      "seed": 3,
+      "raceTime": 31.999999999998824,
+      "poseUnchanged": true,
+      "glError": 0,
+      "renderedCars": 8,
+      "triangles": 242838,
+      "visibleTriangles": 126051
+    },
+    {
+      "track": "saltline-speedway",
+      "quality": "low",
+      "width": 960,
+      "height": 540,
+      "seed": 3,
+      "raceTime": 31.999999999998824,
+      "poseUnchanged": true,
+      "glError": 0,
+      "renderedCars": 8,
+      "triangles": 36135,
+      "visibleTriangles": 5322
+    },
+    {
+      "track": "saltline-speedway",
+      "quality": "medium",
+      "width": 1280,
+      "height": 720,
+      "seed": 3,
+      "raceTime": 31.999999999998824,
+      "poseUnchanged": true,
+      "glError": 0,
+      "renderedCars": 8,
+      "triangles": 36207,
+      "visibleTriangles": 16330
+    },
+    {
+      "track": "saltline-speedway",
+      "quality": "high",
+      "width": 1920,
+      "height": 1080,
+      "seed": 3,
+      "raceTime": 31.999999999998824,
+      "poseUnchanged": true,
+      "glError": 0,
+      "renderedCars": 8,
+      "triangles": 36207,
+      "visibleTriangles": 17832
+    },
+    {
+      "track": "terrace-switchback",
+      "quality": "low",
+      "width": 960,
+      "height": 540,
+      "seed": 3,
+      "raceTime": 31.999999999998824,
+      "poseUnchanged": true,
+      "glError": 0,
+      "renderedCars": 8,
+      "triangles": 31224,
+      "visibleTriangles": 16414
+    },
+    {
+      "track": "terrace-switchback",
+      "quality": "medium",
+      "width": 1280,
+      "height": 720,
+      "seed": 3,
+      "raceTime": 31.999999999998824,
+      "poseUnchanged": true,
+      "glError": 0,
+      "renderedCars": 8,
+      "triangles": 33337,
+      "visibleTriangles": 17818
+    },
+    {
+      "track": "terrace-switchback",
+      "quality": "high",
+      "width": 1920,
+      "height": 1080,
+      "seed": 3,
+      "raceTime": 31.999999999998824,
+      "poseUnchanged": true,
+      "glError": 0,
+      "renderedCars": 8,
+      "triangles": 35746,
+      "visibleTriangles": 18868
+    }
+  ],
+  "eightCarAudio": {
+    "file": "presentation/audio-eight-cars.webm",
+    "physicsTicks": 720,
+    "physicsSeconds": 6.000000000000088,
+    "voicesBefore": 8,
+    "voicesAfter": 8,
+    "resetRms": 0,
+    "signal": {
+      "sampleRate": 48000,
+      "channels": 2,
+      "samples": 610560,
+      "seconds": 6.36,
+      "peak": 0.7249153256416321,
+      "peakDBFS": -2.794254372144282,
+      "rmsDBFS": -21.550598809421487,
+      "clippedSamples": 0,
+      "stereoDifferenceRMS": 0.10237393609330724
+    }
+  },
+  "limits": [
+    "Software WebGL rendering on this CI machine is visibly slow; not a physical GPU/mobile performance certification.",
+    "Portable 30 FPS MP4 repeats frames when the source has fewer distinct frames; it does not restore missing motion.",
+    "Packet timing, encoded clock and signal checks passed; listening and perceived pass-by audio/video timing on the target phone/headphones remain unverified.",
+    "SimVerse contract tested using a host stub; capture inside the installed real SimVerse host remains unverified."
+  ],
+  "tests": {
+    "node": {
+      "passed": 129,
+      "failed": 0,
+      "durationSeconds": 13.699205431
+    },
+    "browser": {
+      "passed": 20,
+      "failed": 0
+    },
+    "mediaTools": {
+      "passed": 14,
+      "failed": 0,
+      "durationSeconds": 3.766
+    },
+    "baselineNode": {
+      "passed": 68,
+      "failed": 0,
+      "durationSeconds": 5.993103939
+    },
+    "baselineBrowser": {
+      "status": "passed",
+      "checks": "GPU, hosted controls, lifecycle and snapshots; no individual count printed"
+    },
+    "historicalStories": {
+      "passed": 2,
+      "failed": 0
+    },
+    "logs": [
+      "verify-job.log",
+      "original-job.log"
+    ]
+  },
+  "samePoseComparison": {
+    "frames": 4,
+    "seed": 3,
+    "quality": "medium",
+    "width": 1920,
+    "height": 1080,
+    "raceTimes": [
+      20.00833333333284,
+      30.00833333333227,
+      42.00833333333159,
+      65.00833333333114
+    ],
+    "vehicleStatesIdentical": true,
+    "beforeDirectory": "reference-before",
+    "afterDirectory": "production/reference-after"
+  },
+  "observedMotionLimitation": {
+    "file": "sample-finish-landscape.webm",
+    "previousFrame": {
+      "packetTimeSeconds": 0.859,
+      "depictedRaceTimeSeconds": 81.675
+    },
+    "nextFrame": {
+      "packetTimeSeconds": 3.83,
+      "depictedRaceTimeSeconds": 83.675
+    },
+    "missingIntermediateMotion": true,
+    "meaning": "The CI clips prove workflow, timing coverage and final-frame delivery; they are not a smooth production-quality capture. A 30 FPS transcode cannot recover missing source frames."
+  },
+  "independentDownloadedArtifactReview": {
+    "media": {
+      "report": "media-review/MEDIA-AUDIT.th.md",
+      "data": "media-review/media-audit.json",
+      "nativeFiles": 8,
+      "portableMP4IncludingPostproduction": 9,
+      "allDecodedLastClocksCorrect": true,
+      "allMapsValidated": true,
+      "maximumMapPacketDurationDifferenceSeconds": 0.024
+    },
+    "visual": {
+      "report": "review/VISUAL-REVIEW.th.md",
+      "data": "review/visual-review.json",
+      "requestedSamples": 55,
+      "distinctDecodedFrames": 49,
+      "qualityImages": 9,
+      "samePosePairs": 4,
+      "mobileImageWidths": [
+        360,
+        540
+      ],
+      "resolved": [
+        "finish-pair-overlap",
+        "mirrored-GOLDEN-side-number",
+        "cables-over-selected-bridge-pair",
+        "PAUSED-overlay-in-recorded-shot-starts"
+      ],
+      "limits": [
+        "Static decoded samples do not certify continuous motion on a physical phone.",
+        "Seed 3 sample has no jump event; seed 307 confirms jump/landing data, but jump-versus-flat camera framing through landing remains visually unverified.",
+        "New-track static views do not cover every landmark and camera angle."
+      ]
+    }
+  }
+}

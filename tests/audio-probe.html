@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nitro Fury · ทดสอบเสียง 8 คัน</title>
+<style>
+ :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0b1422;color:#e5edf5}
+ body{max-width:980px;margin:0 auto;padding:32px 20px;line-height:1.65}
+ h1{font-size:28px;margin:0 0 12px}p{color:#b4c6d8}button,a{font:inherit}
+ button{padding:14px 22px;border:0;border-radius:9px;color:#082023;background:#76e5cf;font-weight:700;cursor:pointer}
+ button:disabled{opacity:.55;cursor:wait}button.secondary{background:#283c54;color:#dceaf7}
+ .row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:18px 0}
+ a{display:inline-block;padding:10px 15px;border:1px solid #477a8a;border-radius:8px;color:#a3f3ed;text-decoration:none}
+ progress{width:100%;height:15px;accent-color:#76e5cf}canvas{display:block;width:100%;height:auto;border-radius:10px;background:#102034;margin-top:16px}
+ pre{padding:20px;background:#102034;border:1px solid #294057;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6}
+ audio{width:100%}.pass{color:#82edaf}.fail{color:#ff9c9c}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>ทดสอบเสียงแข่งจริง 8 คัน</h1>
+<p>รันฟิสิกส์ Neon Rush 120 Hz ด้วย seed 3 แล้วบันทึกมิกซ์เสียงที่ส่งให้ SimVerse เป็นเวลา 6 วินาที ผู้ฟังอยู่ข้างสนาม ใช้เสียงแข่งล้วน จากนั้นรีเซ็ตสามครั้งและตรวจช่วงเงียบ 350 มิลลิวินาที หน้านี้ไม่ใช้ WebGL และไม่เปลี่ยนเซฟรายการ</p>
+<div class="row"><button id="start">เริ่มทดสอบเสียง 8 คัน</button><button id="unlock" class="secondary" hidden>เปิดเสียง</button><strong id="status" role="status">พร้อมทดสอบ</strong></div>
+<progress id="progress" max="100" value="0"></progress>
+<canvas id="pack" width="1080" height="330" aria-label="ตำแหน่งและความเร็วของรถระหว่างทดสอบ"></canvas>
+<audio id="live" hidden></audio>
+<section id="output" hidden>
+ <h2>ไฟล์เสียงที่บันทึกจริง</h2>
+ <audio id="playback" controls preload="metadata"></audio>
+ <div class="row"><a id="audio-download">ดาวน์โหลดไฟล์เสียง</a><a id="report-download" download="nitro-fury-eight-car-audio-report.json">ดาวน์โหลดผลตรวจ JSON</a></div>
+ <pre id="results" aria-label="ผลตรวจเสียง JSON"></pre>
+</section>
+<pre id="failure" hidden></pre>
+<script type="module">
+import {Track,DT} from '../game/physics.mjs';
+import {Race} from '../game/race.mjs';
+import {RaceAudio} from '../game/audio.mjs';
+const $=id=>document.getElementById(id),canvas=$('pack'),g=canvas.getContext('2d');
+let sound=null,urls=[];
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function draw(race,stats){
+ g.fillStyle='#102034';g.fillRect(0,0,1080,330);g.font='600 22px system-ui';g.fillStyle='#dceaf7';
+ g.fillText(`เสียงข้างสนาม · ${race.time.toFixed(2)} วินาที · ${stats.cars??0} คัน`,28,35);
+ const min=Math.min(...race.entries.map(e=>e.car.progress)),max=Math.max(min+40,...race.entries.map(e=>e.car.progress));
+ for(const [i,e] of race.entries.entries()){
+  const y=70+i*31,x=250+(e.car.progress-min)/(max-min)*650;
+  g.fillStyle='#263d54';g.fillRect(250,y-4,650,3);g.fillStyle=e.color;g.fillRect(x-15,y-10,31,14);
+  g.font='700 17px system-ui';g.fillText(`#${e.number} ${e.name}`,28,y+3);g.fillText(`${(e.car.speed*3.6).toFixed(0)} km/h`,925,y+3);
+ }
+}
+function inspect(buffer){
+ const channels=[];
+ for(let i=0;i<buffer.numberOfChannels;i++){
+  const data=buffer.getChannelData(i);let peak=0,power=0,clipped=0,tailPower=0;
+  const tail=Math.min(data.length,Math.round(buffer.sampleRate*.15));
+  for(let j=0;j<data.length;j++){const n=data[j];peak=Math.max(peak,Math.abs(n));power+=n*n;if(Math.abs(n)>=.999)clipped++;if(j>=data.length-tail)tailPower+=n*n;}
+  channels.push({channel:i,peak,rms:Math.sqrt(power/data.length),clippedSamples:clipped,tailRms:Math.sqrt(tailPower/tail)});
+ }
+ return {duration:buffer.duration,sampleRate:buffer.sampleRate,numberOfChannels:buffer.numberOfChannels,channels};
+}
+async function run(){
+ $('start').disabled=true;$('output').hidden=true;$('failure').hidden=true;$('status').className='';$('status').textContent='กำลังเปิดระบบเสียง…';
+ for(const url of urls)URL.revokeObjectURL(url);urls=[];
+ try{
+  if(!globalThis.MediaRecorder)throw Error('เบราว์เซอร์นี้ไม่มี MediaRecorder');
+  sound=new RaceAudio($('live'),$('unlock'),{volume:.85,musicVolume:0,engineVolume:1,fieldVolume:.8,audioPreset:'race'});
+  if(!sound.ctx||!sound.capture)throw Error('เบราว์เซอร์นี้ไม่พร้อมบันทึก Web Audio');
+  await sound.ctx.resume();if(sound.ctx.state!=='running')throw Error('ระบบเสียงยังไม่ปลดล็อก กรุณากดเปิดเสียงแล้วลองอีกครั้ง');
+  const track=new Track('neon-rush'),race=new Race(track).reset(8,3,.86);race.start(true);sound.resetRace(race.entries);
+  const p=track.at(42),listener={eye:[p.x+p.rx*13,p.height+2.2,p.z+p.rz*13],target:[p.x,p.height+.6,p.z],mode:'trackside'};
+  const mime=['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(type=>MediaRecorder.isTypeSupported(type));
+  if(!mime)throw Error('ไม่มีชนิดไฟล์เสียงที่ MediaRecorder รองรับ');
+  const chunks=[],recorder=new MediaRecorder(sound.capture.stream,{mimeType:mime,audioBitsPerSecond:192000});
+  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+  const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=e=>reject(Error(e.error?.message??'การบันทึกเสียงขัดข้อง'));});
+  const samples=[];let ticks=0,lastUpdate=performance.now(),lastPaint=0,maxUpdateGapMs=0,maxCatchUpTicks=0;
+  const totalTicks=Math.round(6/DT),audioStarted=sound.ctx.currentTime;
+  recorder.start(250);$('status').textContent='กำลังแข่งและบันทึกเสียง 8 คัน…';
+  await new Promise((resolve,reject)=>{
+   function pump(){try{
+    const now=performance.now(),elapsed=sound.ctx.currentTime-audioStarted;
+    maxUpdateGapMs=Math.max(maxUpdateGapMs,now-lastUpdate);lastUpdate=now;
+    const targetTicks=Math.min(totalTicks,Math.floor(elapsed/DT+1e-7)),catchUp=targetTicks-ticks;
+    maxCatchUpTicks=Math.max(maxCatchUpTicks,catchUp);
+    // The audio clock keeps running when RAF is throttled. Never discard simulation time.
+    while(ticks<targetTicks){const events=race.step(DT,{intensity:.86,drift:true,boost:true,technique:'auto',laps:1});sound.stepRace(race.entries,events,1);ticks++;}
+    sound.updateRace(race.entries,true,listener,track,0);samples.push({time:race.time,audioTime:elapsed,...sound.mixStats});
+    if(now-lastPaint>80||ticks===totalTicks){lastPaint=now;$('progress').value=ticks/totalTicks*94;draw(race,sound.mixStats);}
+    if(ticks>=totalTicks)resolve();else setTimeout(pump,10);
+   }catch(error){reject(error);}}
+   pump();
+  });
+  const voicesBefore=sound.fleet.size;for(let i=0;i<3;i++)sound.resetRace(race.entries);
+  sound.updateRace(race.entries,false,listener,track,0);$('status').textContent='ตรวจเสียงหลังรีเซ็ตและเปิดไฟล์ที่บันทึก…';
+  await pause(350);sound.updateRace(race.entries,false,listener,track,0);
+  const voicesAfter=sound.fleet.size,resetRms=sound.mixStats.rms;
+  recorder.stop();await stopped;
+  const blob=new Blob(chunks,{type:mime}),recorded=inspect(await sound.ctx.decodeAudioData(await blob.arrayBuffer()));
+  const peak=Math.max(...samples.map(s=>s.peak)),rms=Math.max(...samples.map(s=>s.rms));
+  const checks={sixSecondsOfPhysics:ticks===totalTicks&&Math.abs(race.time-6)<DT/2,eightVoices:voicesBefore===8&&voicesAfter===8,audible:peak>.01&&rms>.003,
+   liveUnclipped:samples.every(s=>s.clippedSamples===0),recordedUnclipped:recorded.channels.every(c=>c.clippedSamples===0),
+   quietAfterReset:resetRms<.002,recordedQuietTail:recorded.channels.every(c=>c.tailRms<.002),containsRecordedAudio:blob.size>12000&&recorded.duration>6};
+  const summary={passed:Object.values(checks).every(Boolean),checks,trackId:track.trackId,trackVersion:track.version,seed:3,carCount:8,
+   physicsHz:120,physicsTicks:ticks,physicsSeconds:race.time,maxUpdateGapMs,maxCatchUpTicks,recordingMime:mime,recordingBytes:blob.size,recorded,voicesBefore,voicesAfter,
+   sampleCount:samples.length,livePeak:peak,liveMaxRms:rms,resetRms,contextSampleRate:sound.ctx.sampleRate,
+   audioTracks:sound.capture.stream.getAudioTracks().length,listener,userAgent:navigator.userAgent,
+   limitation:'ตรวจมิกซ์และไฟล์เสียงบนเบราว์เซอร์นี้ ไม่ใช่ผลตรวจลำโพงหรืออุปกรณ์จริง'};
+  const audioUrl=URL.createObjectURL(blob),reportUrl=URL.createObjectURL(new Blob([JSON.stringify({...summary,samples},null,2)],{type:'application/json'}));urls.push(audioUrl,reportUrl);
+  $('playback').src=audioUrl;$('audio-download').href=audioUrl;$('audio-download').download=`nitro-fury-eight-car-audio.${mime.includes('ogg')?'ogg':'webm'}`;
+  $('report-download').href=reportUrl;$('results').textContent=JSON.stringify(summary,null,2);$('output').hidden=false;
+  $('status').textContent=summary.passed?'ผ่าน · เปิดฟังและดาวน์โหลดไฟล์ได้':'ตรวจเสร็จ · มีรายการที่ไม่ผ่าน';$('status').className=summary.passed?'pass':'fail';$('progress').value=100;
+ }catch(error){$('status').textContent='ทดสอบไม่สำเร็จ';$('status').className='fail';$('failure').textContent=String(error.stack??error);$('failure').hidden=false;}
+ finally{
+  sound?.capture?.stream.getTracks().forEach(t=>t.stop());if(sound?.ctx&&sound.ctx.state!=='closed')await sound.ctx.close();
+  $('unlock').hidden=true;$('start').disabled=false;
+ }
+}
+$('start').addEventListener('click',run);
+g.fillStyle='#b4c6d8';g.font='24px system-ui';g.fillText('กดปุ่มด้านบนเพื่อรันทดสอบและบันทึกไฟล์เสียงจริง',28,55);
+</script>
+</body>
+</html>

@@ -1,0 +1,210 @@
+{
+  "gameVersion": "0.4.0",
+  "aiPolicyVersion": "identity-3",
+  "baselineCommit": "66661c6d687cb83a4c4b427384201dbea5dc8a78",
+  "physicsContentSha256": "8ff2d0a3b8138a3d68e48503cb11df827ede77d18f39a2d4d16c6cba1aedfd64",
+  "machine": {
+    "platform": "linux",
+    "arch": "x64",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "logicalCPUs": 9,
+    "node": "v24.22.3"
+  },
+  "nodeTests": {
+    "passed": 129,
+    "failed": 0,
+    "skipped": 0,
+    "durationMs": 14138.826373,
+    "log": "node-tests-0.4.0.txt",
+    "sourceCommit": "7527ce21547b31085f32537dacf128d3d4bd5ac2"
+  },
+  "baselineNodeTests": {
+    "passed": 68,
+    "failed": 0,
+    "log": "baseline-tests-66661c6.txt"
+  },
+  "syntaxCheckedFiles": [
+    "game/app.mjs",
+    "game/audio-model.mjs",
+    "game/audio.mjs",
+    "game/boost.mjs",
+    "game/broadcast.mjs",
+    "game/capture.mjs",
+    "game/collision.mjs",
+    "game/damage.mjs",
+    "game/finish-runout.mjs",
+    "game/hud-layout.mjs",
+    "game/input-feedback.mjs",
+    "game/launch.mjs",
+    "game/manual-input.mjs",
+    "game/neon-rush.mjs",
+    "game/physics.mjs",
+    "game/production.mjs",
+    "game/race.mjs",
+    "game/renderer.mjs",
+    "game/replay.mjs",
+    "game/road-network.mjs",
+    "game/simulation-clock.mjs",
+    "game/snapshot.mjs",
+    "game/story-director.mjs",
+    "game/tracks.mjs",
+    "tests/audio-spatial.test.mjs",
+    "tests/audio.test.mjs",
+    "tests/boost.test.mjs",
+    "tests/broadcast.test.mjs",
+    "tests/browser-audio.mjs",
+    "tests/browser-presentation.mjs",
+    "tests/browser.mjs",
+    "tests/build-browser-fixtures.mjs",
+    "tests/camera-junctions.test.mjs",
+    "tests/capture-reference.mjs",
+    "tests/capture.test.mjs",
+    "tests/clock-comparison.mjs",
+    "tests/clock-comparison.test.mjs",
+    "tests/course-balance.mjs",
+    "tests/finish-runout.test.mjs",
+    "tests/historical-stories.mjs",
+    "tests/hud-layout.test.mjs",
+    "tests/input-feedback.test.mjs",
+    "tests/inspect-contacts.mjs",
+    "tests/manual-input.test.mjs",
+    "tests/multi-track.test.mjs",
+    "tests/physics.test.mjs",
+    "tests/presentation.test.mjs",
+    "tests/race-sweep.mjs",
+    "tests/race.test.mjs",
+    "tests/replay-production.test.mjs",
+    "tests/replay-stress.mjs",
+    "tests/road-network.test.mjs",
+    "tests/road-seams.test.mjs",
+    "tests/simulation-clock.test.mjs"
+  ],
+  "gitDiffCheck": "passed",
+  "browserPartial": {
+    "browser": "Chrome 156.0.0.0, Linux x86_64",
+    "gameWebGL2Available": false,
+    "passed": [
+      "Thai producer fields and racer identity controls render",
+      "Actual Saltline Service Lane main/cut comparison with clear and blocked routes produces visible results",
+      "UI exports the actual comparison JSON",
+      "Commentary preset sets music=0, engine=0.55, field=0.35",
+      "Changing camera and quality keeps the visible seed at 3",
+      "Eight-car Web Audio recording, decoding, reset-silence and UI audio playback"
+    ],
+    "cancelled": [
+      "Replay file-chooser import was aborted before a confirmed result"
+    ],
+    "notVerified": [
+      "3D game rendering and same-pose before/after images",
+      "Live 8-car GPU frame timing and dropped frames",
+      "Recorded game video in landscape and portrait",
+      "Image/audio synchronization of recorded game video",
+      "Physical-device playback and SimVerse host recording"
+    ],
+    "evidenceFiles": [
+      "audio-browser-0.4.0.json",
+      "shortcut-ui-0.4.0.json"
+    ],
+    "scope": "Earlier local Cloud Chrome probe only. WebGL and recording results on GitHub Actions are reported separately in RELEASE-0.4.0.th.md."
+  },
+  "remotePublication": {
+    "pushed": true,
+    "branch": "feat/nitro-fury-production",
+    "commit": "7527ce21547b31085f32537dacf128d3d4bd5ac2",
+    "tree": "3362b80781910bf6dd923dd9ab96182eee7869a6",
+    "method": "Authenticated GitHub Git Data API; remote tree verified byte-for-byte against the tested local tree.",
+    "pullRequest": 16,
+    "pullRequestUrl": "https://github.com/tanawutmalirum29-ux/racing/pull/16",
+    "draft": true
+  },
+  "sourceCommit": "7527ce21547b31085f32537dacf128d3d4bd5ac2",
+  "sourceTree": "3362b80781910bf6dd923dd9ab96182eee7869a6",
+  "mediaToolsTests": {
+    "passed": 14,
+    "failed": 0,
+    "durationSeconds": 8.454,
+    "actualAudioInput": "CI run 47230876774 / presentation/audio-eight-cars.webm",
+    "log": "media-tools-tests-0.4.0.txt"
+  },
+  "ciVerification": {
+    "sourceCommit": "7527ce21547b31085f32537dacf128d3d4bd5ac2",
+    "status": "success",
+    "priorRun": {
+      "id": 47242831405,
+      "sourceCommit": "23bed9cc0a6948579eb53c7f8a29ad03ff40231e",
+      "captureConfirmation": "passed_both_orientations",
+      "independentlyDecodedFinalClock": 84.6,
+      "portraitRawLegacyDice": 0.9444791016843419,
+      "failedGate": "portrait hard RGB glyph threshold; replaced by actual-fixture-tested soft luminance comparison of every glyph",
+      "videoAudioEndDifferenceSeconds": {
+        "landscape": 0.183,
+        "portrait": 0.182
+      },
+      "fullAcceptance": false
+    },
+    "setupFailure": {
+      "runId": 47236081918,
+      "jobId": 144715449991,
+      "conclusion": "cancelled",
+      "reason": "30-minute job timeout during Chromium dependency installation; npm completed and apt package retrieval stalled",
+      "originalReference": "passed"
+    },
+    "runId": 47244539998,
+    "runNumber": 91,
+    "report": "ci-acceptance-0.4.0.json",
+    "browserChecksPassed": 20,
+    "nativeVideosVerified": 8,
+    "portableVideosVerified": 8,
+    "postproductionPortraitVerified": true,
+    "productionArtifact": {
+      "id": 15794033023,
+      "bytes": 114049768,
+      "sha256": "ffc5cf7a9ccf464142d62745e88fd833cf0a585e0fc96782d21669b1fc667330"
+    },
+    "originalArtifact": {
+      "id": 15793401950,
+      "bytes": 21530426,
+      "sha256": "b84dadc161b5e49cad1b4a55cac8e34ca5580838c6a12880356948a788440163"
+    },
+    "tests": {
+      "node": {
+        "passed": 129,
+        "failed": 0,
+        "durationSeconds": 13.699205431
+      },
+      "browser": {
+        "passed": 20,
+        "failed": 0
+      },
+      "mediaTools": {
+        "passed": 14,
+        "failed": 0,
+        "durationSeconds": 3.766
+      },
+      "baselineNode": {
+        "passed": 68,
+        "failed": 0,
+        "durationSeconds": 5.993103939
+      },
+      "baselineBrowser": {
+        "status": "passed",
+        "checks": "GPU, hosted controls, lifecycle and snapshots; no individual count printed"
+      },
+      "historicalStories": {
+        "passed": 2,
+        "failed": 0
+      },
+      "logs": [
+        "verify-job.log",
+        "original-job.log"
+      ]
+    }
+  },
+  "finishRunout": {
+    "version": "shared-physics-1",
+    "report": "finish-runout-0.4.0.json",
+    "competitiveStateUnchanged": true,
+    "requiredRenderedValidation": "passed CI #91 live race and both recorded orientations",
+    "renderedSeparationMetres": 5.168453951404379
+  }
+}

@@ -1,0 +1,405 @@
+{
+  "gameVersion": "0.4.0",
+  "aiPolicyVersion": "identity-3",
+  "trackId": "neon-rush",
+  "trackVersion": 2,
+  "seed": 3,
+  "rules": {
+    "laps": 1,
+    "intensity": 0.7,
+    "drift": true,
+    "boost": true,
+    "technique": "auto"
+  },
+  "duration": 84.6000000000134,
+  "finishWithinOneTick": true,
+  "limitation": "CI #91 verified a full live race and three retakes in both orientations, finite duration, forward/backward seeking, correct final decoded clock, shared audio and H.264/AAC conversion. Software-rendered motion is visibly sparse; real GPU/mobile performance and physical listening remain unverified.",
+  "shots": [
+    {
+      "kind": "junction",
+      "id": "shot-11",
+      "start": 10.233333333333222,
+      "end": 23.266666666666215,
+      "time": 18.916666666666234,
+      "title": "กลับเข้าทางหลัก",
+      "cars": [
+        2
+      ],
+      "relatedCars": [
+        2
+      ],
+      "events": [
+        "e51",
+        "e60",
+        "e66",
+        "e74",
+        "e77"
+      ],
+      "types": [
+        "route-decision",
+        "drift",
+        "shortcut_enter",
+        "shortcut_exit"
+      ],
+      "sector": "express",
+      "score": 8.5,
+      "outcome": {
+        "time": 21.924999999999397,
+        "cars": [
+          {
+            "id": 2,
+            "rank": 1,
+            "rankChange": 0,
+            "speedKmh": 120.632,
+            "progressGain": 86.475,
+            "road": "main",
+            "status": "active",
+            "finishTime": null
+          }
+        ]
+      },
+      "details": {
+        "from": "sky-link",
+        "to": "main",
+        "exitKmh": 80.65
+      },
+      "names": [
+        "VENOM"
+      ],
+      "files": [
+        {
+          "orientation": "landscape",
+          "file": "sample-junction-landscape.webm",
+          "portableFile": "sample-junction-landscape.mp4",
+          "width": 1920,
+          "height": 1080,
+          "packetDurationSeconds": 19.45,
+          "browserDurationSeconds": 19.390435,
+          "avStartDifferenceSeconds": 0.01,
+          "avEndDifferenceSeconds": 0.5990000000000002,
+          "endToleranceSeconds": 1.25,
+          "clippedSamples": 0,
+          "peakDBFS": -7.355457725022307,
+          "rmsDBFS": -24.002613791102153,
+          "seekChecks": 3,
+          "finalRaceTime": 23.266666666665987,
+          "expectedClock": "00:23.267",
+          "decodedMinimumGlyphAgreement": 0.9983660167428812,
+          "rawMinimumGlyphAgreement": 0.9993959643122745,
+          "captureConfirmed": true,
+          "recordingMap": "sample-junction-landscape-recording-map.json",
+          "mapValidated": true,
+          "verified": true
+        },
+        {
+          "orientation": "portrait",
+          "file": "sample-junction-portrait.webm",
+          "portableFile": "sample-junction-portrait.mp4",
+          "width": 1080,
+          "height": 1920,
+          "packetDurationSeconds": 19.447,
+          "browserDurationSeconds": 19.387201,
+          "avStartDifferenceSeconds": 0.007,
+          "avEndDifferenceSeconds": 0.7029999999999994,
+          "endToleranceSeconds": 1.25,
+          "clippedSamples": 0,
+          "peakDBFS": -7.355457725022307,
+          "rmsDBFS": -24.002613791102153,
+          "seekChecks": 3,
+          "finalRaceTime": 23.266666666665987,
+          "expectedClock": "00:23.267",
+          "decodedMinimumGlyphAgreement": 0.9958542981442691,
+          "rawMinimumGlyphAgreement": 0.9987197540567283,
+          "captureConfirmed": true,
+          "recordingMap": "sample-junction-portrait-recording-map.json",
+          "mapValidated": true,
+          "verified": true
+        }
+      ]
+    },
+    {
+      "kind": "overtake",
+      "id": "shot-14",
+      "start": 21.866666666665896,
+      "end": 42.59999999999845,
+      "time": 28.23333333333237,
+      "title": "แซงบนถนน",
+      "cars": [
+        5,
+        1
+      ],
+      "relatedCars": [
+        4,
+        0,
+        1,
+        5
+      ],
+      "events": [
+        "e96",
+        "e101",
+        "e105",
+        "e108",
+        "e109",
+        "e110",
+        "e111",
+        "e112",
+        "e113",
+        "e115",
+        "e117",
+        "e118",
+        "e119",
+        "e120",
+        "e121",
+        "e123",
+        "e124",
+        "e126",
+        "e127",
+        "e128",
+        "e129",
+        "e130",
+        "e131",
+        "e132",
+        "e133",
+        "e134",
+        "e135",
+        "e137",
+        "e139",
+        "e142",
+        "e143",
+        "e145",
+        "e146",
+        "e147"
+      ],
+      "types": [
+        "drift",
+        "pass-abort",
+        "alongside",
+        "contact",
+        "overtake",
+        "sector_split",
+        "nitro"
+      ],
+      "sector": "express",
+      "score": 16.25,
+      "outcome": {
+        "time": 31.241666666665534,
+        "cars": [
+          {
+            "id": 5,
+            "rank": 3,
+            "rankChange": 0,
+            "speedKmh": 82.904,
+            "progressGain": 73.837,
+            "road": "main",
+            "status": "active",
+            "finishTime": null
+          },
+          {
+            "id": 1,
+            "rank": 4,
+            "rankChange": 0,
+            "speedKmh": 77.347,
+            "progressGain": 73.225,
+            "road": "main",
+            "status": "active",
+            "finishTime": null
+          }
+        ]
+      },
+      "details": {
+        "sameRoad": true,
+        "distance": 3.728,
+        "distanceAlongRoad": 2.514
+      },
+      "names": [
+        "FROST",
+        "COBALT"
+      ],
+      "files": [
+        {
+          "orientation": "landscape",
+          "file": "sample-overtake-landscape.webm",
+          "portableFile": "sample-overtake-landscape.mp4",
+          "width": 1920,
+          "height": 1080,
+          "packetDurationSeconds": 27.750999999999998,
+          "browserDurationSeconds": 27.691134,
+          "avStartDifferenceSeconds": 0.022,
+          "avEndDifferenceSeconds": 0.7769999999999975,
+          "endToleranceSeconds": 1.25,
+          "clippedSamples": 0,
+          "peakDBFS": -6.972833283710801,
+          "rmsDBFS": -22.789168717835288,
+          "seekChecks": 3,
+          "finalRaceTime": 42.599999999998225,
+          "expectedClock": "00:42.600",
+          "decodedMinimumGlyphAgreement": 0.9979462737096021,
+          "rawMinimumGlyphAgreement": 0.9991403419369518,
+          "captureConfirmed": true,
+          "recordingMap": "sample-overtake-landscape-recording-map.json",
+          "mapValidated": true,
+          "verified": true
+        },
+        {
+          "orientation": "portrait",
+          "file": "sample-overtake-portrait.webm",
+          "portableFile": "sample-overtake-portrait.mp4",
+          "width": 1080,
+          "height": 1920,
+          "packetDurationSeconds": 27.75,
+          "browserDurationSeconds": 27.690009,
+          "avStartDifferenceSeconds": 0.02,
+          "avEndDifferenceSeconds": 0.777000000000001,
+          "endToleranceSeconds": 1.25,
+          "clippedSamples": 0,
+          "peakDBFS": -6.972833283710801,
+          "rmsDBFS": -22.789168717835288,
+          "seekChecks": 3,
+          "finalRaceTime": 42.599999999998225,
+          "expectedClock": "00:42.600",
+          "decodedMinimumGlyphAgreement": 0.9954343919023924,
+          "rawMinimumGlyphAgreement": 0.9987390066403651,
+          "captureConfirmed": true,
+          "recordingMap": "sample-overtake-portrait-recording-map.json",
+          "mapValidated": true,
+          "verified": true
+        }
+      ]
+    },
+    {
+      "kind": "finish",
+      "id": "shot-52",
+      "start": 80.83333333334612,
+      "end": 84.6000000000134,
+      "time": 84.6000000000134,
+      "title": "เข้าเส้นชัยสูสี",
+      "cars": [
+        4,
+        0
+      ],
+      "relatedCars": [
+        1,
+        4,
+        0
+      ],
+      "events": [
+        "e289",
+        "e290",
+        "e293",
+        "e296"
+      ],
+      "types": [
+        "sector_split",
+        "finish",
+        "close_finish"
+      ],
+      "sector": "city-return",
+      "score": 14.5,
+      "outcome": {
+        "time": 84.6000000000134,
+        "cars": [
+          {
+            "id": 4,
+            "rank": 5,
+            "rankChange": 0,
+            "speedKmh": 177.941,
+            "progressGain": 0,
+            "road": "main",
+            "status": "finished",
+            "finishTime": 84.49166666667998
+          },
+          {
+            "id": 0,
+            "rank": 6,
+            "rankChange": 0,
+            "speedKmh": 177.234,
+            "progressGain": 0,
+            "road": "main",
+            "status": "finished",
+            "finishTime": 84.6000000000134
+          }
+        ]
+      },
+      "details": {
+        "gapSeconds": 0.10833333333341955,
+        "positions": [
+          5,
+          6
+        ]
+      },
+      "names": [
+        "GOLDEN",
+        "CRIMSON"
+      ],
+      "files": [
+        {
+          "orientation": "landscape",
+          "file": "sample-finish-landscape.webm",
+          "portableFile": "sample-finish-landscape.mp4",
+          "width": 1920,
+          "height": 1080,
+          "packetDurationSeconds": 9.501000000000001,
+          "browserDurationSeconds": 9.44118,
+          "avStartDifferenceSeconds": 0.019,
+          "avEndDifferenceSeconds": 0.6550000000000011,
+          "endToleranceSeconds": 1.25,
+          "clippedSamples": 0,
+          "peakDBFS": -10.355083004084262,
+          "rmsDBFS": -27.281114143970875,
+          "seekChecks": 3,
+          "finalRaceTime": 84.6000000000134,
+          "expectedClock": "01:24.600",
+          "decodedMinimumGlyphAgreement": 0.996995080910474,
+          "rawMinimumGlyphAgreement": 0.999417365467279,
+          "captureConfirmed": true,
+          "recordingMap": "sample-finish-landscape-recording-map.json",
+          "mapValidated": true,
+          "verified": true
+        },
+        {
+          "orientation": "portrait",
+          "file": "sample-finish-portrait.webm",
+          "portableFile": "sample-finish-portrait.mp4",
+          "width": 1080,
+          "height": 1920,
+          "packetDurationSeconds": 9.509,
+          "browserDurationSeconds": 9.449236,
+          "avStartDifferenceSeconds": 0.03,
+          "avEndDifferenceSeconds": 0.625,
+          "endToleranceSeconds": 1.25,
+          "clippedSamples": 0,
+          "peakDBFS": -10.355670564428232,
+          "rmsDBFS": -27.30260457783283,
+          "seekChecks": 3,
+          "finalRaceTime": 84.6000000000134,
+          "expectedClock": "01:24.600",
+          "decodedMinimumGlyphAgreement": 0.9967575496855069,
+          "rawMinimumGlyphAgreement": 0.9987634743942267,
+          "captureConfirmed": true,
+          "recordingMap": "sample-finish-portrait-recording-map.json",
+          "mapValidated": true,
+          "verified": true
+        }
+      ]
+    }
+  ],
+  "recordingVerification": {
+    "status": "passed",
+    "sourceCommit": "7527ce21547b31085f32537dacf128d3d4bd5ac2",
+    "previousFailedRun": 47242831405,
+    "runId": 47244539998,
+    "report": "ci-acceptance-0.4.0.json",
+    "productionArtifact": 15794033023
+  },
+  "sourceCommit": "7527ce21547b31085f32537dacf128d3d4bd5ac2",
+  "ciRun": 47244539998,
+  "captureAcceptance": {
+    "status": "passed",
+    "report": "ci-acceptance-0.4.0.json",
+    "productionArtifact": 15794033023,
+    "nativeFiles": 8,
+    "portableFiles": 8,
+    "decodedFinalClockValidated": true,
+    "finishPresentation": "shared-physics-1"
+  }
+}

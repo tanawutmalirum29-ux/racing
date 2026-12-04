@@ -1,0 +1,490 @@
+{
+  "aiPolicyVersion": "identity-2",
+  "scenario": {
+    "trackId": "neon-rush",
+    "seed": 509,
+    "count": 6,
+    "intensity": 0.86,
+    "grid": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "focus": 1
+  },
+  "trace": [
+    {
+      "time": 68.50000000000058,
+      "station": 2146.9089725318518,
+      "speed": 36.111253310979414,
+      "offset": 0.4892553825388831,
+      "lane": 3.45,
+      "laneHold": 0.8416666666666681,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": -0.05051950719001301,
+        "throttle": 0,
+        "brake": 0.6610043633697645,
+        "drift": false,
+        "yawRate": -0.13523283867331493,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 32.30196021393093,
+        "exitDistance": 21
+      },
+      "nearby": []
+    },
+    {
+      "time": 68.75000000000078,
+      "station": 2155.5135825594034,
+      "speed": 33.49890966443783,
+      "offset": 1.7520395990405637,
+      "lane": 3.45,
+      "laneHold": 0.591666666666669,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": -0.0843994785313392,
+        "throttle": 0,
+        "brake": 0.6511012159536204,
+        "drift": false,
+        "yawRate": -0.266141364249906,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 29.952346889152597,
+        "exitDistance": 14
+      },
+      "nearby": []
+    },
+    {
+      "time": 69.00000000000098,
+      "station": 2163.4926503433703,
+      "speed": 30.66670503478191,
+      "offset": 2.458702781735206,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": -0.08789373683519999,
+        "throttle": 0,
+        "brake": 0.5386407829798338,
+        "drift": false,
+        "yawRate": -0.3237508787776023,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 27.595673195406132,
+        "exitDistance": 7
+      },
+      "nearby": []
+    },
+    {
+      "time": 69.25000000000118,
+      "station": 2170.6477173263293,
+      "speed": 27.074831326740302,
+      "offset": 2.4936032572780107,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": -0.0700999958287406,
+        "throttle": 0,
+        "brake": 0.94,
+        "drift": true,
+        "yawRate": -0.6707603539444245,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 21.945319641139363,
+        "exitDistance": 0
+      },
+      "nearby": []
+    },
+    {
+      "time": 69.50000000000138,
+      "station": 2176.3694493496596,
+      "speed": 23.403816244729082,
+      "offset": 2.638912163763095,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": 0.025890566570699023,
+        "throttle": 0,
+        "brake": 0.2744477375346038,
+        "drift": true,
+        "yawRate": -0.46715390402953877,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 21.87715997249244,
+        "exitDistance": 0
+      },
+      "nearby": []
+    },
+    {
+      "time": 69.75000000000158,
+      "station": 2181.5179882791567,
+      "speed": 21.819567643360802,
+      "offset": 2.9733990934665187,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": 0.04330248429207815,
+        "throttle": 0.13649766788633017,
+        "brake": 0.002706347542381238,
+        "drift": true,
+        "yawRate": -0.43980591237066935,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 21.877162246696926,
+        "exitDistance": 0
+      },
+      "nearby": []
+    },
+    {
+      "time": 70.00000000000178,
+      "station": 2186.5883681664227,
+      "speed": 21.674927646562303,
+      "offset": 3.3406467758904617,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": 0.022404917888916163,
+        "throttle": 0.1866892021252918,
+        "brake": 0,
+        "drift": true,
+        "yawRate": -0.4773142471594489,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 21.88249593851603,
+        "exitDistance": 0
+      },
+      "nearby": []
+    },
+    {
+      "time": 70.25000000000198,
+      "station": 2191.470300640746,
+      "speed": 21.890478794511935,
+      "offset": 3.7006142896550305,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": 0.014536839958742402,
+        "throttle": 0.15929865867574103,
+        "brake": 0,
+        "drift": true,
+        "yawRate": -0.4610496321591355,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 21.953571917941535,
+        "exitDistance": 0
+      },
+      "nearby": []
+    },
+    {
+      "time": 70.50000000000217,
+      "station": 2196.4888013604445,
+      "speed": 23.815248853140577,
+      "offset": 4.134990114741177,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": -0.030217526478905854,
+        "throttle": 0.9956246180822056,
+        "brake": 0,
+        "drift": false,
+        "yawRate": -0.17800695199593464,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 27.58752906339961,
+        "exitDistance": 0
+      },
+      "nearby": []
+    },
+    {
+      "time": 70.75000000000237,
+      "station": 2202.6736352175562,
+      "speed": 26.947643591155376,
+      "offset": 4.710793472212909,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": -0.04283793715843674,
+        "throttle": 1,
+        "brake": 0,
+        "drift": false,
+        "yawRate": -0.18641496778369843,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 33.80898375427917,
+        "exitDistance": 70
+      },
+      "nearby": []
+    },
+    {
+      "time": 71.00000000000257,
+      "station": 2210.065936290715,
+      "speed": 32.34412643950173,
+      "offset": 4.944460581978878,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": -0.018326814877873757,
+        "throttle": 0.7509970682875382,
+        "brake": 0,
+        "drift": false,
+        "yawRate": -0.07769820528584115,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 34.92979263663089,
+        "exitDistance": 63
+      },
+      "nearby": []
+    },
+    {
+      "time": 71.25000000000277,
+      "station": 2218.7828125793035,
+      "speed": 36.86896912995551,
+      "offset": 4.841032147184784,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": 0.0036736340971504355,
+        "throttle": 0.4607332545142903,
+        "brake": 0,
+        "drift": false,
+        "yawRate": 0.0044723712595085285,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 37.94862319527472,
+        "exitDistance": 56
+      },
+      "nearby": []
+    },
+    {
+      "time": 71.50000000000297,
+      "station": 2228.4788839928015,
+      "speed": 40.70510595822733,
+      "offset": 4.555665557081736,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": 0.012544994823399056,
+        "throttle": 0.5170498019473675,
+        "brake": 0,
+        "drift": false,
+        "yawRate": 0.03510652481220786,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 42.273444353448745,
+        "exitDistance": 42
+      },
+      "nearby": []
+    },
+    {
+      "time": 71.75000000000317,
+      "station": 2238.9531074779525,
+      "speed": 42.129036106768844,
+      "offset": 4.265245318449277,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": 0.009987573691793308,
+        "throttle": 0,
+        "brake": 0.3565508569530429,
+        "drift": false,
+        "yawRate": 0.02744005652347272,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 40.07468060485609,
+        "exitDistance": 35
+      },
+      "nearby": []
+    },
+    {
+      "time": 72.00000000000337,
+      "station": 2249.4666244999353,
+      "speed": 41.548875234738325,
+      "offset": 4.073632116145963,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": 0.023147083430579727,
+        "throttle": 0,
+        "brake": 0.743811499651254,
+        "drift": false,
+        "yawRate": 0.05571354572650414,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 37.24631451157441,
+        "exitDistance": 21
+      },
+      "nearby": []
+    },
+    {
+      "time": 72.25000000000357,
+      "station": 2259.5485120702847,
+      "speed": 39.03464892293135,
+      "offset": 4.043241894708036,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": 0.062123235891963245,
+        "throttle": 0,
+        "brake": 0.7063640646021546,
+        "drift": false,
+        "yawRate": 0.16636290732411463,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 35.13522022025238,
+        "exitDistance": 14
+      },
+      "nearby": []
+    },
+    {
+      "time": 72.50000000000377,
+      "station": 2268.9448111460615,
+      "speed": 36.02134990752755,
+      "offset": 4.373117640807923,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": 0.06855014883145229,
+        "throttle": 0,
+        "brake": 0.94,
+        "drift": true,
+        "yawRate": 0.5380556370085061,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 28.412482018904214,
+        "exitDistance": 0
+      },
+      "nearby": []
+    },
+    {
+      "time": 72.75000000000396,
+      "station": 2278.2235952117203,
+      "speed": 32.81481978250221,
+      "offset": 4.516424941415873,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": -0.1551193525823123,
+        "throttle": 0,
+        "brake": 0.6318799638783529,
+        "drift": false,
+        "yawRate": -0.40657451554793245,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 29.43361103071298,
+        "exitDistance": 0
+      },
+      "nearby": []
+    },
+    {
+      "time": 73.00000000000416,
+      "station": 2286.637058954818,
+      "speed": 33.288576593736316,
+      "offset": 3.6390914978736406,
+      "lane": 4,
+      "laneHold": 0,
+      "wallHits": 0,
+      "hp": 98.61785012317615,
+      "command": {
+        "steer": 0.031122553670302054,
+        "throttle": 1,
+        "brake": 0,
+        "drift": false,
+        "yawRate": 0.052787337996707366,
+        "boost": false,
+        "mini": false,
+        "allowBoost": true,
+        "targetSpeed": 37.73140072552166,
+        "exitDistance": 35
+      },
+      "nearby": []
+    }
+  ],
+  "finish": [
+    {
+      "name": "CRIMSON",
+      "time": 75.81666666667307,
+      "wallHits": 0
+    },
+    {
+      "name": "VENOM",
+      "time": 76.96666666667399,
+      "wallHits": 0
+    },
+    {
+      "name": "PHANTOM",
+      "time": 79.4500000000093,
+      "wallHits": 0
+    },
+    {
+      "name": "COBALT",
+      "time": 80.87500000001043,
+      "wallHits": 0
+    },
+    {
+      "name": "GOLDEN",
+      "time": 81.45833333334423,
+      "wallHits": 0
+    },
+    {
+      "name": "FROST",
+      "time": 82.82500000001198,
+      "wallHits": 0
+    }
+  ],
+  "replayRestoredExactly": true
+}
