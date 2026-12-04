@@ -7,7 +7,7 @@ import {cpus,platform} from 'node:os';
 import {Track,DT} from '../game/physics.mjs';
 import {Race} from '../game/race.mjs';
 import {RaceReplay} from '../game/replay.mjs';
-import {StoryDirector,openingShot,OPENING_HOLD_SECONDS} from '../game/story-director.mjs';
+import {StoryDirector,openingShot,OPENING_HOLD_SECONDS,cameraStations} from '../game/story-director.mjs';
 import {finishRunoutView} from '../game/finish-runout.mjs';
 import {saveVehicle,saveDriver} from '../game/snapshot.mjs';
 import {GAME_VERSION} from '../game/version.mjs';
@@ -29,7 +29,7 @@ function collect(trackId){
   if(!scenes.has(shot.cameraId))scenes.set(shot.cameraId,[]);
   scenes.get(shot.cameraId).push({time:race.time,shot:structuredClone(shot)});
  }
- assert.equal(race.done,true);assert.deepEqual([...scenes.keys()].sort(),track.cameras.map(camera=>camera.id).sort());
+ assert.equal(race.done,true);assert.deepEqual([...scenes.keys()].sort(),cameraStations(track).map(camera=>camera.id).sort());
  const samples=[];
  for(const [cameraId,frames] of scenes){
   for(const [stage,fraction] of [['entry',.12],['middle',.5],['exit',.88]]){
@@ -37,7 +37,7 @@ function collect(trackId){
    samples.push({...frame,cameraId,stage,snapshot:{race:pose.save(),vehicle:saveVehicle(pose.car),driver:saveDriver(pose.driver)}});
   }
  }
- return {trackId,cameras:track.cameras.map(({id,sectorId,kind})=>({id,sectorId,kind})),seed:3,count:8,rules,
+ return {trackId,cameras:cameraStations(track).map(({id,sectorId,kind})=>({id,sectorId,kind})),seed:3,count:8,rules,
   finishes:race.rank().map(entry=>({id:entry.id,name:entry.name,tick:Math.round(entry.finishTime/DT)})),samples};
 }
 
@@ -73,7 +73,7 @@ try{
      });
      const xs=points.map(p=>p.x),ys=points.map(p=>p.y);return {id,name:entry.name,roadId:entry.car.roadId,airborne:entry.car.airborne,visibilityProbeBounds:{x:Math.min(...xs),y:Math.min(...ys),width:Math.max(...xs)-Math.min(...xs),height:Math.max(...ys)-Math.min(...ys)}};
     });
-    return {time:race.time,cameraId:sample.cameraId,stage:sample.stage,sceneId:view.sceneId??null,mounted:!!view.mounted,eye:view.eye,target:view.target,fov:view.fov,requestedIds:shot.ids,hudIds:presentation.shot.ids,sceneVisibleIds:view.sceneVisibleIds??[],bodies,layout,
+    return {time:race.time,cameraId:sample.cameraId,stage:sample.stage,sceneId:view.sceneId??null,mounted:!!view.mounted,mountPreset:view.mountPreset??null,panMounted:!!view.panMounted,maximumBodyWidth:view.maximumBodyWidth??null,eye:view.eye,target:view.target,fov:view.fov,requestedIds:shot.ids,hudIds:presentation.shot.ids,sceneVisibleIds:view.sceneVisibleIds??[],bodies,layout,
      unchanged:physical===JSON.stringify([race.save(),race.car,race.driver],(key,value)=>key==='track'?undefined:value),glError:renderer.gl.getError(),gpu:renderer.gpuInfo,
      master:master.toDataURL('image/png').split(',')[1],portrait:sample.stage==='middle'?portrait.toDataURL('image/png').split(',')[1]:null};
    },
@@ -95,8 +95,9 @@ try{
   for(const camera of fixture.cameras){
    const frames=run.samples.filter(frame=>frame.cameraId===camera.id),mounted=frames.filter(frame=>frame.mounted);
    if(mounted.length){
-    assert.ok(mounted.some(frame=>frame.sceneVisibleIds.length>0),camera.id+' never shows a passing car in the sampled scene');
-    for(const frame of mounted){assert.deepEqual(frame.eye,mounted[0].eye,camera.id+' mount moved when HUD subjects changed');assert.deepEqual(frame.target,mounted[0].target,camera.id+' aim moved when HUD subjects changed');}
+    assert.ok(mounted.every(frame=>frame.sceneVisibleIds.length>0),camera.id+' must show a passing car in every native keyframe');
+    for(const frame of mounted){const sameMount=mounted.find(other=>other.mountPreset===frame.mountPreset);assert.deepEqual(frame.eye,sameMount.eye,camera.id+' physical receiving mount must stay fixed');assert.ok(frame.bodies.some(body=>body.visibilityProbeBounds.width>=28),camera.id+' cars are too small in the master image');}
+    assert.ok(mounted.every(frame=>frame.panMounted),camera.id+' should pan with its actual passing group');
    }
   }
   console.log('PASS native WebGL scene keyframes',fixture.trackId,fixture.cameras.length+' cameras');

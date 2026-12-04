@@ -31,7 +31,7 @@ const writeJSON=(name,value)=>{writeFileSync(join(output,name),JSON.stringify(va
 const check=(name,detail={})=>{report.checks.push({name,pass:true,...detail});console.log('PASS',name);};
 let browser,page;
 try{
- assert.equal(GAME_VERSION,'0.5.1');assert.equal(fixture.replay.metadata.gameVersion,'0.5.0');
+ assert.equal(GAME_VERSION,'0.5.2');assert.equal(fixture.replay.metadata.gameVersion,'0.5.0');
  assert.equal(start,70);assert.equal(Math.round(end/DT),9245);
  browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  report.environment.browser=browser.version();
@@ -68,7 +68,7 @@ try{
  };
  const registration=await page.evaluate(()=>({schema:window.__registered.snapshot.schema,audioTracks:window.__registered.audioStream?.getAudioTracks().length,canvas:{width:window.__registered.canvas.width,height:window.__registered.canvas.height}}));
  assert.deepEqual(registration,{schema:'racing.phase01.v3',audioTracks:1,canvas:{width:1920,height:1080}});
- assert.equal((await state()).version,'0.5.1');
+ assert.equal((await state()).version,GAME_VERSION);
  await screenshot('initial-ready-master.png');
  check('Current app registers the actual master, audio and compact-save API with SimVerse',registration);
 
@@ -79,16 +79,16 @@ try{
  assert.deepEqual(finishTicks(oldSaveState.race.entries),expectedFinish);
  assert.deepEqual(oldSave.race,fixture.snapshot.race);
  assert.deepEqual(oldSave.producer.episode,originalEpisode);
- assert.equal(oldSave.gameVersion,'0.5.1');assert.equal(oldSave.producer.episode.gameVersion,'0.5.0');
+ assert.equal(oldSave.gameVersion,GAME_VERSION);assert.equal(oldSave.producer.episode.gameVersion,'0.5.0');
  const upgradedHost=await page.evaluate(()=>window.__registered.snapshot.save());
- assert.ok(fitsHostedSnapshot(upgradedHost));assert.equal(upgradedHost.gameVersion,'0.5.1');
+ assert.ok(fitsHostedSnapshot(upgradedHost));assert.equal(upgradedHost.gameVersion,GAME_VERSION);
  for(let reopen=0;reopen<2;reopen++){
   await restore(upgradedHost);assert.deepEqual((await state()).episode,oldSaveState.episode);
   assert.deepEqual((await snapshot()).producer.episode,originalEpisode);
  }
  report.files.push(writeJSON('upgraded-compact-save.json',upgradedHost));
  await screenshot('old-compact-save-restored.png');
- check('Actual 0.5.0 compact save reopens in 0.5.1 with exact finishes and one unchanged episode result',{oldBytes:Buffer.byteLength(JSON.stringify(fixture.snapshot)),newBytes:Buffer.byteLength(JSON.stringify(upgradedHost)),finishTicks:expectedFinish,standings:oldSaveState.episode.standings});
+ check('Actual 0.5.0 compact save reopens in 0.5.2 with exact finishes and one unchanged episode result',{oldBytes:Buffer.byteLength(JSON.stringify(fixture.snapshot)),newBytes:Buffer.byteLength(JSON.stringify(upgradedHost)),finishTicks:expectedFinish,standings:oldSaveState.episode.standings});
 
  // Import through the visible production file input; do not inject a private
  // replay object or call the simulation in place of the app import path.
@@ -137,7 +137,7 @@ try{
  const mapping=JSON.parse(readFileSync(join(output,mapFile),'utf8'));
  const timeline=JSON.parse(readFileSync(join(output,timelineFile),'utf8'));
  const exportedEpisode=JSON.parse(readFileSync(join(output,episodeFile),'utf8'));
- assert.equal(mapping.file,videoFile);assert.equal(mapping.gameVersion,'0.5.0');assert.equal(mapping.presentationVersion,'0.5.1');
+ assert.equal(mapping.file,videoFile);assert.equal(mapping.gameVersion,'0.5.0');assert.equal(mapping.presentationVersion,GAME_VERSION);
  assert.deepEqual(timeline,expectedTimeline);assert.deepEqual(timeline.metadata,fixture.replay.metadata);
  assert.deepEqual(exportedEpisode,originalEpisode);
  assert.equal(mapping.captureFlush?.confirmed,true);assert.equal(mapping.captureFlush.pixelProof?.matched,true);

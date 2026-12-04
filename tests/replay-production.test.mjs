@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Track,DT} from '../game/physics.mjs';
 import {Race} from '../game/race.mjs';
 import {RaceReplay,raceRules,buildHighlights} from '../game/replay.mjs';
-import {StoryDirector,portraitFraming} from '../game/story-director.mjs';
+import {StoryDirector,portraitFraming,cameraStations} from '../game/story-director.mjs';
 import {createEpisode,nextEpisodeRace,recordEpisodeResult,episodeStandings,restoreEpisode,compareShortcut} from '../game/production.mjs';
 
 const finish=race=>race.rank().map(e=>[e.id,e.finishTime]);
@@ -119,6 +119,8 @@ test('locked highlight cameras retain junction and finish modes through physics 
 
 test('a held live pair updates its displayed ranks without cutting or changing physics',()=>{
  const track=new Track(),race=new Race(track).reset(3,3),director=new StoryDirector();race.start();race.time=10;
+ // Exercise the held action story between previously used receiving scenes.
+ for(const camera of cameraStations(track))director.scenes.add(`${track.trackId}:scene:0:${camera.id}`);
  for(const [id,s] of [100,98,80].entries()){const p=track.at(s);Object.assign(race.entries[id].car,{progress:s,s,roadS:s,x:p.x,y:p.height,z:p.z});}
  const first=director.update(race);assert.deepEqual(first.ids,[0,1]);assert.equal(first.displayReason,'ดวลอันดับ 1–2');
  race.entries[2].car.progress=120;race.time=11;const unchanged=race.save(),held=director.update(race);

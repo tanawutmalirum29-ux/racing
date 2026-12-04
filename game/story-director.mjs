@@ -5,16 +5,37 @@ export const OPENING_HOLD_SECONDS=3;
 export const FINISH_APPROACH_METRES=190;
 // The city block and the ridge's final bend hide the earlier approach from
 // their fixed finish mounts. Saltline's open run-in can be established sooner.
-export function finishApproachMetres(track){return track.trackId==='neon-rush'||track.trackId==='terrace-switchback'?120:FINISH_APPROACH_METRES;}
+export function finishApproachMetres(track){return 120;}
 const minimumStoryHold=2.5;
 const within=(entry,range,lap)=>active(entry)&&entry.car.lap===lap&&entry.car.s>=range.start&&entry.car.s<=range.end;
 const sceneKey=(track,anchor,lap)=>`${track.trackId}:scene:${lap}:${anchor.id}`;
+
+// These are presentation stations only: adding a camera never edits a road,
+// checkpoint, saved course version or racing line. The original landmark
+// stations now have neighbours so a long road is not one distant panorama.
+const cameraNetworks=new WeakMap();
+export function cameraStations(track){
+ if(cameraNetworks.has(track))return cameraNetworks.get(track);
+ const originals=(track.cameras??[]).map(camera=>({...camera}));
+ const additions=track.trackId==='neon-rush'?[150,365,490,795,940,1245,1370,1735,1900,2160,2380]:
+  track.trackId==='saltline-speedway'?[240,410,565,895,1005,1290,1650,1960,2115,2300,2420]:[310,610,745,1040,1160,1460,1580,1860,1960];
+ const stations=[...originals,...additions.map(station=>{const sector=track.sectorAt(station),p=track.at(station),tunnel=sector.id==='tunnel';return {id:`relay-${Math.round(station)}`,sectorId:sector.id,station,offset:tunnel?0:-(p.width/2+4),height:tunnel?4.2:7,lookAhead:-24,hold:3.8,kind:'trackside',relay:true};})].sort((a,b)=>a.station-b.station);
+ for(let i=0;i<stations.length;i++){
+  const a=stations[i];if(a.kind==='finish')continue;
+  const previous=stations[i-1]?.station??0,next=stations[i+1]?.station??track.length;
+  a.coverageStart=Math.max(0,(previous+a.station)/2-20);
+  a.coverageEnd=Math.min(track.length,(a.station+next)/2+20);
+ }
+ cameraNetworks.set(track,stations);return stations;
+}
 
 // One shared presentation range for a mounted camera and the director that
 // calls it. Stations, including branch projections, come from the same course.
 // The opening uses its continuous travelling camera; all other scenic views
 // are scheduled when the pack is actually near the feature, not on a timer.
 export function scenicCameraPlan(track,anchor){
+ const scheduled=cameraStations(track).find(camera=>camera.id===anchor.id)??anchor;
+ if(anchor.kind!=='finish'&&Number.isFinite(scheduled.coverageStart))return {start:scheduled.coverageStart,end:scheduled.coverageEnd};
  const sector=track.sectors.find(sector=>sector.id===anchor.sectorId)??{start:0,end:track.length};
  let start=anchor.station-105,end=anchor.station+105;
  if(anchor.kind==='fork'){
@@ -45,7 +66,8 @@ export function openingShot(race,focusIds=[]){
 }
 export class StoryDirector {
  constructor(){this.reset();}
- reset(){this.shot={ids:[0],mode:'chase',reason:'ออกตัว',startedAt:0,holdUntil:0};this.locked=null;this.lockedMode=null;this.lockedReason='ล็อกช็อต';this.used=new Map();this.scenes=new Set();this.finishSession=null;this.sequence=0;return this;}
+ reset(){this.shot={ids:[0],mode:'chase',reason:'ออกตัว',startedAt:0,holdUntil:0};this.locked=null;this.lockedMode=null;this.lockedReason='ล็อกช็อต';this.used=new Map();this.scenes=new Set();this.finishSession=null;this.sequence=0;this.observation=null;this.lastCutAt=-Infinity;return this;}
+ observe(view,race){this.observation={sceneId:view.sceneId,time:race.time,readableIds:view.readableIds??view.sceneVisibleIds??[],visibleIds:view.sceneVisibleIds??[],maximumBodyWidth:view.maximumBodyWidth??1};if(view.cameraCut)this.lastCutAt=race.time;return this;}
  lock(ids,{mode,reason}={}){this.locked=[...new Set(ids)].filter(Number.isInteger).slice(0,2);this.lockedMode=LOCK_MODES.has(mode)?mode:null;this.lockedReason=typeof reason==='string'&&reason.trim()?reason:'ล็อกช็อต';return this;}
  unlock(){this.locked=null;this.lockedMode=null;this.lockedReason='ล็อกช็อต';this.shot.holdUntil=0;return this;}
  frame(race){
@@ -60,22 +82,32 @@ export class StoryDirector {
   const finished=rank.filter(entry=>entry.status==='finished'&&Number.isFinite(entry.finishTime)).sort((a,b)=>b.finishTime-a.finishTime||b.id-a.id);
   const approaching=rank.filter(entry=>active(entry)&&entry.car.lap+1>=laps&&entry.car.s>=race.track.length-finishApproachMetres(race.track));
   if(!this.finishSession&&!approaching.length&&!finished.length)return null;
-  if(!this.finishSession)this.finishSession={id:`${race.track.trackId}:finish:${laps}`,mode:'finish',cameraId:anchor.id,zoneId:anchor.sectorId,sceneRange:scenicCameraPlan(race.track,anchor),scenic:true,finishSession:true,startedAt:race.time,holdUntil:Number.MAX_SAFE_INTEGER,reason:'เส้นชัย · รับรถครบทุกอันดับ',locked:false,livePositions:false};
+  if(!this.finishSession)this.finishSession={id:`${race.track.trackId}:finish:${laps}`,mode:'finish',cameraId:anchor.id,zoneId:anchor.sectorId,sceneRange:scenicCameraPlan(race.track,anchor),scenic:true,finishSession:true,coverageFollow:true,startedAt:race.time,holdUntil:Number.MAX_SAFE_INTEGER,reason:'เส้นชัย',locked:false,livePositions:false};
+  const remaining=rank.filter(active);
+  if(finished.length&&remaining.length&&!approaching.length&&race.time-finished[0].finishTime>1.2){
+   // A distant final racer still deserves a real shot. Preserve every recent
+   // crossing first, then hand back to the surveyed camera covering that car;
+   // return to the line as soon as the next arrival enters its approach.
+   const lead=remaining[0],station=lead.car.s,choices=cameraStations(race.track).filter(camera=>camera.kind!=='finish').map(camera=>({camera,range:scenicCameraPlan(race.track,camera)})).filter(({range})=>station>=range.start&&station<=range.end);
+   const receive=choices.sort((a,b)=>Math.abs(a.camera.station-station)-Math.abs(b.camera.station-station))[0];
+   if(receive){const {camera,range}=receive,local=remaining.filter(entry=>within(entry,range,lead.car.lap));this.shot={...this.finishSession,id:`${this.finishSession.id}:await:${camera.id}`,mode:camera.kind==='fork'?'junction':'trackside',cameraId:camera.id,zoneId:camera.sectorId,sceneRange:range,sceneLap:lead.car.lap,finishSession:false,awaitingFinal:true,ids:sceneIds(local.length?local:[lead]),pendingIds:remaining.map(entry=>entry.id),finishedIds:finished.map(entry=>entry.id).reverse(),reason:'สู่เส้นชัย'};return this.frame(race);}
+  }
   const recent=finished.find(entry=>race.time-entry.finishTime<=1.25);
   let ids;
   if(approaching.length)ids=recent?[recent.id,approaching[0].id]:approaching.slice(0,2).map(entry=>entry.id);
   else ids=finished.slice(0,2).reverse().map(entry=>entry.id);
   if(!ids.length)ids=this.shot.ids;
-  this.shot={...this.finishSession,ids,pendingIds:rank.filter(active).map(entry=>entry.id),finishedIds:finished.map(entry=>entry.id).reverse()};
+  const pending=rank.filter(active),lastFinisher=finished[0],postFinishSeconds=race.presentation?.postFinishSeconds??race.postFinishSeconds??0;
+  this.shot={...this.finishSession,ids,pendingIds:pending.map(entry=>entry.id),finishedIds:finished.map(entry=>entry.id).reverse(),finishFocusId:pending.length===1?pending[0].id:null,presentationTime:race.presentationTime??race.time+postFinishSeconds,lastFinishTime:lastFinisher?.finishTime??null};
   return this.frame(race);
  }
  nextScene(race,rank,lookAheadSeconds=0){
   const choices=[];
-  for(const anchor of race.track.cameras??[]){
+  for(const anchor of cameraStations(race.track)){
    if(anchor.kind==='finish')continue;
    const range=scenicCameraPlan(race.track,anchor),entries=rank.filter(entry=>active(entry)&&entry.car.s>=range.start-Math.max(0,entry.car.speed)*lookAheadSeconds&&entry.car.s<=range.end);
    for(const first of entries){
-    if(first.car.lap===0&&anchor.sectorId===race.track.sectors[0]?.id)continue; // The opening already owns the first-lap grid view, including after a seek.
+    if(first.car.lap===0&&anchor.id===race.track.cameras?.[0]?.id)continue;
     const id=sceneKey(race.track,anchor,first.car.lap);if(this.scenes.has(id))continue;
     const selected=entries.filter(entry=>entry.car.lap===first.car.lap);
     choices.push({id,anchor,range,lap:first.car.lap,entries:selected,progress:first.car.progress});break;
@@ -93,19 +125,26 @@ export class StoryDirector {
   if(!this.shot.id&&now<OPENING_HOLD_SECONDS+minimumStoryHold)this.shot=openingShot(race);
   const rank=race.rank(),ending=this.finish(race,rules,rank);if(ending)return ending;
   const scene=this.nextScene(race,rank);
-  if(this.shot.scenic){
-   const jumpZone=race.track.jump&&race.track.sectorAt(race.track.jump.start).id===this.shot.zoneId;
-   const outcome=this.shot.mode==='junction'?'shortcut_exit':jumpZone?'landing':null;
-   const outcomes=events.filter(event=>event.type===outcome&&event.sector===this.shot.zoneId&&event.time>=this.shot.startedAt&&event.time<=now);
-   if(outcomes.length){const anchor=race.track.cameras.find(camera=>camera.id===this.shot.cameraId),limit=this.shot.startedAt+Math.max(4,Math.min(10,anchor?.hold??6))+3,grace=outcome==='landing'?.7:2.5;this.shot.holdUntil=Math.max(this.shot.holdUntil,Math.min(limit,Math.max(...outcomes.map(event=>event.time))+grace));}
+  // Let a genuine obstruction recovery settle before calling the next
+  // camera; otherwise two individually valid cuts can look like a flicker.
+  if(!this.shot.scenic&&this.shot.id&&now-this.lastCutAt<.55)return this.frame(race);
+  // A mount hands the action to its neighbour as the pack travels, instead of
+  // extending a wide shot until every distant tail car exits a whole district.
+  const currentObservation=this.observation&&this.observation.sceneId===this.shot.id&&now-this.observation.time<.6?this.observation:null;
+  if(this.shot.scenic&&currentObservation?.visibleIds.length&&now-this.lastCutAt<.55){
+   const passing=rank.filter(entry=>within(entry,this.shot.sceneRange,this.shot.sceneLap));
+   if(passing.length){this.shot={...this.shot,ids:sceneIds(passing,this.shot.ids)};return this.frame(race);}
   }
+  const staleView=currentObservation&&(!currentObservation.readableIds.length||currentObservation.maximumBodyWidth<.022);
+  const leader=rank.find(active),leaving=this.shot.scenic&&leader&&leader.car.lap===this.shot.sceneLap&&(leader.car.s>this.shot.sceneRange.end-28||scene&&leader.car.s>=Math.max(this.shot.sceneRange.start+45,scene.range.start+3));
+  if(this.shot.scenic&&(staleView||leaving)&&now-this.shot.startedAt>.85)this.shot.holdUntil=now;
   if(this.shot.scenic&&now<this.shot.holdUntil){
    const passing=rank.filter(entry=>within(entry,this.shot.sceneRange,this.shot.sceneLap));
    if(passing.length){this.shot={...this.shot,ids:sceneIds(passing,this.shot.ids)};return this.frame(race);}
   }else if(now<this.shot.holdUntil&&(!scene||now-this.shot.startedAt<minimumStoryHold))return this.frame(race);
   if(scene){
    const {id,anchor,range,lap,entries}=scene;this.scenes.add(id);
-   this.shot={id,ids:sceneIds(entries),mode:anchor.kind==='fork'?'junction':'trackside',cameraId:anchor.id,zoneId:anchor.sectorId,sceneRange:range,sceneLap:lap,scenic:true,reason:race.track.sectors.find(sector=>sector.id===anchor.sectorId)?.name??'กล้องประจำสนาม',livePositions:false,startedAt:now,holdUntil:now+Math.max(4,Math.min(10,anchor.hold??6)),locked:false};
+   this.shot={id,ids:sceneIds(entries),mode:anchor.kind==='fork'?'junction':'trackside',cameraId:anchor.id,zoneId:anchor.sectorId,sceneRange:range,sceneLap:lap,scenic:true,coverageFollow:true,reason:race.track.sectors.find(sector=>sector.id===anchor.sectorId)?.name??'กล้องประจำสนาม',livePositions:false,startedAt:now,holdUntil:now+Math.max(2,Math.min(4.5,anchor.hold??3.8)),locked:false};
    return this.frame(race);
   }
   // Avoid inserting a fresh five-second close-up just before the leaders reach
@@ -134,7 +173,7 @@ export class StoryDirector {
   this.shot={id:`${race.track.trackId}:action:${++this.sequence}`,ids:choice.ids,mode:choice.mode,reason:choice.reason,livePositions:!!choice.livePositions,startedAt:now,holdUntil:now+choice.hold,locked:false};
   this.used.set([...choice.ids].sort((a,b)=>a-b).join(':'),now);return this.frame(race);
  }
- trackFinish(race,a,b,laps=1){return Math.min(a.s,b.s)>race.track.length-FINISH_APPROACH_METRES&&Math.min(a.lap,b.lap)+1>=laps;}
+ trackFinish(race,a,b,laps=1){return Math.min(a.s,b.s)>race.track.length-finishApproachMetres(race.track)&&Math.min(a.lap,b.lap)+1>=laps;}
 }
 
 // Frame both vehicles for close action; preserve the whole view for a distant split.

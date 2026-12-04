@@ -53,12 +53,11 @@ test('actual eight-car 4s opening gives every driver a separate readable name',(
  assert.deepEqual(introLabelLayout(race.entries,view.vp,{countdownWidth:100}),plates);
  assert.equal(JSON.stringify(race.save()),before);
 });
-test('intro names remain separate through the arc and keep clear close-pair labels still',()=>{
- const race=new Race(new Track()).reset(8,3,1),ids=openingShot(race).ids;
- for(const time of [4,4.5,5,5.5,6,6.5,7,8,9,9.9]){
-  const view=openingView(race,time),countdownWidth=time>=8.9?420:100,plates=introLabelLayout(race.entries,view.vp,{countdownWidth});
-  clearIntroNames(plates,countdownWidth);
-  for(const id of ids)assert.ok(plates.some(p=>p.id===id),`protagonist ${id} needs its name at ${time}s`);
-  if(time>=8)for(const id of ids){const q=plates.find(p=>p.id===id),anchor=projectCar(race.entries.find(e=>e.id===id).car,view.vp,1920,1080);assert.equal(q.moved,false);assert.equal(q.x,anchor.x-95);assert.equal(q.y,anchor.y-70);}
+test('intro name layout follows only the row actually featured by the travelling grid camera',()=>{
+ const race=new Race(new Track()).reset(8,3,1);
+ for(const time of [3.3,4,4.5,5,5.5,6,6.5,7,8,9,9.9]){
+  const view=openingView(race,time),countdownWidth=time>=7?100:0,featured=race.entries.filter(e=>view.featuredIds.includes(e.id)),plates=introLabelLayout(featured,view.vp,{countdownWidth});
+  clearIntroNames(plates,countdownWidth);assert.ok(plates.length<=2,'the viewer sees at most the featured pair');
+  assert.ok(plates.every(p=>view.visibleIds.includes(p.id)),'do not label a driver outside this shot');
  }
 });
