@@ -157,7 +157,10 @@ try{
   crossings.push(detail);
   if(!before||!after)crossingViolations.push(entry.name+' crossing must have actual frames on both sides');
   else{
-   if(!(detail.beforeSeconds<=1.1&&detail.afterSeconds<=1.1))crossingViolations.push(entry.name+' crossing must be bracketed within the observed low-FPS allowance: '+JSON.stringify(detail));
+   // 132 fixed 1/120 s ticks equal 1.1 s. Accumulated IEEE-754 race times
+   // around 73 s can subtract to 1.1000000000008754; tolerate only numerical
+   // roundoff, never another physics tick or another rendered frame.
+   if(!(detail.beforeSeconds<=1.1+1e-9&&detail.afterSeconds<=1.1+1e-9))crossingViolations.push(entry.name+' crossing must be bracketed within the observed low-FPS allowance: '+JSON.stringify(detail));
    if(!detail.beforeVisible)crossingViolations.push(entry.name+' must be visible approaching the line');
    if(!detail.afterVisible)crossingViolations.push(entry.name+' must remain visible after crossing');
   }

@@ -396,7 +396,18 @@ const roadNormal=p=>norm([-p.grade*Math.sin(p.yaw),1,-p.grade*Math.cos(p.yaw)]);
 function beam(m,a,b,width,depth,mat){const dir=norm(sub(b,a)),right=norm(cross(dir,Math.abs(dir[1])>.95?[1,0,0]:[0,1,0])),up=norm(cross(right,dir));const ring=p=>[add(p,add(mul(right,-width/2),mul(up,-depth/2))),add(p,add(mul(right,width/2),mul(up,-depth/2))),add(p,add(mul(right,width/2),mul(up,depth/2))),add(p,add(mul(right,-width/2),mul(up,depth/2)))];const u=ring(a),v=ring(b);for(let i=0;i<4;i++)m.quad(u[i],v[i],v[(i+1)%4],u[(i+1)%4],mat);m.quad(...u,mat);m.quad(...v,mat);}
 function cameraQuad(mesh,vertices,kind,station){
  const [a,b,c,d]=vertices;
- mesh.cameraOccluders.push({kind,station,vertices,min:a.map((v,i)=>Math.min(v,b[i],c[i],d[i])),max:a.map((v,i)=>Math.max(v,b[i],c[i],d[i])),triangles:[[a,b,c],[a,c,d]].map(([a,b,c])=>({a,e1:sub(b,a),e2:sub(c,a)}))});
+ const box={kind,station,vertices,min:a.map((v,i)=>Math.min(v,b[i],c[i],d[i])),max:a.map((v,i)=>Math.max(v,b[i],c[i],d[i])),triangles:[[a,b,c],[a,c,d]].map(([a,b,c])=>({a,e1:sub(b,a),e2:sub(c,a)}))};
+ if(kind==='road-surface'||kind==='road-ramp'){
+  // Group the pavement triangles behind one inexpensive broad-phase bound
+  // per small road tile instead of scanning thousands of strips for every
+  // body. Main roads use full-width node quads; fork mouths and ramp tops
+  // reuse their rendered triangles. The cache is built with the world.
+  mesh.cameraRoadTiles??=new Map();
+  const key=`${kind}:${Math.floor((a[0]+b[0]+c[0]+d[0])/96)}:${Math.floor((a[2]+b[2]+c[2]+d[2])/96)}`,tile=mesh.cameraRoadTiles.get(key);
+  if(tile){for(let axis=0;axis<3;axis++){tile.min[axis]=Math.min(tile.min[axis],box.min[axis]);tile.max[axis]=Math.max(tile.max[axis],box.max[axis]);}tile.triangles.push(...box.triangles);return;}
+  mesh.cameraRoadTiles.set(key,box);
+ }
+ mesh.cameraOccluders.push(box);
 }
 const glyphs={A:['01110','10001','10001','11111','10001','10001','10001'],B:['11110','10001','10001','11110','10001','10001','11110'],C:['01111','10000','10000','10000','10000','10000','01111'],D:['11110','10001','10001','10001','10001','10001','11110'],E:['11111','10000','10000','11110','10000','10000','11111'],F:['11111','10000','10000','11110','10000','10000','10000'],G:['01111','10000','10000','10111','10001','10001','01111'],H:['10001','10001','10001','11111','10001','10001','10001'],I:['11111','00100','00100','00100','00100','00100','11111'],J:['00111','00010','00010','00010','00010','10010','01100'],K:['10001','10010','10100','11000','10100','10010','10001'],L:['10000','10000','10000','10000','10000','10000','11111'],M:['10001','11011','10101','10101','10001','10001','10001'],N:['10001','11001','10101','10011','10001','10001','10001'],O:['01110','10001','10001','10001','10001','10001','01110'],P:['11110','10001','10001','11110','10000','10000','10000'],Q:['01110','10001','10001','10001','10101','10010','01101'],R:['11110','10001','10001','11110','10100','10010','10001'],S:['01111','10000','10000','01110','00001','00001','11110'],T:['11111','00100','00100','00100','00100','00100','00100'],U:['10001','10001','10001','10001','10001','10001','01110'],V:['10001','10001','10001','10001','10001','01010','00100'],W:['10001','10001','10001','10101','10101','10101','01010'],X:['10001','10001','01010','00100','01010','10001','10001'],Y:['10001','10001','01010','00100','00100','00100','00100'],Z:['11111','00001','00010','00100','01000','10000','11111'],'0':['01110','10001','10011','10101','11001','10001','01110'],'1':['00100','01100','00100','00100','00100','00100','01110'],'2':['01110','10001','00001','00010','00100','01000','11111'],'3':['11110','00001','00001','01110','00001','00001','11110'],'4':['00010','00110','01010','10010','11111','00010','00010'],'5':['11111','10000','10000','11110','00001','00001','11110'],'6':['01110','10000','10000','11110','10001','10001','01110'],'7':['11111','00001','00010','00100','01000','01000','01000'],'8':['01110','10001','10001','01110','10001','10001','01110'],'9':['01110','10001','10001','01111','00001','00001','01110']};
 function signText(m,p,text,center,height,scale,mat,face=-.24){const w=(text.length*6-1)*scale;const normFace=[-Math.sin(p.yaw),0,-Math.cos(p.yaw)];const P=(x,y)=>[p.x+p.rx*x+Math.sin(p.yaw)*face,p.height+y,p.z+p.rz*x+Math.cos(p.yaw)*face];for(let k=0;k<text.length;k++){const g=glyphs[text[k]];if(!g)continue;for(let y=0;y<7;y++)for(let x=0;x<5;x++)if(g[y][x]==='1'){const xx=center-w/2+(k*6+x)*scale,yy=height+(6-y)*scale;m.quad(P(xx,yy),P(xx+scale*.89,yy),P(xx+scale*.89,yy+scale*.89),P(xx,yy+scale*.89),mat,normFace);}}}
@@ -485,6 +496,9 @@ function addJunction(m,main,cut,under){
  function triangle(a,b,c){
   if(Math.abs((b.pos[0]-a.pos[0])*(c.pos[2]-a.pos[2])-(b.pos[2]-a.pos[2])*(c.pos[0]-a.pos[0]))<1e-8)return;
   for(const v of [a,b,c])m.vertex(v.pos,v.normal,v.mat);
+  // The camera must see the same sloping fork mouths as the renderer. A
+  // centerline height test cannot represent this blended, shared pavement.
+  cameraQuad(m,[a.pos,b.pos,c.pos,c.pos],'road-surface',a.station*cut.step);
   if(a.pos[1]>1.6)m.tri(...[a,b,c].map(v=>[v.pos[0],v.pos[1]-1.25,v.pos[2]]),under,[0,-1,0]);
  }
  let i=0,j=0;
@@ -626,7 +640,10 @@ function buildRuralWorld(track,quality='high'){
  for(const road of track.roads){
   for(let i=0;i<(road.closed?road.count:road.count-1);i++){
    const a=road.node(i),b=road.node(i+1),wa=a.width/2,wb=b.width/2;
-   if(road===track)strip(m,a,b,-wa,wa,0,asphalt,-wb,wb);
+   if(road===track){
+    strip(m,a,b,-wa,wa,0,asphalt,-wb,wb);
+    cameraQuad(m,[groundPoint(a,-wa),groundPoint(b,-wb),groundPoint(b,wb),groundPoint(a,wa)],'road-surface',a.s);
+   }
    for(const side of [-1,1])for(const [start,end] of exposedEdges(road,i,side,junctions)){
     const a=edgeFrame(road,start,side,junctions),b=edgeFrame(road,end,side,junctions),x=side*a.width/2,y=side*b.width/2;
     const turn=Math.abs(a.curve)>.008,kerb=turn?.58:.24;
@@ -684,7 +701,10 @@ export function buildCity(track,quality='high'){
   for(let i=0;i<count;i++){
    const a=road.node(i),b=road.node(i+1),wa=a.width/2,wb=b.width/2;
    const raised=a.height>1.6, tunnel=main && region(track,a.s).id==='tunnel';
-   if(main){for(let j=0;j<8;j++)litRoadStrip(m,road,i,-1+j/4,-.75+j/4,tunnel);}
+   if(main){
+    for(let j=0;j<8;j++)litRoadStrip(m,road,i,-1+j/4,-.75+j/4,tunnel);
+    cameraQuad(m,[groundPoint(a,-wa),groundPoint(b,-wb),groundPoint(b,wb),groundPoint(a,wa)],'road-surface',a.s);
+   }
    if(raised && main)strip(m,a,b,-wa,wa,-1.25,under,-wb,wb);
    for(const side of [-1,1])for(const [start,end] of exposedEdges(road,i,side,junctions)){
     const a=edgeFrame(road,start,side,junctions),b=edgeFrame(road,end,side,junctions),wa=a.width/2,wb=b.width/2;
@@ -755,6 +775,7 @@ export function buildCity(track,quality='high'){
    const point=(p,o)=>groundPoint(p,JUMP.offset+o,.045+rampProfile(p.s,JUMP.offset+o));
    m.quad(point(a,left),point(b,left),point(b,right),point(a,right),
           Math.abs(left)===w || right===w ? gold : s%5===0 ? lane : deck,[0,1,0]);
+   cameraQuad(m,[point(a,left),point(b,left),point(b,right),point(a,right)],'road-ramp',s);
   }
  }
  const lip=track.at(JUMP.end);
@@ -926,7 +947,11 @@ void main(){
  c+=baseColor*vM.y;
  if(uFlameMode>.5){float e=max(c.r,max(c.g,c.b));vec3 tint=uFlameMode>2.5?vec3(1.,.31,.055):uFlameMode<1.5?vec3(1.,.49,.12):vec3(.69,.43,1.);c=mix(c,e*tint,.86);}
  float dist=length(uEye-vP),fog=1.-exp(-dist*mix(.0026,.0013,uDay));
- c=mix(c,uFog,clamp(fog,0.,.94));c=c/(1.+c*.26);
+ // At night the distant landscape shares the blue atmospheric horizon. The
+ // former near-road fog colour made its ridges read as an opaque black wall.
+ // Preserve the full near-city contrast and the existing daylight palette.
+ vec3 atmosphere=mix(uFog,vec3(.12,.14,.205),(1.-uDay)*smoothstep(400.,900.,dist));
+ c=mix(c,atmosphere,clamp(fog,0.,.94));c=c/(1.+c*.26);
  outColor=vec4(c,uLocal>.5?.06:uAlpha);
 }`;
 const skyVS='#version 300 es\nout vec2 vUV;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));vUV=p;gl_Position=vec4(p*2.-1.,0.,1.);}';
@@ -1110,15 +1135,17 @@ function sceneMount(track,anchor,range,aspect,obstacles){
   if(value>score){score=value;best={...candidate,coverage:clear/bodies.length};}
  }
  if(!best){const p=track.at(anchor.station),eye=groundPoint(p,clamp(anchor.offset,-p.width/2+1.5,p.width/2-1.5),tunnel?3.2:anchor.height);best={eye,target:groundPoint(track.at(anchor.station+anchor.lookAhead),0,.9),fov:64*Math.PI/180,sceneStation:anchor.station,coverage:0};}
- const mount={...best,sceneRange:range};cached.set(key,{obstacles,mount});return mount;
+ const mount={...best,fov:best.fov*(anchor.lensScale??1),sceneRange:range};cached.set(key,{obstacles,mount});return mount;
 }
 // Installed start bridge: the final three countdown seconds and the opening
 // acceleration share this exact world-space pose. Neither the current grid
 // order nor a selected driver changes its orientation or optical scale.
 export function launchCamera(track,aspect=16/9){
- const station=185,p=track.at(station),target=groundPoint(track.at(70),0,.9),eye=groundPoint(p,-8,12),points=[];
- for(const s of [0,25,60,95,125])for(const side of [-5,5])for(const height of [.1,1.8])points.push(groundPoint(track.at(s),side,height));
- return projectView({eye,target,fov:sceneLens(eye,target,points,aspect,20),sceneStation:station,sceneRange:{start:0,end:185},mounted:true,worldFixed:true,mountPreset:'start-bridge'},aspect);
+ // The optical centre is before the 135 m sign. Looking back through that
+ // sign hid the accelerating pack even though the parked grid was visible.
+ const ridge=track.trackId==='terrace-switchback',station=ridge?175:125,p=track.at(station),target=groundPoint(track.at(ridge?70:50),0,.9),eye=groundPoint(p,ridge?-8:0,ridge?12:6),points=[];
+ for(const s of ridge?[0,25,60,95,125]:[0,25,50,75,100])for(const side of [-5,5])for(const height of [.1,1.8])points.push(groundPoint(track.at(s),side,height));
+ return projectView({eye,target,fov:sceneLens(eye,target,points,aspect,18),sceneStation:station,sceneRange:{start:0,end:185},mounted:true,worldFixed:true,mountPreset:'start-bridge'},aspect);
 }
 function receivingGroup(entries,range,shot){
  const local=entries.filter(e=>(e.status==='active'||e.status==='ghost')&&e.car.s>=range.start-18&&e.car.s<=range.end+18&&(!Number.isInteger(shot.sceneLap)||e.car.lap===shot.sceneLap)).sort((a,b)=>b.car.progress-a.car.progress||a.id-b.id),first=local[0];
@@ -1479,7 +1506,7 @@ export class Camera {
 // Quintic easing has zero velocity and acceleration at both ends of each move.
 const cinematicEase=value=>{const t=clamp(value,0,1);return t*t*t*(t*(t*6-15)+10);};
 const distanceBetween=(a,b)=>Math.hypot(...sub(a,b));
-const projectView=(view,aspect)=>({...view,vp:matrix(perspective(view.fov,aspect,.10,1500),lookAt(view.eye,view.target))});
+const projectView=(view,aspect)=>({...view,vp:matrix(perspective(view.fov,aspect,view.nearClip??.10,1500),lookAt(view.eye,view.target))});
 const interpolateView=(a,b,t)=>t<=0?{eye:[...a.eye],target:[...a.target],fov:a.fov}:t>=1?{eye:[...b.eye],target:[...b.target],fov:b.fov}:{eye:a.eye.map((v,i)=>lerp(v,b.eye[i],t)),target:a.target.map((v,i)=>lerp(v,b.target[i],t)),fov:lerp(a.fov,b.fov,t)};
 // Three deliberate programme shots: a slow course survey, a front-to-rear
 // grid dolly, then a clean cut to the installed start bridge. The entire
@@ -1497,8 +1524,18 @@ export function introCamera(track,car,time,aspect,follow,entries=[]){
   return {eye,target,fov:sceneLens(eye,target,envelope,aspect,50)};};
  let view,introStage,featuredIds=[];
  if(time<3.2){
-  const t=cinematicEase(time/3.2),station=lerp(390,330,t),survey=track.at(station),aim=track.at(470);
-  view={eye:groundPoint(survey,-Math.min(5,survey.width*.22),lerp(36,34,t)),target:groundPoint(aim,0,3),fov:(aspect<1?72:58)*Math.PI/180};introStage='map';
+  const t=cinematicEase(time/3.2);
+  if(track.trackId==='neon-rush'){
+   // Establish the real city, river and bridge in one composed view. A four
+   // metre dolly reveals depth without flying between landmarks or orbiting.
+   // This distant view has no nearby subject. Its larger near plane retains
+   // depth precision for the city facades instead of making layers shimmer.
+   view={eye:[420-4*t,260,470],target:[90,15,110],fov:(aspect<1?72:54)*Math.PI/180,nearClip:5};
+  }else{
+   const station=lerp(390,330,t),survey=track.at(station),aim=track.at(470);
+   view={eye:groundPoint(survey,-Math.min(5,survey.width*.22),lerp(36,34,t)),target:groundPoint(aim,0,3),fov:(aspect<1?72:58)*Math.PI/180};
+  }
+  introStage='map';
  }else if(time<7){
   const t=cinematicEase((time-3.2)/3.8);view=gridPose(t);introStage='grid';
   featuredIds=closestRow(view.target);
@@ -1800,14 +1837,16 @@ export class Renderer {
   const headlights=headlightRig(roster,view.eye,this.quality==='low'?2:4);
   gl.uniform3fv(this.u['uHeadlights[0]'],headlights.positions);gl.uniform3fv(this.u['uHeadDirs[0]'],headlights.directions);gl.uniform1i(this.u.uHeadCount,day?0:headlights.count);
   gl.uniform1f(this.u.uLocal,0);gl.uniform1f(this.u.uDamage,0);gl.uniform1f(this.u.uFlameMode,0);
-  const planes=frustumPlanes(view.vp);let visibleChunks=0,visibleTriangles=0;
+  const planes=frustumPlanes(view.vp),overviewDistance=view.introStage==='map'&&this.track.trackId==='neon-rush'?1100:null;let visibleChunks=0,visibleTriangles=0;
   for(const chunk of this.world){
    // Road geometry lives in the near chunks at every tier. Only distant districts are culled.
    const distance=Math.hypot(chunk.center[0]-view.eye[0],chunk.center[2]-view.eye[2])-Math.hypot(chunk.half[0],chunk.half[2]);
-   if(distance>(chunk.drawDistance??QUALITY[this.quality].drawDistance)||!boundsVisible(planes,chunk.center,chunk.half))continue;
+   // The brief establishing view needs the actual whole city. Return to the
+   // normal quality distance before the grid pass and the racing programme.
+   if(distance>(overviewDistance??chunk.drawDistance??QUALITY[this.quality].drawDistance)||!boundsVisible(planes,chunk.center,chunk.half))continue;
    this.draw(chunk);visibleChunks++;visibleTriangles+=chunk.count/3;
   }
-  this.worldStats.visibleChunks=visibleChunks;this.worldStats.visibleTriangles=visibleTriangles;
+  this.worldStats.visibleChunks=visibleChunks;this.worldStats.visibleTriangles=visibleTriangles;this.worldStats.nearDrawDistance=overviewDistance??QUALITY[this.quality].drawDistance;
   if(this.skidDirty){
    this.skidDirty=false;const mesh=new Mesh();for(const [a,b] of this.skids)for(let i=0;i<2;i++){const q=a[i],r=b[i],v=norm(sub(r,q)),n=[v[2]*.125,0,-v[0]*.125];mesh.quad(add(q,n),add(r,n),sub(r,n),sub(q,n),M(0x1a202b),[0,1,0]);}
    if(this.skidMesh){gl.deleteBuffer(this.skidMesh.buf);gl.deleteVertexArray(this.skidMesh.vao);}this.skidMesh=upload(gl,mesh);

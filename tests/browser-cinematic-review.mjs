@@ -14,13 +14,15 @@ import {RaceReplay} from '../game/replay.mjs';
 import {saveVehicle,saveDriver} from '../game/snapshot.mjs';
 import {GAME_VERSION} from '../game/version.mjs';
 import {INTRO_END} from '../game/launch.mjs';
-import {CameraRig,introCamera,broadcastCamera,buildCity,cameraShotKey,launchCamera} from '../game/renderer.mjs';
+import {CameraRig,introCamera,broadcastCamera,buildCity,cameraShotKey,launchCamera,buildCar,carPose} from '../game/renderer.mjs';
 import {StoryDirector,openingShot,OPENING_HOLD_SECONDS,MINIMUM_FIELD_HOLD_SECONDS} from '../game/story-director.mjs';
 import {clockSamplesMatch} from './clock-comparison.mjs';
 
 const output=process.env.NITRO_CINEMATIC_OUTPUT??'artifacts/cinematic',base=process.env.RACING_BASE_URL??'http://127.0.0.1:8000';
 mkdirSync(output,{recursive:true});
 const rules={laps:1,intensity:1,drift:true,boost:true,technique:'auto'},openingTimes=[0,1.6,3.1,4.4,5.8,7,7.2,8.33,9.4,10],raceTimes=[.5,1,2,3,15.55,17.3,29,54];
+const carMesh=buildCar().body.a,bodyMin=[Infinity,Infinity,Infinity],bodyMax=[-Infinity,-Infinity,-Infinity];
+for(let i=0;i<carMesh.length;i+=11)for(let axis=0;axis<3;axis++){bodyMin[axis]=Math.min(bodyMin[axis],carMesh[i+axis]);bodyMax[axis]=Math.max(bodyMax[axis],carMesh[i+axis]);}
 const windows=[[14,19],[27,31],[52,56]],requested=new Set(raceTimes.map(time=>Math.round(time/DT)));
 const complaintRaceEnd=30,motionEndTick=Math.round(complaintRaceEnd/DT);
 // Cache the one seeded race at every 60 Hz pose through the full new clip's
@@ -38,7 +40,7 @@ for(let tick=1;tick<=Math.max(...requested);tick++){
 assert.equal(poses.size,requested.size);
 const report={schema:'nitro-fury.cinematic-review.v2',version:GAME_VERSION,status:'running',
  environment:{cpu:cpus()[0]?.model,platform:platform(),node:process.version,render:[960,540],master:[1920,1080],portrait:[1080,1920]},
- provenance:{race:'One actual 120 Hz eight-car seed-3 race with standard S+ rules; no racing state fabricated.',keyframes:'Actual app snapshot restore and its production Renderer + broadcast/portrait pipeline.',openingClip:'Actual Start action through the full four-second launch hold plus its first handoff and app audio stream, using the production CanvasCaptureFeed/flush/drain lifecycle with file-mode MediaRecorder. Final raw-track pixels and the decoded file endpoint are checked independently; production export normalization is covered by the recording suites.',motionSeries:'Production introCamera, broadcastCamera, CameraRig and StoryDirector feedback at 30/60 Hz, driven by real 120 Hz physics. Numerical camera/geometry evidence, not a GPU frame-rate claim.',relayWindows:'Sequential actual race poses, production StoryDirector.observe and Renderer. Each window starts with a fresh camera/director.'},
+ provenance:{race:'One actual 120 Hz eight-car seed-3 race with standard S+ rules; no racing state fabricated.',keyframes:'Actual app snapshot restore and its production Renderer + broadcast/portrait pipeline.',openingClip:'Actual Start action through the complete launch hold plus its first handoff and app audio stream, using the production CanvasCaptureFeed/flush/drain lifecycle with file-mode MediaRecorder. Final raw-track pixels and the decoded file endpoint are checked independently; production export normalization is covered by the recording suites.',motionSeries:'Production introCamera, broadcastCamera, CameraRig and StoryDirector feedback at 30/60 Hz, driven by real 120 Hz physics. Readability projects the buildCar body-mesh envelope with carPose, separately from the larger visibility proxies. Numerical camera/geometry evidence, not a GPU frame-rate claim.',relayWindows:'Sequential actual race poses, production StoryDirector.observe and Renderer. Each window starts with a fresh camera/director.'},
  limitations:['Linux Chromium and SwiftShader are not a physical iPad or its GPU.','Projected body bounds and occlusion metadata are geometry checks; the saved PNGs and native opening clip require visual review.','Dense camera series do not draw GPU pixels. Native cut-adjacent images and the actual Start recording independently verify the rendered composition.','Relay windows sample at4Hz; continuous recordings are separately exercised by production and finish suites.'],opening:[],race:[],relayWindows:[],motionSeries:[],nativeCuts:[]};
 const persist=()=>writeFileSync(`${output}/review-report.json`,JSON.stringify(report,null,2));
 function saveFrame(frame,stem){
@@ -56,6 +58,15 @@ const aimAngle=(a,b)=>{
  return Math.acos(Math.max(-1,Math.min(1,u.reduce((sum,value,i)=>sum+value*v[i],0)/(Math.hypot(...u)*Math.hypot(...v)))))*180/Math.PI;
 };
 const samePose=(a,b)=>poseDelta(a.eye,b.eye)<1e-9&&poseDelta(a.target,b.target)<1e-9&&Math.abs(a.fov-b.fov)<1e-12;
+function meshBodyBounds(car,view){
+ const pose=carPose(car,car.track.road(car.roadId).at(car.roadS)),sy=Math.sin(car.yaw),cy=Math.cos(car.yaw),sp=Math.sin(pose.pitch),cp=Math.cos(pose.pitch),sr=Math.sin(pose.roll),cr=Math.cos(pose.roll),points=[];
+ for(const x of [bodyMin[0],bodyMax[0]])for(const y of [bodyMin[1],bodyMax[1]])for(const z of [bodyMin[2],bodyMax[2]]){
+  const rx=x*cr-y*sr,ry=x*sr+y*cr,pz=ry*sp+z*cp,X=car.x+rx*cy+pz*sy,Y=car.y+.035+ry*cp-z*sp,Z=car.z-rx*sy+pz*cy,m=view.vp,w=m[3]*X+m[7]*Y+m[11]*Z+m[15];
+  if(w<=0)return null;points.push({x:((m[0]*X+m[4]*Y+m[8]*Z+m[12])/w*.5+.5)*1920,y:(.5-(m[1]*X+m[5]*Y+m[9]*Z+m[13])/w*.5)*1080});
+ }
+ const xs=points.map(p=>p.x),ys=points.map(p=>p.y);return {x:Math.min(...xs),y:Math.min(...ys),width:Math.max(...xs)-Math.min(...xs),height:Math.max(...ys)-Math.min(...ys)};
+}
+const readableMesh=body=>{const b=body.bounds;return b&&b.width>=48&&b.height>=12&&b.x>=0&&b.y>=0&&b.x+b.width<=1920&&b.y+b.height<=1080;};
 function motionSummary(frames){
  const fixed=new Map(),cuts=[],holds=[],drift={eyeMetres:0,targetMetres:0,fovDegrees:0,aimDegrees:0},introMotion={maxYawPitchDegreesPerSecond:0,maxFovDegreesPerFrame:0};
  let previous=null,held=null;
@@ -67,21 +78,21 @@ function motionSummary(frames){
    if(frame.phase==='running'&&previous.phase==='running'&&changed){
     assert.equal(frame.cameraCut,true,`camera pose changes without a deliberate cut at ${frame.raceTime.toFixed(3)} s`);
     const dwell=frame.raceTime-held.start;
-    const cut={time:frame.raceTime,from:previous.cameraId,to:frame.cameraId,fromPreset:previous.mountPreset,toPreset:frame.mountPreset,dwellSeconds:dwell,reason:frame.cutReason,aimChangeDegrees:aimAngle(previous,frame),fovChangeDegrees:(frame.fov-previous.fov)*180/Math.PI,previousVisibleIds:previous.visibleIds,visibleIds:frame.visibleIds,previousMaximumBodyWidth:previous.maximumBodyWidth};
+    const cut={time:frame.raceTime,from:previous.cameraId,to:frame.cameraId,fromPreset:previous.mountPreset,toPreset:frame.mountPreset,dwellSeconds:dwell,reason:frame.cutReason,aimChangeDegrees:aimAngle(previous,frame),fovChangeDegrees:(frame.fov-previous.fov)*180/Math.PI,previousVisibleIds:previous.visibleIds,visibleIds:frame.visibleIds,previousMaximumBodyWidth:previous.maximumMeshBodyWidth??previous.maximumBodyWidth};
     cuts.push(cut);holds.push({...held,end:frame.raceTime,duration:dwell});held={cameraId:frame.cameraId,sceneId:frame.sceneId,start:frame.raceTime};
    }
   }
   if(frame.phase==='running'&&!held)held={cameraId:frame.cameraId,sceneId:frame.sceneId,start:frame.raceTime};
   if(frame.worldFixed){
-   const key=[frame.cameraId??'opening',frame.mountPreset].join(':');
+   const key=frame.mountPreset==='start-bridge'?'start-bridge':[frame.cameraId??'opening',frame.mountPreset].join(':');
    if(fixed.has(key))assert.ok(samePose(fixed.get(key),frame),`physical camera ${key} changes its world eye, target or lens`);else fixed.set(key,frame);
   }
   previous=frame;
  }
  if(held)holds.push({...held,end:frames.at(-1).raceTime,duration:frames.at(-1).raceTime-held.start,partial:true});
- const racing=frames.filter(frame=>frame.phase==='running'),unreadable=racing.filter(frame=>!frame.readableIds.length),shortHolds=holds.filter(hold=>!hold.partial&&hold.duration<MINIMUM_FIELD_HOLD_SECONDS-1e-7);
+ const readable=frame=>frame.meshReadableIds??frame.readableIds,racing=frames.filter(frame=>frame.phase==='running'),unreadable=racing.filter(frame=>!readable(frame).length),shortHolds=holds.filter(hold=>!hold.partial&&hold.duration<MINIMUM_FIELD_HOLD_SECONDS-1e-7);
  const sampleStep=racing.length>1?racing[1].raceTime-racing[0].raceTime:0;let emptyRun=0,maximumUnreadableSeconds=0;
- for(const frame of racing){emptyRun=frame.readableIds.length?0:emptyRun+sampleStep;maximumUnreadableSeconds=Math.max(maximumUnreadableSeconds,emptyRun);}
+ for(const frame of racing){emptyRun=readable(frame).length?0:emptyRun+sampleStep;maximumUnreadableSeconds=Math.max(maximumUnreadableSeconds,emptyRun);}
  return {sampleCount:frames.length,racingSamples:racing.length,intervalSeconds:[0,frames.at(-1).time],drift,introMotion,cuts,holds,shortHolds,readableCoverage:1-unreadable.length/Math.max(1,racing.length),maximumUnreadableSeconds,unreadableTimes:unreadable.map(frame=>frame.raceTime),fixedCameraCount:fixed.size};
 }
 function denseCameraSeries(hz,obstacles){
@@ -89,7 +100,8 @@ function denseCameraSeries(hz,obstacles){
  const opening=openingShot(field),focus=field.entries.find(entry=>entry.id===opening.ids[0]),launch={...launchCamera(course,16/9),ids:opening.ids},step=1/hz;
  const observe=(view,phase,introTime,shot)=>{
   const visibleIds=view.sceneVisibleIds??view.visibleIds??[],readableIds=view.readableIds??[],raceTime=phase==='running'?field.time:0;
-  frames.push({time:phase==='intro'?introTime:INTRO_END+raceTime,raceTime,introTime,phase,introStage:view.introStage??null,cameraId:view.cameraId??null,sceneId:view.sceneId??null,mountPreset:view.mountPreset??null,cameraCut:!!view.cameraCut,cutReason:view.cutReason??null,worldFixed:!!view.worldFixed,mounted:!!view.mounted,eye:view.eye,target:view.target,fov:view.fov,visibleIds,readableIds,maximumBodyWidth:view.maximumBodyWidth??null,shot:shot?structuredClone(shot):null});
+  const bodies=field.entries.filter(entry=>visibleIds.includes(entry.id)).map(entry=>({id:entry.id,bounds:meshBodyBounds(entry.car,view)})),meshReadableIds=bodies.filter(readableMesh).map(body=>body.id),maximumMeshBodyWidth=Math.max(0,...bodies.map(body=>(body.bounds?.width??0)/1920));
+  frames.push({time:phase==='intro'?introTime:INTRO_END+raceTime,raceTime,introTime,phase,introStage:view.introStage??null,cameraId:view.cameraId??null,sceneId:view.sceneId??null,mountPreset:view.mountPreset??null,cameraCut:!!view.cameraCut,cutReason:view.cutReason??null,worldFixed:!!view.worldFixed,mounted:!!view.mounted,eye:view.eye,target:view.target,fov:view.fov,visibleIds,readableIds,maximumBodyWidth:view.maximumBodyWidth??null,meshReadableIds,maximumMeshBodyWidth,bodies,shot:shot?structuredClone(shot):null});
  };
  const initialState=JSON.stringify(field.save());
  for(let frame=0;frame<=INTRO_END*hz;frame++){
@@ -183,6 +195,7 @@ try{
   },time),stem='opening-'+time.toFixed(2).replace('.','-');
   report.opening.push(saveFrame(frame,stem));clean(frame,stem);fixedPortrait(frame,stem);
   assert.equal(frame.time,0,'the cinematic cannot advance the official race');assert.equal(frame.introTime,time);
+  assert.equal(frame.world.nearDrawDistance,time<3.2?1100:360,stem+' uses the broad city survey only for the map shot, then restores the low-quality scene distance');
   if(time<3.2){assert.equal(frame.introStage,'map');assert.deepEqual(frame.featuredIds,[]);assert.equal(frame.texts.some(call=>/#[0-9]+ /.test(call.text)),false);}
   else {assert.ok(frame.featuredIds.length>0&&frame.featuredIds.length<=2,stem+' must feature visible grid cars');assert.ok(frame.featuredIds.every(id=>frame.visibleIds.includes(id)));}
   if(Math.abs(time-8.33)<.001)assert.ok(frame.bodies.some(body=>{
@@ -308,7 +321,7 @@ try{
  assert.ok(startEvent.wall-clip.startWall>=INTRO_END*1000-5,'the actual Start action must allow the entire ten-second opening before Race.start');
  assert.deepEqual([...new Set(introFrames.map(frame=>frame.introStage))],['map','grid','focus']);assert.ok(firstRunning);assert.equal(firstRunning.introTime,INTRO_END);
  const heldLaunch=clip.frames.filter(frame=>(frame.phase==='intro'&&frame.introTime>=7)||(frame.phase==='running'&&frame.raceTime<OPENING_HOLD_SECONDS-1e-8));
- assert.ok(heldLaunch.some(frame=>frame.phase==='intro')&&heldLaunch.some(frame=>frame.phase==='running'&&frame.raceTime>=3),'the actual recording samples both countdown and held launch');
+ assert.ok(heldLaunch.some(frame=>frame.phase==='intro')&&heldLaunch.some(frame=>frame.phase==='running'&&frame.raceTime>=OPENING_HOLD_SECONDS-.5),'the actual recording samples countdown and the final half-second of the held launch');
  for(const frame of heldLaunch){assert.deepEqual(frame.eye,heldLaunch[0].eye,'native countdown/launch camera position stays fixed');assert.deepEqual(frame.target,heldLaunch[0].target,'native countdown/launch aim stays fixed');assert.equal(frame.fov,heldLaunch[0].fov,'native countdown/launch lens stays fixed');fixedPortrait(frame,'native held launch');}
  const firstHandoff=clip.frames.find(frame=>frame.phase==='running'&&frame.raceTime>=OPENING_HOLD_SECONDS&&!samePose(frame,heldLaunch[0]));
  if(firstHandoff)assert.equal(firstHandoff.cameraCut,true,'the observed first post-launch handoff is a deliberate cut');
@@ -337,7 +350,8 @@ try{
    renderer.render(focus.car,dt,'chase',true,true,race.entries,null,shot);const view=renderer.lastView,presentation=bindSceneSubjects(race.entries,shot,view);if(!options.shot)director.observe(presentation.view,race);
    ctx.drawImage(surface,0,0,1920,1080);const state={race,track,settings:{hud:true,inputHud:true,laps:1,raceNumber:1,intensity:1},shot:presentation.shot,phase:'running',view:presentation.view};drawBroadcast(ctx,state);drawPortrait(portraitCtx,surface,state);
    const review=window.__cinematic,ids=view.sceneVisibleIds??view.visibleIds??view.ids??[],bodies=race.entries.filter(e=>ids.includes(e.id)).map(e=>({id:e.id,bounds:review.bodyBounds(e,view)})),texts=[...review.texts],forbidden=/\bSEED\b|\bRACE 1\b|AI INPUT|THROTTLE|ระยะห่าง|ห่างประมาณ|ผลต่าง|นอกเฟรม|เข้าแล้ว/;
-   return {time:race.time,raceTime:race.time,phase:'running',cameraId:view.cameraId,sceneId:view.sceneId,mountPreset:view.mountPreset??null,cameraCut:!!view.cameraCut,cutReason:view.cutReason??null,eye:view.eye,target:view.target,fov:view.fov,worldFixed:!!view.worldFixed,mounted:!!view.mounted,visibleIds:ids,readableIds:view.readableIds??[],maximumBodyWidth:view.maximumBodyWidth??null,bodies,glError:renderer.gl.getError(),unchanged:before===JSON.stringify(race.save()),portraitImage:review.portraitImages.at(-1)??null,forbiddenTexts:texts.filter(call=>forbidden.test(call.text)),master:capture?master.toDataURL('image/png').split(',')[1]:null,portrait:capture?portrait.toDataURL('image/png').split(',')[1]:null};
+   const meshReadableIds=bodies.filter(body=>{const b=body.bounds;return b&&b.width>=48&&b.height>=12&&b.x>=0&&b.y>=0&&b.x+b.width<=1920&&b.y+b.height<=1080;}).map(body=>body.id),maximumMeshBodyWidth=Math.max(0,...bodies.map(body=>(body.bounds?.width??0)/1920));
+   return {time:race.time,raceTime:race.time,phase:'running',cameraId:view.cameraId,sceneId:view.sceneId,mountPreset:view.mountPreset??null,cameraCut:!!view.cameraCut,cutReason:view.cutReason??null,eye:view.eye,target:view.target,fov:view.fov,worldFixed:!!view.worldFixed,mounted:!!view.mounted,visibleIds:ids,readableIds:view.readableIds??[],maximumBodyWidth:view.maximumBodyWidth??null,meshReadableIds,maximumMeshBodyWidth,bodies,glError:renderer.gl.getError(),unchanged:before===JSON.stringify(race.save()),portraitImage:review.portraitImages.at(-1)??null,forbiddenTexts:texts.filter(call=>forbidden.test(call.text)),master:capture?master.toDataURL('image/png').split(',')[1]:null,portrait:capture?portrait.toDataURL('image/png').split(',')[1]:null};
   },close(){renderer.dispose();renderer.gl.getExtension('WEBGL_lose_context')?.loseContext();}};
  });
  // The dense production director supplies its real selected shot at the

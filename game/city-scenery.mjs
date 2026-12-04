@@ -101,9 +101,9 @@ export function renderCityArchitecture(mesh,track,quality,layout){
    if(windows)for(let y=base+2.2;y<top-1.3;y+=step)for(const side of [-1,1]){
     const wy=Math.min(detailed||level===0?2.0:3.7,top-y-.4),hh=level===0?.17:.13;
     for(const axis of [0,1]){
-     const extent=axis?bd:bw,plane=side*((axis?bw:bd)/2+.026),usable=extent-2*cut-.7,columns=Math.max(1,Math.floor(usable/bay)),spacing=usable/columns;
-     const Q=(along,yy)=>axis?[u+plane,yy,v+along]:[u+along,yy,v+plane],start=-usable/2,normal=axis?[side,0,0]:[0,0,side];
-     if(detailed||nearbyLow||y===base+2.2)face(Q(start,y+wy/2+.16),Q(start+usable,y+wy/2+.16),Q(start+usable,y+wy/2+.16+hh),Q(start,y+wy/2+.16+hh),frame,normal);
+     const extent=axis?bd:bw,plane=side*((axis?bw:bd)/2+.08),usable=extent-2*cut-.7,columns=Math.max(1,Math.floor(usable/bay)),spacing=usable/columns;
+     const Q=(along,yy,layer=0)=>axis?[u+plane+side*layer,yy,v+along]:[u+along,yy,v+plane+side*layer],start=-usable/2,normal=axis?[side,0,0]:[0,0,side];
+     if(detailed||nearbyLow||y===base+2.2)face(Q(start,y+wy/2+.16,.22),Q(start+usable,y+wy/2+.16,.22),Q(start+usable,y+wy/2+.16+hh,.22),Q(start,y+wy/2+.16+hh,.22),frame,normal);
      const rowLit=random()>.20;
      // An unlit glazing ribbon is one quad. Lit rooms can then keep a human
      // scale without hundreds of redundant dark rectangles on mobile.
@@ -113,8 +113,11 @@ export function renderCityArchitecture(mesh,track,quality,layout){
       // Unlit office bays already share the glass wall's exact material. Their
       // redundant overlay is traded for visible floor bands at the low tier.
       if(level===0&&mat===glazing)continue;
-      face(Q(at-ww/2,y-wy/2),Q(at+ww/2,y-wy/2),Q(at+ww/2,y+wy/2),Q(at-ww/2,y+wy/2),mat,normal);stats.facadePanels++;
-      if(detailed&&kind==='office'&&k%2===0)face(Q(at-.035,y-wy/2),Q(at+.035,y-wy/2),Q(at+.035,y+wy/2),Q(at-.035,y+wy/2),frame,normal);
+      // Separate opaque layers by enough depth to survive the distant 24-bit
+      // depth buffer. Coincident lit panes/ribbons produced comb-like holes in
+      // the native wide shots, especially at the Low tier.
+      face(Q(at-ww/2,y-wy/2,.12),Q(at+ww/2,y-wy/2,.12),Q(at+ww/2,y+wy/2,.12),Q(at-ww/2,y+wy/2,.12),mat,normal);stats.facadePanels++;
+      if(detailed&&kind==='office'&&k%2===0)face(Q(at-.035,y-wy/2,.22),Q(at+.035,y-wy/2,.22),Q(at+.035,y+wy/2,.22),Q(at-.035,y+wy/2,.22),frame,normal);
      }
     }
    }
@@ -175,7 +178,7 @@ export function renderCityArchitecture(mesh,track,quality,layout){
      const scale=1-(y-6)/(h-6)*.23,ys=1-(y+1.9-6)/(h-6)*.23;
      if(i%4===0)continue;
      if(level===0&&(i+Math.floor(y/5.8))%3===0)continue;
-     mesh.quad(ellipse(a+.025,y,scale+.002),ellipse(b-.025,y,scale+.002),ellipse(b-.025,y+1.9,ys+.002),ellipse(a+.025,y+1.9,ys+.002),(i+Math.floor(y/3.8))%4===0?warm:cool);stats.facadePanels++;
+     mesh.quad(ellipse(a+.025,y,scale+.012),ellipse(b-.025,y,scale+.012),ellipse(b-.025,y+1.9,ys+.012),ellipse(a+.025,y+1.9,ys+.012),(i+Math.floor(y/3.8))%4===0?warm:cool);stats.facadePanels++;
     }
     mesh.quad(ellipse(a,h,.78),ellipse(b,h,.78),ellipse(b,h+.25,.78),ellipse(a,h+.25,.78),accent);
    }
@@ -205,6 +208,22 @@ export function renderCityArchitecture(mesh,track,quality,layout){
    for(const side of [-1,1]){
     for(let y=5.7;y<bodyH-1;y+=4.2)face([-w*.45,y,side*(d/2+.026)],[w*.45,y,side*(d/2+.026)],[w*.45,y+1.5,side*(d/2+.026)],[-w*.45,y+1.5,side*(d/2+.026)],side<0?cool:warm,[0,0,side]);
     for(let u=-w*.4;u<w*.45;u+=3.8)box(u,bodyH*.5,side*(d/2+.07),.18,bodyH,.18,frame);
+    // Long side elevations need the same industrial scale as the loading
+    // frontage. Shallow siding, structural piers and high windows stay within
+    // the existing solid wall; they introduce no camera collision volume.
+    const Q=(along,y,layer=0)=>[side*(w/2+.08+layer),y,along],normal=[side,0,0],edge=d*.46,bays=Math.max(3,Math.floor(d/5.6)),span=edge*2/bays,siding=M(variant%3===0?0x6e8585:variant%3===1?0x877963:0x716f68,.20,.035),sill=M(0x536268,.15,.025);
+    face(Q(-edge,.18),Q(edge,.18),Q(edge,1.55),Q(-edge,1.55),sill,normal);
+    for(let bay=0;bay<bays;bay++){
+     const a=-edge+bay*span+.23,b=a+span-.46,windowY=Math.max(5.6,bodyH-3.1);
+     face(Q(a,1.55),Q(b,1.55),Q(b,bodyH-.65),Q(a,bodyH-.65),siding,normal);
+     face(Q(a,windowY,.08),Q(b,windowY,.08),Q(b,windowY+1.25,.08),Q(a,windowY+1.25,.08),(bay+variant)%3===0?warm:glazing,normal);
+     face(Q(a-.17,.55,.16),Q(a-.02,.55,.16),Q(a-.02,bodyH-.5,.16),Q(a-.17,bodyH-.5,.16),frame,normal);
+     if(bay%3===1){
+      face(Q(a+.20,.2,.16),Q(b-.20,.2,.16),Q(b-.20,4.1,.16),Q(a+.20,4.1,.16),dark,normal);
+      for(const y of [1.2,2.4,3.6])face(Q(a+.20,y,.22),Q(b-.20,y,.22),Q(b-.20,y+.06,.22),Q(a+.20,y+.06,.22),sill,normal);
+     }
+    }
+    face(Q(-edge,bodyH-.51),Q(edge,bodyH-.51),Q(edge,bodyH-.35),Q(-edge,bodyH-.35),cornice,normal);
    }
    if(building.landmark==='brickworks'){
     box(-w*.29,15,-d*.25,3.1,30,3.1,M(0x995b45,.1));box(-w*.29,29,-d*.25,3.6,1,3.6,cornice);box(-w*.29,30.1,-d*.25,3.0,1.2,3.0,dark);
@@ -342,9 +361,9 @@ export function renderCityBackground(mesh,layout){
   mesh.cityGeometryRanges.push({start:geometryStart,end:mesh.a.length,footprint:b.footprint,kind:'background',id:'distant-building'});
  }
  for(let layer=0;layer<2;layer++){
-  const segments=40,baseRadius=865+layer*90,ridgeRadius=955+layer*85,material=M(layer?0x3e5266:0x344d5b,.03,.055),ring=[];
+  const segments=40,baseRadius=865+layer*90,ridgeRadius=955+layer*85,material=M(layer?0x657b91:0x506876,.03,.055),ring=[];
   for(let i=0;i<=segments;i++){
-   const angle=i/segments*TAU,height=76+layer*48+Math.sin(angle*3+.8)*36+Math.sin(angle*7.3)*29;
+   const angle=i/segments*TAU,height=Math.max(12,30+layer*31+20*Math.sin(angle*2+.6)+14*Math.sin(angle*5-layer*.8)+20*Math.pow(Math.max(0,Math.cos(angle*3-.8)),5));
    ring.push({a:[Math.cos(angle)*baseRadius,-4,Math.sin(angle)*baseRadius],b:[Math.cos(angle)*ridgeRadius,height,Math.sin(angle)*ridgeRadius]});
   }
   for(let i=0;i<segments;i++)mesh.quad(ring[i].a,ring[i+1].a,ring[i+1].b,ring[i].b,material);

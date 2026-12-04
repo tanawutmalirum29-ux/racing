@@ -150,3 +150,20 @@ test('rendered prop geometry fits its declared footprint and only the tiny horiz
  }
  assert.ok(world.a.length/33<220000,'the complete Low city remains near the previous mobile world budget');
 });
+
+test('lit facade panes and their backing glazing retain a real depth separation in wide shots',()=>{
+ const site=layout.buildings.find(b=>b.kind==='office'&&!b.landmark&&b.district==='glass'&&b.roadDistance<75),dot=(a,b)=>a.reduce((n,v,i)=>n+v*b[i],0);
+ assert.ok(site,'a nearby glass office exercises both Low ribbons and detailed facade walls');
+ for(const quality of ['low','medium']){
+  const world=buildCity(track,quality),range=world.cityGeometryRanges.find(r=>r.kind==='architecture'&&r.footprint===site.footprint),triangles=[];
+  for(let i=range.start;i<range.end;i+=33)triangles.push({points:[0,11,22].map(o=>world.a.slice(i+o,i+o+3)),normal:world.a.slice(i+3,i+6),metal:world.a[i+9],em:world.a[i+10]});
+  const glazing=triangles.filter(t=>t.metal===2.25&&Math.abs(t.normal[1])<.01),lit=triangles.filter(t=>(t.em===.72||t.em===.44)&&Math.abs(t.normal[1])<.01);let checked=0;
+  for(const pane of lit){
+   const centre=[0,1,2].map(k=>pane.points.reduce((n,p)=>n+p[k],0)/3),along=[-pane.normal[2],0,pane.normal[0]],point=[dot(along,centre),centre[1]],front=dot(pane.normal,centre);
+   const backing=glazing.map(t=>({triangle:t,gap:front-dot(pane.normal,t.points[0])})).filter(({triangle:t,gap})=>dot(pane.normal,t.normal)>.999&&gap>=-.0001&&gap<.5&&insideTriangle(point,t.points.map(p=>[dot(along,p),p[1]])));
+   if(!backing.length)continue;
+   assert.ok(Math.min(...backing.map(t=>t.gap))>.075,`${quality}: lit panes must not be coplanar with the dark ribbon/wall beneath them`);checked++;
+  }
+  assert.ok(checked>25,quality+' checks actual overlapping rendered window/backing triangles');
+ }
+});

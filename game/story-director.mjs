@@ -1,7 +1,7 @@
 // This director reads race state only. Camera choices never feed the simulation.
 const active=e=>e.status==='active'||e.status==='ghost';
 const LOCK_MODES=new Set(['chase','pair','junction','finish','side','trackside']);
-export const OPENING_HOLD_SECONDS=4;
+export const OPENING_HOLD_SECONDS=3;
 export const FINISH_APPROACH_METRES=190;
 // The city block and the ridge's final bend hide the earlier approach from
 // their fixed finish mounts. Saltline's open run-in can be established sooner.
@@ -31,15 +31,40 @@ export function cameraStations(track){
   // Curved streets and the covered Metro need distinct sightline corridors.
   // Extending a lens across both sides of a bend creates an empty view through
   // walls; these are physical road intervals, independent of today's racers.
-  const corridors={'launch-grid':[0,185],'relay-150':[95,285],'ramp-pads':[130,400],'relay-365':[300,490],'relay-490':[410,605],'sky-choice':[550,755],'relay-795':[700,905],'relay-940':[845,1040],'bridge-jump':[1000,1220],'relay-1245':[1170,1365],'relay-1370':[1290,1465],'hairpin-merge':[1410,1635],'relay-1645':[1600,1715],'relay-1735':[1685,1820],'relay-1900':[1760,1995],'relay-2045':[1970,2080],'cargo-result':[2040,2150],'relay-2160':[2100,2210],'tunnel-duel':[2180,2300],'relay-2310':[2270,2370],'relay-2380':[2345,2455]};
+  const corridors={'launch-grid':[0,185],'relay-150':[95,356],'ramp-pads':[130,400],'relay-365':[300,490],'relay-490':[410,605],'sky-choice':[575,735],'relay-795':[680,905],'relay-940':[845,1040],'bridge-jump':[1000,1220],'relay-1245':[1205,1380],'relay-1370':[1290,1465],'hairpin-merge':[1410,1635],'relay-1645':[1600,1715],'relay-1735':[1685,1820],'relay-1900':[1760,1995],'relay-2045':[1970,2080],'cargo-result':[2040,2150],'relay-2160':[2100,2210],'tunnel-duel':[2180,2300],'relay-2310':[2270,2370],'relay-2380':[2345,2455]};
   for(const camera of stations)if(corridors[camera.id])[camera.coverageStart,camera.coverageEnd]=corridors[camera.id];
   const optics={
-   'relay-490':{eye:[247.076546404857,57.55535647004329,-63.53602922361419],target:[290.34206285687685,28.28553888367959,-195.71984640919868],fov:32},
-   'relay-940':{eye:[295.3979668120855,57.65994512819679,56.96625254490387],target:[296.6842937139108,28.430214281257957,187.9898152678876],fov:39},
+   'relay-150':{station:340,offset:-8,height:8,target:[65,10,-255],fov:13},
+   'relay-365':{eye:[75,40,-263.6],target:[223.10486883261842,26,-250.2520674451181],fov:16},
+   'relay-490':{eye:[247.076546404857,57.55535647004329,-63.53602922361419],target:[290.34206285687685,28.28553888367959,-195.71984640919868],fov:28},
+   'sky-choice':{station:650,offset:-40,height:42,target:[284.0610368310647,28.443524998850464,-68.6852962380814],fov:50.7},
+   'relay-795':{eye:[260.3070635681295,49.5349110944977,-81.66201281142028],target:[302.031667900241,28.532308333113114,59.971091437575296],fov:32.47},
+   'relay-940':{eye:[295.3979668120855,57.65994512819679,56.96625254490387],target:[296.6842937139108,28.430214281257957,187.9898152678876],fov:35},
+   'relay-1245':{station:1180,offset:-8,height:14,target:[-12.108546459962263,22.380477379077302,254.43274381094534],fov:15},
    'relay-1645':{station:1550,offset:8,height:56,target:[-79.43266586334201,5.399426287489575,181.87408248327102],fov:40.2},
    'relay-1735':{station:1630,offset:-24,height:56,target:[-126.84358708157991,1.4516899829878362,129.78970065635363],fov:33.43}
   };
   for(const camera of stations)if(optics[camera.id])camera.optics=optics[camera.id];
+  const lenses={'ramp-pads':.92,'bridge-jump':.82,'hairpin-merge':.8,'relay-1900':.8};
+  for(const camera of stations)if(lenses[camera.id])camera.lensScale=lenses[camera.id];
+ }
+ if(track.trackId==='saltline-speedway')for(const camera of stations){
+  if(camera.id==='service-choice'){camera.coverageStart=1430;camera.coverageEnd=1600;}
+  const lenses={'relay-240':.72,'relay-1290':.74,'service-choice':.65};
+  if(lenses[camera.id])camera.lensScale=lenses[camera.id];
+ }
+ if(track.trackId==='terrace-switchback')for(const camera of stations){
+  if(camera.id==='relay-310'){
+   const aim=track.at(250);camera.coverageStart=165;camera.coverageEnd=354;
+   camera.optics={station:360,offset:0,height:14,target:[aim.x,aim.height+.9,aim.z],fov:13};
+  }
+  if(camera.id==='brake-one'){
+   camera.coverageStart=300;
+   camera.optics={eye:[48.304414791796866,51.271011119536894,-81.64533214946292],target:[188.1972834696353,35.13500361394998,-144],fov:30.2};
+  }
+  if(camera.id==='lookout-wide'){camera.coverageStart=1600;camera.coverageEnd=1785;}
+  const lenses={'relay-745':.78,'two-lines':.78,'relay-1860':.8};
+  if(lenses[camera.id])camera.lensScale=lenses[camera.id];
  }
  cameraNetworks.set(track,stations);return stations;
 }
@@ -148,11 +173,14 @@ export class StoryDirector {
   const leader=rank.find(active),leaving=this.shot.scenic&&leader&&leader.car.lap===this.shot.sceneLap&&leader.car.s>this.shot.sceneRange.end-24;
   const empty=currentObservation&&!currentObservation.visibleIds.length;
   const lineSoon=leader&&leader.car.lap+1>=(rules.laps??1)&&leader.car.s>=race.track.length-finishApproachMetres(race.track)-Math.max(0,leader.car.speed)*MINIMUM_FIELD_HOLD_SECONDS;
-  if(this.shot.scenic&&currentObservation?.visibleIds.length&&lineSoon){this.shot={...this.shot,ids:sceneIds(passing.length?passing:rank.filter(e=>currentObservation.visibleIds.includes(e.id)),this.shot.ids)};return this.frame(race);}
+  if(this.shot.scenic&&(currentObservation?.visibleIds.length||!currentObservation)&&lineSoon){
+   const visible=passing.length?passing:currentObservation?rank.filter(e=>currentObservation.visibleIds.includes(e.id)):rank.filter(active);
+   this.shot={...this.shot,ids:sceneIds(visible,this.shot.ids)};return this.frame(race);
+  }
   // Normal programme beats last about five seconds. A clear receiving shot
   // may arrive earlier at the end of a road interval, but never as a stream
   // of sub-second corrections to keep a moving car centred.
-  if(this.shot.scenic&&passing.length&&(!scene||elapsed<MINIMUM_FIELD_HOLD_SECONDS||elapsed<NORMAL_FIELD_HOLD_SECONDS&&!leaving&&!empty)){
+  if(this.shot.scenic&&passing.length&&(!scene||elapsed<MINIMUM_FIELD_HOLD_SECONDS||!this.shot.opening&&elapsed<NORMAL_FIELD_HOLD_SECONDS&&!leaving&&!empty)){
    this.shot={...this.shot,ids:sceneIds(passing,available?.length?available:this.shot.ids)};return this.frame(race);
   }
   if(scene){

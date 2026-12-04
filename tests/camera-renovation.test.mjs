@@ -33,7 +33,9 @@ test('ten-second opening tours the course, scans every grid row, and settles int
     if(previous&&previous.introStage===view.introStage)assert.ok(distance(view.eye,previous.eye)<4,'motion within a deliberate shot stays continuous');
     previous=view;
    }
-   assert.deepEqual([...stages],['map','grid','focus']);assert.ok(distance(mapEyes[0],mapEyes.at(-1))>40&&distance(mapEyes[0],mapEyes.at(-1))<80,'the survey glides across the district without a high-speed fly-through');
+   assert.deepEqual([...stages],['map','grid','focus']);
+   const surveyTravel=distance(mapEyes[0],mapEyes.at(-1));
+   assert.ok(trackId==='neon-rush'?surveyTravel>2&&surveyTravel<5:surveyTravel>40&&surveyTravel<80,'the broad city view drifts gently; local course surveys keep their restrained dolly');
    assert.deepEqual([...seen].sort(),race.entries.map(e=>e.id).sort(),'front-to-rear pass must introduce every row');
    const last=introCamera(track,focus.car,INTRO_END,aspect,follow,race.entries),installed=launchCamera(track,aspect);assert.deepEqual(last.eye,installed.eye);assert.deepEqual(last.target,installed.target);assert.equal(last.fov,installed.fov);
    const settled=introCamera(track,focus.car,7,aspect,follow,race.entries);assert.deepEqual(settled.eye,last.eye,'the complete 3–2–1 countdown uses a still camera');

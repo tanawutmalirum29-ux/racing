@@ -72,7 +72,7 @@ test('finish stories include a 50 ms battle for positions five and six',()=>{
 test('shots combine related events with three seconds of context and a held director view',()=>{
  const events=[{id:'a',time:10,type:'shortcut_enter',title:'ทางแยก',cars:[1],sector:'bridge',weight:7},{id:'b',time:11,type:'nitro',title:'ไนโตร',cars:[1],sector:'bridge',weight:4},{id:'c',time:11.5,type:'overtake',title:'แซง',cars:[1,3],sector:'bridge',weight:9}];
  const shots=buildHighlights(events,30);assert.equal(shots.length,1);assert.equal(shots[0].start,7);assert.equal(shots[0].end,15.5);assert.deepEqual(shots[0].cars,[1,3]);
- const race=new Race(new Track()).reset(6,7);race.time=11.5;const director=new StoryDirector(),a=director.update(race,DT,events);race.time+=1;assert.deepEqual(director.update(race,DT,[]),a);
+ const race=new Race(new Track()).reset(6,7);race.time=11.5;const director=new StoryDirector(),a=director.update(race,DT,events);race.time+=1;const b=director.update(race,DT,[]);for(const key of ['id','cameraId','mode','startedAt','holdUntil','worldFixed'])assert.deepEqual(b[key],a[key],'a subject badge handoff does not replace the held field view');
  const pairs=portraitFraming([{id:0,car:{x:0,y:0,z:0}},{id:1,car:{x:0,y:0,z:80}}],[0,1]);assert.equal(pairs.layout,'wide');
 });
 
@@ -111,20 +111,20 @@ test('locked highlight cameras retain junction and finish modes through physics 
   }
  }
  assert.deepEqual(race.save(),control.save());
- director.lock([4,5]);assert.equal(director.update(race).mode,'pair');assert.equal(director.update(race).reason,'ล็อกช็อต');
- director.lock([4],{mode:'unsupported'});assert.equal(director.update(race).mode,'chase');
+ director.lock([4,5]);assert.equal(director.update(race).worldFixed,true);assert.equal(director.update(race).locked,false);
+ director.lock([4],{mode:'unsupported'});assert.equal(director.update(race).worldFixed,true);
  director.unlock();assert.equal(director.update(race).locked,false);
- director.lock([4,5],{mode:'finish'}).reset().lock([4,5]);assert.equal(director.update(race).mode,'pair');
+ director.lock([4,5],{mode:'finish'}).reset().lock([4,5]);assert.equal(director.update(race).worldFixed,true);
 });
 
-test('a held live pair updates its displayed ranks without cutting or changing physics',()=>{
+test('a held field scene survives rank changes without selecting a chase pair or changing physics',()=>{
  const track=new Track(),race=new Race(track).reset(3,3),director=new StoryDirector();race.start();race.time=10;
  // Exercise the held action story between previously used receiving scenes.
  for(const camera of cameraStations(track))director.scenes.add(`${track.trackId}:scene:0:${camera.id}`);
  for(const [id,s] of [100,98,80].entries()){const p=track.at(s);Object.assign(race.entries[id].car,{progress:s,s,roadS:s,x:p.x,y:p.height,z:p.z});}
- const first=director.update(race);assert.deepEqual(first.ids,[0,1]);assert.equal(first.displayReason,'ดวลอันดับ 1–2');
+ const first=director.update(race);assert.ok(first.ids.includes(0));assert.equal(first.worldFixed,true);assert.equal(first.scenic,true);
  race.entries[2].car.progress=120;race.time=11;const unchanged=race.save(),held=director.update(race);
- assert.deepEqual(held.ids,first.ids);assert.equal(held.holdUntil,first.holdUntil);assert.equal(held.reason,first.reason);assert.equal(held.displayReason,'ดวลอันดับ 2–3');assert.deepEqual(race.save(),unchanged);
+ assert.equal(held.id,first.id);assert.equal(held.cameraId,first.cameraId);assert.equal(held.holdUntil,first.holdUntil);assert.equal(held.reason,first.reason);assert.equal(held.worldFixed,true);assert.deepEqual(race.save(),unchanged);
 });
 
 test('duel swaps grids, aggregates two heats and commits each result exactly once',()=>{
