@@ -13,7 +13,7 @@ import {openingShot} from '../game/story-director.mjs';
 // drawText, while simple Latin runs still align. Model that specific defect.
 function canvasProbe(width,height,{brokenComplexAlignment=false,dirty=true}={}){
  let state={matrix:dirty?[1.7,0,0,1.4,29,47]:[1,0,0,1,0,0],font:'11px serif',textAlign:'right',textBaseline:'top',direction:'rtl',fillStyle:'#bad',strokeStyle:'#bed',lineWidth:7,globalAlpha:.4},stack=[];
- const ctx={canvas:{width,height},texts:[],rects:[],snapshot:()=>structuredClone(state)};
+ const ctx={canvas:{width,height},texts:[],rects:[],images:[],snapshot:()=>structuredClone(state)};
  for(const key of ['font','textAlign','textBaseline','direction','fillStyle','strokeStyle','lineWidth','lineCap','globalAlpha'])Object.defineProperty(ctx,key,{get:()=>state[key],set:value=>{state[key]=value;},enumerable:true});
  const point=(x,y)=>({x:state.matrix[0]*x+state.matrix[2]*y+state.matrix[4],y:state.matrix[1]*x+state.matrix[3]*y+state.matrix[5]});
  ctx.save=()=>stack.push(structuredClone(state));ctx.restore=()=>{assert.ok(stack.length,'balanced canvas restore');state=stack.pop();};
@@ -27,7 +27,7 @@ function canvasProbe(width,height,{brokenComplexAlignment=false,dirty=true}={}){
  };
  ctx.fillRect=(x,y,w,h)=>ctx.rects.push({...point(x,y),w:w*state.matrix[0],h:h*state.matrix[3]});
  ctx.roundRect=(x,y,w,h)=>ctx.rects.push({...point(x,y),w:w*state.matrix[0],h:h*state.matrix[3]});
- ctx.drawImage=()=>{};ctx.createLinearGradient=()=>({addColorStop(){}});
+ ctx.drawImage=(...args)=>ctx.images.push(args);ctx.createLinearGradient=()=>({addColorStop(){}});
  for(const method of ['beginPath','fill','moveTo','lineTo','closePath','stroke','arc'])ctx[method]=()=>{};
  return ctx;
 }
@@ -120,4 +120,40 @@ test('a legal single-car tunnel view frames the visible car and labels the other
  const wide=canvasProbe(1080,1920);drawPortrait(wide,{width:1920,height:1080},{...localState,view:{...view,vp:null}});
  assert.equal(wide.texts.find(t=>t.y===1280).text,'ตาม CRIMSON · COBALT อยู่นอกเฟรม');
  assert.equal(JSON.stringify({race:localRace.save(),shot:localShot,view}),before,'framing metadata must not alter the race, selection or audio primary');
+});
+
+test('mounted scene and finish portraits keep the full master composition as visible HUD subjects change',()=>{
+ const localRace=new Race(track).reset(2,3,1),moving=broadcastCamera(track,localRace.entries,{ids:[0],mode:'chase'},16/9);
+ assert.equal(portraitCrop(localRace.entries,[0],moving,1920,1080).wide,false,'the visible car would otherwise trigger a moving portrait crop');
+ for(const mode of ['trackside','finish'])for(const [sw,sh] of [[1920,1080],[1280,720],[960,540]]){
+  const source={width:sw,height:sh},caption=mode==='finish'?'เส้นชัย · เข้าแล้ว 1 / 2 คัน':'Metro Tunnel';
+  for(const ids of [[0],[1],[0,1],[]]){
+   const view={...moving,mode,mounted:true,sceneId:`test:${mode}`,cameraId:'fixed-station',sceneStation:0,ids,sceneVisibleIds:ids,visibleIds:ids,offscreenIds:[]};
+   const localShot={ids,mode,scenic:true,displayReason:caption},localState=state({race:localRace,shot:localShot,view}),before=JSON.stringify({race:localRace.save(),shot:localShot,view});
+   const ctx=canvasProbe(1080,1920),crop=drawPortrait(ctx,source,localState);
+   assert.deepEqual(crop,{wide:true,x:0,y:0,width:sw,height:sh,layout:'wide'});
+   assert.deepEqual(ctx.images,[[source,0,450,1080,1080*sh/sw]],'badge changes cannot change the source rectangle or the fixed composition');
+   assert.deepEqual(ctx.texts.filter(t=>t.y===1714).map(t=>t.text),ids.map(id=>localRace.entries.find(e=>e.id===id).name),'only the bound visible identities appear');
+   assert.equal(ctx.texts.find(t=>t.y===1280).text,caption,'the caption describes this scene instead of inventing a two-line duel');
+   assert.equal(JSON.stringify({race:localRace.save(),shot:localShot,view}),before);
+  }
+ }
+ const ctx=canvasProbe(1080,1920);
+ drawPortrait(ctx,{width:1920,height:1080},state({race:localRace,shot:{ids:[0,1],mode:'trackside',locked:true},view:{...moving,mounted:true,visibleIds:[0],offscreenIds:[1]}}));
+ assert.equal(ctx.texts.find(t=>t.y===1280).text,'กล้องประจำจุด · COBALT อยู่นอกเฟรม');
+ assert.deepEqual(ctx.texts.filter(t=>t.y===1762).map(t=>t.text),['0 km/h','0 km/h · นอกเฟรม']);
+});
+
+test('the landscape story caption has a dark measured plate clear of time gaps and offscreen badges',()=>{
+ const observed='ตรวจปากอุโมงค์ · ติดตามรถที่เลือก';
+ for(const [w,h] of [[1920,1080],[1280,720],[960,540]])for(const offscreen of [false,true])for(const text of [observed,observed+' · '+observed]){
+  const ctx=canvasProbe(w,h),before=ctx.snapshot(),view={offscreenIds:offscreen?[shot.ids[1]]:[]};
+  drawBroadcast(ctx,state({shot:{...shot,displayReason:text},view}));
+  const sx=w/1920,sy=h/1080,caption=ctx.texts.find(t=>t.text===text&&t.y===1028),plate=ctx.rects.find(r=>Math.abs(r.y-1005*sy)<1e-7&&Math.abs(r.h-46*sy)<1e-7);
+  assert.ok(caption&&plate);assert.ok(Math.abs(caption.center-960*sx)<1e-7);assert.equal(caption.text,text);assert.ok(plate.w<=800*sx+1e-7);
+  assert.ok(caption.left>=plate.x+20*sx-1e-7&&caption.right<=plate.x+plate.w-20*sx+1e-7,'the entire unchanged caption fits on its plate');
+  const gap=ctx.texts.find(t=>t.x===54&&t.y===1032);assert.ok(gap.right+20*sx<=plate.x+1e-7,'the time gap stays clear');
+  if(offscreen)assert.ok(plate.x>=714*sx-1e-7,'the extended secondary driver badge stays clear');
+  assert.deepEqual(ctx.snapshot(),before,'caption fitting cannot change the next HUD draw');
+ }
 });

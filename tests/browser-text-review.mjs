@@ -82,17 +82,28 @@ try{
        mask.width=canvas.width;mask.height=Math.ceil(size*4*scale+20);const m=mask.getContext('2d',{willReadFrequently:true});
        const [a,b,c,d,e,f]=call.transform,top=(call.y-size*2)*scale;
        m.setTransform(a,b,c,d,e,f-top);m.font=call.font;m.direction=call.direction;m.textAlign='left';m.textBaseline=call.baseline;m.fillStyle='#fff';
-       const metrics=m.measureText(call.text),advance=metrics.width,inkLeft=-metrics.actualBoundingBoxLeft,inkRight=metrics.actualBoundingBoxRight;
-       if(![advance,inkLeft,inkRight].every(Number.isFinite))throw Error('Native Canvas ink metrics are unavailable for '+call.text);
-       // Canvas centers advance, including trailing spaces. Convert that
-       // independent design anchor to expected visible-ink coordinates instead
-       // of falsely rejecting a correctly centered AI prompt ending in spaces.
-       const inkBias=expected.kind==='right'?inkRight-advance:(inkLeft+inkRight-advance)/2;
+       const metrics=m.measureText(call.text),advance=metrics.width;
+       if(!Number.isFinite(advance)||advance<=0)throw Error('Native Canvas advance is unavailable for '+call.text);
+       // Canvas centers advance, including trailing spaces. WebKit can report
+       // actualBoundingBoxRight as the advance even when the final spaces have
+       // no ink. Measure the visible bounds independently by rasterizing the
+       // complete string LEFT-aligned; never reuse the production x coordinate,
+       // center/right draw alignment, or their potentially faulty ink metrics.
+       const reference=document.createElement('canvas'),referenceOrigin=Math.ceil(size*3*scale+8);
+       reference.width=Math.ceil((advance+size*6)*scale+32);reference.height=mask.height;
+       const r=reference.getContext('2d',{willReadFrequently:true});
+       r.setTransform(scale,0,0,scale,0,0);r.font=call.font;r.direction=call.direction;r.textAlign='left';r.textBaseline=call.baseline;r.fillStyle='#fff';
+       nativeFill.call(r,call.text,referenceOrigin/scale,size*2);
+       const referencePixels=r.getImageData(0,0,reference.width,reference.height).data;let referenceLeft=reference.width,referenceRight=-1,referenceCount=0;
+       for(let y=0;y<reference.height;y++)for(let x=0;x<reference.width;x++)if(referencePixels[(y*reference.width+x)*4+3]>32){referenceLeft=Math.min(referenceLeft,x);referenceRight=Math.max(referenceRight,x);referenceCount++;}
+       if(!referenceCount)throw Error('Native left-aligned reference has no ink for '+call.text);
+       const referenceInk=expected.kind==='right'?referenceRight:(referenceLeft+referenceRight)/2;
+       const inkBias=(referenceInk-referenceOrigin)/scale-advance*(expected.kind==='right'?1:.5);
        m.textAlign=call.align;nativeFill.call(m,call.text,call.x,call.y);
        const pixels=m.getImageData(0,0,mask.width,mask.height).data;let left=mask.width,right=-1,topInk=mask.height,bottomInk=-1,count=0;
        for(let y=0;y<mask.height;y++)for(let x=0;x<mask.width;x++)if(pixels[(y*mask.width+x)*4+3]>32){left=Math.min(left,x);right=Math.max(right,x);topInk=Math.min(topInk,y);bottomInk=Math.max(bottomInk,y);count++;}
        const observed=expected.kind==='right'?right:(left+right)/2,anchor=expected.x*scale,wanted=anchor+inkBias*scale,tolerance=Math.max(3,size*scale*.12);
-       return {text:call.text,expected,found:count>0,left,right,inkPixels:count,observed,anchor,advance,inkBias,wanted,error:Math.abs(observed-wanted),tolerance,pass:count>0&&Math.abs(observed-wanted)<=tolerance,drawAlign:call.align,faultTriggered:call.fault};
+       return {text:call.text,expected,found:count>0,left,right,inkPixels:count,observed,anchor,advance,inkBias,inkBiasMethod:'native-left-raster',reference:{origin:referenceOrigin,left:referenceLeft,right:referenceRight,inkPixels:referenceCount},wanted,error:Math.abs(observed-wanted),tolerance,pass:count>0&&Math.abs(observed-wanted)<=tolerance,drawAlign:call.align,faultTriggered:call.fault};
       });
       results.push({id:spec.id,emulation:emulate?'webkit-316235-draw-advance-zero':'none',width:canvas.width,height:canvas.height,checks,transformRestored:JSON.stringify(initialTransform)===JSON.stringify(afterTransform),png:canvas.toDataURL('image/png')});
       delete ctx.fillText;

@@ -1,7 +1,8 @@
 import {Vehicle,Driver,DT,clamp} from './physics.mjs';
 import {saveVehicle,saveDriver} from './snapshot.mjs';
 
-export const FINISH_RUNOUT_VERSION='shared-physics-1';
+export const FINISH_RUNOUT_VERSION='shared-physics-2';
+export const FINISH_HOLD_SECONDS=2.4;
 
 // Classification keeps the exact crossing state. This view alone integrates
 // the subsequent coast with the same Vehicle model, without entering racing
@@ -36,9 +37,9 @@ function makeRunout(entry,track,signature){
  return state;
 }
 
-function finishedEntry(entry,race){
+function finishedEntry(entry,race,presentationTime){
  if(entry.status!=='finished'||!Number.isFinite(entry.finishTime))return entry;
- const target=Math.max(0,Math.round((race.time-entry.finishTime)/DT));
+ const target=Math.max(0,Math.round((presentationTime-entry.finishTime)/DT));
  // A restored state can replace fields without replacing its object. Checking
  // the immutable crossing source also invalidates that kind of stale cache.
  const signature=JSON.stringify([entry.finishTime,saveVehicle(entry.car),saveDriver(entry.driver)]);
@@ -62,12 +63,16 @@ function finishedEntry(entry,race){
  * Seeking backwards resets the per-entry WeakMap cache. New/restored entries
  * naturally get new caches, and old races can be garbage collected.
  */
-export function finishRunoutView(race){
+export function finishRunoutView(race,{postFinishSeconds=0}={}){
  if(!Number.isFinite(race.time))throw Error('Invalid finish runout race time');
+ if(!Number.isFinite(postFinishSeconds)||postFinishSeconds<0||postFinishSeconds>FINISH_HOLD_SECONDS)throw Error('Invalid post-finish presentation time');
  if(!race.entries.some(entry=>entry.status==='finished'&&Number.isFinite(entry.finishTime)))return race;
- const entries=race.entries.map(entry=>finishedEntry(entry,race));
+ // The last arrival also needs time to cross visibly. Advance only the derived
+ // coast after classification; the official clock, replay and points stay fixed.
+ const presentationTime=race.time+(race.done?postFinishSeconds:0);
+ const entries=race.entries.map(entry=>finishedEntry(entry,race,presentationTime));
  const bySource=new Map(race.entries.map((entry,i)=>[entry,entries[i]]));
  const player=bySource.get(race.player)??entries[0];
  return {...race,entries,player,car:player.car,driver:player.driver,
-  rank:()=>race.rank().map(entry=>bySource.get(entry)),finishRunoutVersion:FINISH_RUNOUT_VERSION};
+  rank:()=>race.rank().map(entry=>bySource.get(entry)),presentationTime,finishRunoutVersion:FINISH_RUNOUT_VERSION};
 }

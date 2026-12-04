@@ -4,9 +4,11 @@
   "source": {
     "baselineCommit": "a73287620664f81438bd2aa608111fb8acc2f197",
     "cameraSha256": {
-      "game/renderer.mjs": "48217b54e2fe15f41c9ed8b9e4bb1172876e3dda770e21dd833a460fe2cd162a",
-      "tests/tunnel-camera-fixture.mjs": "7005761f9feab4093d05b78ca2a7062b0f64a6fdcc682d4ad665c0c97b3c081d",
-      "tests/tunnel-camera.test.mjs": "5a5233a0ff63ca1b8faa81f65feb99e4e57d92c515a395ea7e383f5cd319247c"
+      "game/renderer.mjs": "6d1b91b82443a0cae364c8e16aa9091dc16f68ff9c479b98761078da04e730b2",
+      "game/story-director.mjs": "db4c72d99fbfaf8b40302d6170d553a5179bd7b2bcc55c053832d9372d172c75",
+      "tests/tunnel-camera-fixture.mjs": "d039c73fba3c410c60b371cc382c2088910d694bd411f7c15cee32b9421d3a5b",
+      "tests/tunnel-camera.test.mjs": "e4a5cef3907904c5d6f3cff8001c6ce76f479408e08c6823835aad46f2866048",
+      "tests/mounted-camera.test.mjs": "63d51f77b6610f3fd08f5a2dae29c655b5e6160b8453c34d2744975761cdbf54"
     },
     "physicsSha256": {
       "game/physics.mjs": "4e2435f01fab4bb91df80dbbb5afed766379b8aedc5ad8aef46e5d84abbf0fee",
@@ -163,22 +165,28 @@
   },
   "after": {
     "trajectories": 109,
-    "frames": 37542,
-    "tunnelAndPortalFrames": 22091,
+    "frames": 37526,
+    "tunnelAndPortalFrames": 22123,
     "roofWallObstructions": 0,
     "solidFixtureObstructions": 0,
     "outsideEyes": 0,
     "clippedBodies": 0,
-    "explicitSecondaryOffscreenFrames": 3064,
+    "explicitOffscreenFrames": 6512,
+    "explicitSecondaryOffscreenFrames": 2681,
+    "fixedFinishOffscreenFrames": 3798,
+    "directorRequestedOffscreenFrames": 33,
     "maxContinuousRelativeVerticalSpeedMps": 3.2786588589911565,
     "physicsStateUnchanged": true,
     "closePairHiddenFrames": 0,
+    "closePairMovingModeCount": 8,
     "closePairTunnelCuts": 0,
     "sameShotMinimumCutSeparationSeconds": null
   },
   "intentionalBehavior": {
     "separatedPair": "Keep requested IDs/ranks and audio focus unchanged. Render a legal primary view with visibleIds/offscreenIds/framingReason=tunnel-separated; hold the composition until both cars leave the portal area.",
     "restrictedBoom": "If a side/orbit interpolation would enter concrete, cut once to a legal corridor and hold it instead of retrying the obstructed angle each frame.",
+    "fixedFinish": "Finish is now a world-mounted line camera in automatic and manual modes. It intentionally reports requested racers still in Metro as off-screen; it must not teleport into the tunnel. closePairHiddenFrames covers the eight moving modes only, with fixedFinishOffscreenFrames reported separately.",
+    "mountedScenic": "Exterior mounted Harbor views are allowed outside the physical tube footprint and must still clear independent roof/wall rays to every declared visible actor. Auto HUD binding selects actual sceneVisibleIds; this numerical audit additionally retains requested off-screen identities as diagnostic metadata.",
     "hood": "First-person view: test the actual camera interior position, not visibility of its own complete exterior body."
   },
   "limitations": [
@@ -187,7 +195,7 @@
     "GPU before/after frames and silent30fps camera-proof clips are produced separately by tests/browser-tunnel-review.mjs.",
     "This audit uses seed3 and the eight-car maximum-skill field. It does not claim every possible seed, manual camera switch instant, physical iPad/Safari build, or installed SimVerse recording host has been exercised."
   ],
-  "elapsedMs": 24933.817399,
+  "elapsedMs": 25118.398411,
   "traces": [
     {
       "group": "close-pair-60Hz",
@@ -232,7 +240,8 @@
             138.99510044486868
           ],
           "fov": 1.3542338437863752,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6760,
@@ -259,7 +268,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6818,
@@ -286,7 +296,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6828,
@@ -313,7 +324,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -340,7 +352,8 @@
           ],
           "fov": 0.9446178325409574,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6934,
@@ -367,7 +380,8 @@
           ],
           "fov": 0.9448131068073772,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7192,
@@ -394,7 +408,8 @@
           ],
           "fov": 1.1868238913561442,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -443,7 +458,8 @@
             125.67496547633979
           ],
           "fov": 1.019834395404354,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -492,7 +508,8 @@
             138.99510044486868
           ],
           "fov": 1.3544865376181,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6656,
@@ -519,7 +536,8 @@
           ],
           "fov": 1.1872505894516718,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6736,
@@ -546,7 +564,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6794,
@@ -573,7 +592,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6818,
@@ -600,7 +620,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6828,
@@ -627,7 +648,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -654,7 +676,8 @@
           ],
           "fov": 0.9446178325409574,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6934,
@@ -681,7 +704,8 @@
           ],
           "fov": 0.9448131068073772,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -730,7 +754,8 @@
             138.99510044486868
           ],
           "fov": 1.3526229438535868,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6644,
@@ -757,7 +782,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6730,
@@ -784,7 +810,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6732,
@@ -811,7 +838,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6734,
@@ -838,7 +866,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6794,
@@ -865,7 +894,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6818,
@@ -892,7 +922,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6828,
@@ -919,7 +950,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -946,7 +978,8 @@
           ],
           "fov": 0.9446178325409574,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6934,
@@ -973,7 +1006,8 @@
           ],
           "fov": 0.9448131068073772,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7220,
@@ -1000,7 +1034,8 @@
           ],
           "fov": 1.1868238913561442,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -1049,7 +1084,8 @@
             138.99510044486868
           ],
           "fov": 1.3551864240523568,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6542,
@@ -1076,7 +1112,8 @@
           ],
           "fov": 1.3541581757135281,
           "cut": true,
-          "cutReason": "new-story-framing"
+          "cutReason": "new-story-framing",
+          "mounted": false
         },
         {
           "tick": 6578,
@@ -1103,7 +1140,8 @@
           ],
           "fov": 1.3533849825221727,
           "cut": true,
-          "cutReason": "new-story-framing"
+          "cutReason": "new-story-framing",
+          "mounted": false
         },
         {
           "tick": 6616,
@@ -1130,7 +1168,8 @@
           ],
           "fov": 1.3542765747092738,
           "cut": true,
-          "cutReason": "new-story-framing"
+          "cutReason": "new-story-framing",
+          "mounted": false
         },
         {
           "tick": 6644,
@@ -1157,7 +1196,8 @@
           ],
           "fov": 1.3549206485322127,
           "cut": true,
-          "cutReason": "new-story-framing"
+          "cutReason": "new-story-framing",
+          "mounted": false
         },
         {
           "tick": 6702,
@@ -1184,7 +1224,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6732,
@@ -1211,7 +1252,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6734,
@@ -1238,7 +1280,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6794,
@@ -1265,7 +1308,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6818,
@@ -1292,7 +1336,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6828,
@@ -1319,7 +1364,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -1346,7 +1392,8 @@
           ],
           "fov": 0.9446178325409574,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6934,
@@ -1373,7 +1420,8 @@
           ],
           "fov": 0.9448131068073772,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7278,
@@ -1400,7 +1448,8 @@
           ],
           "fov": 1.1868238913561442,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -1449,7 +1498,8 @@
             138.99510044486868
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6530,
@@ -1476,7 +1526,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6706,
@@ -1503,7 +1554,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6732,
@@ -1530,7 +1582,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6734,
@@ -1557,7 +1610,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6794,
@@ -1584,7 +1638,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6818,
@@ -1611,7 +1666,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6828,
@@ -1638,7 +1694,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -1665,7 +1722,8 @@
           ],
           "fov": 0.9446178325409574,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6934,
@@ -1692,7 +1750,8 @@
           ],
           "fov": 0.9448131068073772,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7236,
@@ -1719,7 +1778,8 @@
           ],
           "fov": 1.1868238913561442,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -1768,7 +1828,8 @@
             138.99510044486868
           ],
           "fov": 1.361356816555577,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6556,
@@ -1795,7 +1856,8 @@
           ],
           "fov": 1.1872505894516718,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6730,
@@ -1822,7 +1884,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6732,
@@ -1849,7 +1912,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6734,
@@ -1876,7 +1940,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6794,
@@ -1903,7 +1968,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6818,
@@ -1930,7 +1996,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6828,
@@ -1957,7 +2024,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -1984,7 +2052,8 @@
           ],
           "fov": 0.9446178325409574,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6934,
@@ -2011,7 +2080,8 @@
           ],
           "fov": 0.9448131068073772,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -2033,8 +2103,8 @@
       "fixtureBlocked": 0,
       "outside": 0,
       "unframed": 0,
-      "declaredOffscreen": 0,
-      "maxContinuousVerticalSpeed": 1.494367635725844,
+      "declaredOffscreen": 1064,
+      "maxContinuousVerticalSpeed": 0.05630531341088374,
       "cuts": [
         {
           "tick": 6520,
@@ -2045,292 +2115,23 @@
             7,
             3
           ],
-          "visibleIds": [
-            7,
-            3
-          ],
+          "visibleIds": [],
           "eye": [
-            -270.3568371799052,
-            33.38084754303296,
-            144.34289008614425
+            -113.99999999999999,
+            5.193744835315922,
+            -247
           ],
           "target": [
-            -283.1490692781341,
-            1.3808475430329543,
-            138.99510044486868
+            -207.99999999999991,
+            1.3185326816985448,
+            -255
           ],
-          "fov": 0.9424777960769379,
-          "cut": true
-        },
-        {
-          "tick": 6530,
-          "time": 54.41666666666422,
-          "station": 1921.9826375641182,
-          "mode": "finish",
-          "ids": [
-            7,
-            3
-          ],
-          "visibleIds": [
-            7,
-            3
-          ],
-          "eye": [
-            -301.1830850191816,
-            33.38379257750064,
-            128.94569693992037
-          ],
-          "target": [
-            -284.93351479179177,
-            1.3837925775006459,
-            138.7582739843142
-          ],
-          "fov": 0.9424777960769379,
+          "fov": 0.29670597283903605,
           "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6706,
-          "time": 55.8833333333308,
-          "station": 1951.2764231178628,
-          "mode": "finish",
-          "ids": [
-            7,
-            3
-          ],
-          "visibleIds": [
-            7,
-            3
-          ],
-          "eye": [
-            -298.063869383868,
-            33.423885780423944,
-            134.85696988414514
-          ],
-          "target": [
-            -305.9049356907688,
-            1.4238857804239524,
-            120.32951972241477
-          ],
-          "fov": 0.9424777960769379,
-          "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6732,
-          "time": 56.09999999999746,
-          "station": 1954.796977241062,
-          "mode": "finish",
-          "ids": [
-            7,
-            3
-          ],
-          "visibleIds": [
-            7,
-            3
-          ],
-          "eye": [
-            -299.90154557556764,
-            33.42874949588953,
-            131.85896883375298
-          ],
-          "target": [
-            -306.83173279380367,
-            1.4287494958895253,
-            116.05415214776578
-          ],
-          "fov": 0.9424777960769379,
-          "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6734,
-          "time": 56.11666666666412,
-          "station": 1955.1256428333054,
-          "mode": "finish",
-          "ids": [
-            7,
-            3
-          ],
-          "visibleIds": [
-            7,
-            3
-          ],
-          "eye": [
-            -295.5783109632864,
-            33.429186902284265,
-            98.29745388320518
-          ],
-          "target": [
-            -306.8785450056946,
-            1.4291869022842634,
-            115.7136600366357
-          ],
-          "fov": 0.9424777960769379,
-          "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6794,
-          "time": 56.616666666664095,
-          "station": 1963.110542697142,
-          "mode": "finish",
-          "ids": [
-            7,
-            3
-          ],
-          "visibleIds": [
-            7,
-            3
-          ],
-          "eye": [
-            -303.4637005951967,
-            33.44037738079812,
-            115.08599958048642
-          ],
-          "target": [
-            -306.37214081776926,
-            1.440377380798115,
-            105.27774486733522
-          ],
-          "fov": 0.9424777960769379,
-          "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6818,
-          "time": 56.816666666664084,
-          "station": 1965.9875252806596,
-          "mode": "finish",
-          "ids": [
-            7,
-            3
-          ],
-          "visibleIds": [
-            7,
-            3
-          ],
-          "eye": [
-            -303.0745113468794,
-            33.44419050616687,
-            121.17812159672846
-          ],
-          "target": [
-            -305.077697496235,
-            1.4441905061668683,
-            101.45877241693576
-          ],
-          "fov": 0.9424777960769379,
-          "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6828,
-          "time": 56.89999999999741,
-          "station": 1967.6614267645132,
-          "mode": "finish",
-          "ids": [
-            7,
-            3
-          ],
-          "visibleIds": [
-            7,
-            3
-          ],
-          "eye": [
-            -284.7060025613568,
-            33.44593031043454,
-            92.33728448846024
-          ],
-          "target": [
-            -304.3679967920152,
-            1.445930310434541,
-            99.97407033493275
-          ],
-          "fov": 0.9424777960769379,
-          "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6932,
-          "time": 57.76666666666403,
-          "station": 1980.0809873309188,
-          "mode": "finish",
-          "ids": [
-            7,
-            3
-          ],
-          "visibleIds": [
-            7,
-            3
-          ],
-          "eye": [
-            -286.47570742660054,
-            37.460945991791554,
-            83.46464864446865
-          ],
-          "target": [
-            -292.0454783237142,
-            1.4609459917915562,
-            88.74906165513889
-          ],
-          "fov": 0.9446178325409574,
-          "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6934,
-          "time": 57.783333333330695,
-          "station": 1980.3963665466704,
-          "mode": "finish",
-          "ids": [
-            7,
-            3
-          ],
-          "visibleIds": [
-            7,
-            3
-          ],
-          "eye": [
-            -286.1694119433585,
-            37.46129278467366,
-            83.38949663048453
-          ],
-          "target": [
-            -291.74569587791757,
-            1.4612927846736565,
-            88.61773515141326
-          ],
-          "fov": 0.9448131068073772,
-          "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 8672,
-          "time": 72.26666666667025,
-          "station": 2410.5939503690074,
-          "mode": "finish",
-          "ids": [
-            7,
-            3
-          ],
-          "visibleIds": [
-            7,
-            3
-          ],
-          "eye": [
-            -312.7277176659234,
-            3.6805892518598955,
-            -237.11103918337906
-          ],
-          "target": [
-            -300.5777170671493,
-            1.235238935445937,
-            -250.0373686698209
-          ],
-          "fov": 1.1868238913561442,
-          "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "scene-change",
+          "framingReason": "scene-camera",
+          "mounted": true,
+          "sceneId": "neon-rush:finish-all"
         }
       ],
       "failures": [],
@@ -2379,7 +2180,8 @@
             138.99510044486868
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6530,
@@ -2406,7 +2208,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6706,
@@ -2433,7 +2236,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6732,
@@ -2460,7 +2264,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6734,
@@ -2487,7 +2292,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6794,
@@ -2514,7 +2320,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6818,
@@ -2541,7 +2348,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6828,
@@ -2568,7 +2376,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -2595,7 +2404,8 @@
           ],
           "fov": 0.9446178325409574,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6934,
@@ -2622,7 +2432,8 @@
           ],
           "fov": 0.9448131068073772,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7174,
@@ -2649,7 +2460,8 @@
           ],
           "fov": 1.1868238913561442,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -2695,7 +2507,8 @@
             132.9893442977024
           ],
           "fov": 0.9395390752290235,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -2741,7 +2554,8 @@
             123.80348122238664
           ],
           "fov": 1.020432305124898,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -2787,7 +2601,8 @@
             130.7016521953453
           ],
           "fov": 1.0213069558677752,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -2833,7 +2648,8 @@
             128.65968311560866
           ],
           "fov": 1.0471975511965976,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -2879,7 +2695,8 @@
             134.63426821102865
           ],
           "fov": 0.9773843811168246,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -2925,7 +2742,8 @@
             138.65836430572006
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6514,
@@ -2950,7 +2768,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -2975,7 +2794,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -3021,7 +2841,8 @@
             138.65836430572006
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -3042,8 +2863,8 @@
       "fixtureBlocked": 0,
       "outside": 0,
       "unframed": 0,
-      "declaredOffscreen": 0,
-      "maxContinuousVerticalSpeed": 0.04344315465541704,
+      "declaredOffscreen": 255,
+      "maxContinuousVerticalSpeed": 0.056199118829374506,
       "cuts": [
         {
           "tick": 6314,
@@ -3053,71 +2874,23 @@
           "ids": [
             0
           ],
-          "visibleIds": [
-            0
-          ],
+          "visibleIds": [],
           "eye": [
-            -270.49090748386897,
-            21.394148105267366,
-            144.37135706849273
+            -113.99999999999999,
+            5.193744835315922,
+            -247
           ],
           "target": [
-            -292.1862585436548,
-            1.3941481052673665,
-            138.65836430572006
+            -207.99999999999991,
+            1.3185326816985448,
+            -255
           ],
-          "fov": 0.9424777960769379,
-          "cut": true
-        },
-        {
-          "tick": 6514,
-          "time": 54.283333333330894,
-          "station": 1954.5253479164933,
-          "mode": "finish",
-          "ids": [
-            0
-          ],
-          "visibleIds": [
-            0
-          ],
-          "eye": [
-            -296.02036386839904,
-            33.43877914131664,
-            98.70317645449238
-          ],
-          "target": [
-            -304.9390340072689,
-            1.4387791413166369,
-            107.998618627958
-          ],
-          "fov": 0.9424777960769379,
+          "fov": 0.29670597283903605,
           "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6826,
-          "time": 56.88333333333075,
-          "station": 2013.5004464155377,
-          "mode": "finish",
-          "ids": [
-            0
-          ],
-          "visibleIds": [
-            0
-          ],
-          "eye": [
-            -260.37380136777193,
-            3.3384559415205066,
-            87.27545357907533
-          ],
-          "target": [
-            -251.62948924105567,
-            1.464629509086473,
-            85.14542883025985
-          ],
-          "fov": 1.117010721276371,
-          "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "scene-change",
+          "framingReason": "scene-camera",
+          "mounted": true,
+          "sceneId": "neon-rush:finish-all"
         }
       ],
       "failures": [],
@@ -3163,7 +2936,8 @@
             138.65836430572006
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6538,
@@ -3188,7 +2962,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6898,
@@ -3213,7 +2988,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -3259,7 +3035,8 @@
             133.5465287186661
           ],
           "fov": 0.9417037169853634,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -3305,7 +3082,8 @@
             123.73696325404123
           ],
           "fov": 1.0231780409482392,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -3351,7 +3129,8 @@
             131.92062314512503
           ],
           "fov": 1.022508215290487,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 8538,
@@ -3376,7 +3155,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -3422,7 +3202,8 @@
             129.93675751007444
           ],
           "fov": 1.0471975511965976,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -3468,7 +3249,8 @@
             135.7075898458068
           ],
           "fov": 0.9773843811168246,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -3514,7 +3296,8 @@
             139.93548613445068
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6930,
@@ -3539,7 +3322,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7234,
@@ -3564,7 +3348,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -3610,7 +3395,8 @@
             139.93548613445068
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -3631,8 +3417,8 @@
       "fixtureBlocked": 0,
       "outside": 0,
       "unframed": 0,
-      "declaredOffscreen": 0,
-      "maxContinuousVerticalSpeed": 0.045526132191492374,
+      "declaredOffscreen": 257,
+      "maxContinuousVerticalSpeed": 0.05619289487625412,
       "cuts": [
         {
           "tick": 6722,
@@ -3642,71 +3428,23 @@
           "ids": [
             1
           ],
-          "visibleIds": [
-            1
-          ],
+          "visibleIds": [],
           "eye": [
-            -270.6092384348642,
-            21.394313223287007,
-            144.39648213343008
+            -113.99999999999999,
+            5.193744835315922,
+            -247
           ],
           "target": [
-            -293.3134098605185,
-            1.394313223287007,
-            139.93548613445068
+            -207.99999999999991,
+            1.3185326816985448,
+            -255
           ],
-          "fov": 0.9424777960769379,
-          "cut": true
-        },
-        {
-          "tick": 6930,
-          "time": 57.749999999997364,
-          "station": 1955.1097445506816,
-          "mode": "finish",
-          "ids": [
-            1
-          ],
-          "visibleIds": [
-            1
-          ],
-          "eye": [
-            -295.59006034920816,
-            33.43948376633673,
-            98.30815617528945
-          ],
-          "target": [
-            -305.449635544225,
-            1.4394837663367306,
-            106.96761089192528
-          ],
-          "fov": 0.9424777960769379,
+          "fov": 0.29670597283903605,
           "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 7234,
-          "time": 60.28333333333055,
-          "station": 2012.137317690725,
-          "mode": "finish",
-          "ids": [
-            1
-          ],
-          "visibleIds": [
-            1
-          ],
-          "eye": [
-            -261.70158153450683,
-            3.337434898823471,
-            87.58419849393294
-          ],
-          "target": [
-            -252.95726940779093,
-            1.4637542204180014,
-            85.45417374511753
-          ],
-          "fov": 1.117010721276371,
-          "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "scene-change",
+          "framingReason": "scene-camera",
+          "mounted": true,
+          "sceneId": "neon-rush:finish-all"
         }
       ],
       "failures": [],
@@ -3752,7 +3490,8 @@
             139.93548613445068
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6946,
@@ -3777,7 +3516,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7306,
@@ -3802,7 +3542,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -3848,7 +3589,8 @@
             132.74185934034946
           ],
           "fov": 0.9393487199314324,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -3894,7 +3636,8 @@
             123.48227327473516
           ],
           "fov": 1.0203444220649214,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -3940,7 +3683,8 @@
             130.2993229340758
           ],
           "fov": 1.0212685070290355,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -3986,7 +3730,8 @@
             128.25248198038537
           ],
           "fov": 1.0471975511965976,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -4032,7 +3777,8 @@
             134.24041772909058
           ],
           "fov": 0.9773843811168246,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -4078,7 +3824,8 @@
             138.2511581358571
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6642,
@@ -4103,7 +3850,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6962,
@@ -4128,7 +3876,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -4174,7 +3923,8 @@
             138.2511581358571
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -4195,8 +3945,8 @@
       "fixtureBlocked": 0,
       "outside": 0,
       "unframed": 0,
-      "declaredOffscreen": 0,
-      "maxContinuousVerticalSpeed": 0.04369040071098951,
+      "declaredOffscreen": 250,
+      "maxContinuousVerticalSpeed": 0.05621362679184089,
       "cuts": [
         {
           "tick": 6442,
@@ -4206,71 +3956,23 @@
           "ids": [
             2
           ],
-          "visibleIds": [
-            2
-          ],
+          "visibleIds": [],
           "eye": [
-            -270.33235710523974,
-            21.393926865394683,
-            144.33769226207144
+            -113.99999999999999,
+            5.193744835315922,
+            -247
           ],
           "target": [
-            -291.67147785173563,
-            1.3939268653946844,
-            138.2511581358571
+            -207.99999999999991,
+            1.3185326816985448,
+            -255
           ],
-          "fov": 0.9424777960769379,
-          "cut": true
-        },
-        {
-          "tick": 6642,
-          "time": 55.3499999999975,
-          "station": 1954.7753789816197,
-          "mode": "finish",
-          "ids": [
-            2
-          ],
-          "visibleIds": [
-            2
-          ],
-          "eye": [
-            -295.83716817857703,
-            33.43908061147232,
-            98.53324199541964
-          ],
-          "target": [
-            -304.52037805843986,
-            1.4390806114723191,
-            107.68036869153656
-          ],
-          "fov": 0.9424777960769379,
+          "fov": 0.29670597283903605,
           "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6962,
-          "time": 58.016666666664015,
-          "station": 2016.442035225933,
-          "mode": "finish",
-          "ids": [
-            2
-          ],
-          "visibleIds": [
-            2
-          ],
-          "eye": [
-            -258.0600101727145,
-            3.340577535905034,
-            84.34507124835167
-          ],
-          "target": [
-            -249.32099223905684,
-            1.466432451949967,
-            82.21634587650597
-          ],
-          "fov": 1.117010721276371,
-          "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "scene-change",
+          "framingReason": "scene-camera",
+          "mounted": true,
+          "sceneId": "neon-rush:finish-all"
         }
       ],
       "failures": [],
@@ -4316,7 +4018,8 @@
             138.2511581358571
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6658,
@@ -4341,7 +4044,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7018,
@@ -4366,7 +4070,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -4412,7 +4117,8 @@
             134.63629652308845
           ],
           "fov": 0.9383794836481646,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -4458,7 +4164,8 @@
             128.91527893114318
           ],
           "fov": 1.0192728687267034,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -4504,7 +4211,8 @@
             131.95866286239698
           ],
           "fov": 1.0207997024435649,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -4550,7 +4258,8 @@
             129.54355706477492
           ],
           "fov": 1.0471975511965976,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -4596,7 +4305,8 @@
             136.2023198324727
           ],
           "fov": 0.9773843811168246,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -4642,7 +4352,8 @@
             139.542309374783
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -4667,7 +4378,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6834,
@@ -4692,7 +4404,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6842,
@@ -4717,7 +4430,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7146,
@@ -4742,7 +4456,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -4788,7 +4503,8 @@
             139.542309374783
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -4809,8 +4525,8 @@
       "fixtureBlocked": 0,
       "outside": 0,
       "unframed": 0,
-      "declaredOffscreen": 0,
-      "maxContinuousVerticalSpeed": 0.05381417189823934,
+      "declaredOffscreen": 254,
+      "maxContinuousVerticalSpeed": 0.05640285451257859,
       "cuts": [
         {
           "tick": 6618,
@@ -4820,121 +4536,23 @@
           "ids": [
             3
           ],
-          "visibleIds": [
-            3
-          ],
+          "visibleIds": [],
           "eye": [
-            -270.46512566482596,
-            21.394112129532637,
-            144.3658828466411
+            -113.99999999999999,
+            5.193744835315922,
+            -247
           ],
           "target": [
-            -292.827908021057,
-            1.3941121295326386,
-            139.542309374783
+            -207.99999999999991,
+            1.3185326816985448,
+            -255
           ],
-          "fov": 0.9424777960769379,
-          "cut": true
-        },
-        {
-          "tick": 6826,
-          "time": 56.88333333333075,
-          "station": 1953.4090028891899,
-          "mode": "finish",
-          "ids": [
-            3
-          ],
-          "visibleIds": [
-            3
-          ],
-          "eye": [
-            -302.35547646816934,
-            33.43742647296847,
-            124.68320215047225
-          ],
-          "target": [
-            -307.8058128176039,
-            1.4374264729684714,
-            108.29847163925133
-          ],
-          "fov": 0.9424777960769379,
+          "fov": 0.29670597283903605,
           "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6834,
-          "time": 56.94999999999741,
-          "station": 1954.762752154403,
-          "mode": "finish",
-          "ids": [
-            3
-          ],
-          "visibleIds": [
-            3
-          ],
-          "eye": [
-            -299.88664713768065,
-            33.43906538691786,
-            131.88977111378063
-          ],
-          "target": [
-            -307.46817665887346,
-            1.4390653869178625,
-            106.9862906147885
-          ],
-          "fov": 0.9424777960769379,
-          "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6842,
-          "time": 57.01666666666407,
-          "station": 1955.7139430105801,
-          "mode": "finish",
-          "ids": [
-            3
-          ],
-          "visibleIds": [
-            3
-          ],
-          "eye": [
-            -295.14353659273274,
-            33.44021226702794,
-            97.90142618138123
-          ],
-          "target": [
-            -307.0552559085556,
-            1.44021226702794,
-            105.70774248391723
-          ],
-          "fov": 0.9424777960769379,
-          "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 7146,
-          "time": 59.54999999999726,
-          "station": 2014.0062256728822,
-          "mode": "finish",
-          "ids": [
-            3
-          ],
-          "visibleIds": [
-            3
-          ],
-          "eye": [
-            -260.13615469712096,
-            3.338825459619432,
-            86.11398507809676
-          ],
-          "target": [
-            -251.39184257040475,
-            1.4649444896124373,
-            83.98396032928127
-          ],
-          "fov": 1.117010721276371,
-          "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "scene-change",
+          "framingReason": "scene-camera",
+          "mounted": true,
+          "sceneId": "neon-rush:finish-all"
         }
       ],
       "failures": [],
@@ -4980,7 +4598,8 @@
             139.542309374783
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6850,
@@ -5005,7 +4624,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7210,
@@ -5030,7 +4650,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -5076,7 +4697,8 @@
             132.66868938244792
           ],
           "fov": 0.9395552173174396,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -5122,7 +4744,8 @@
             123.35702279651417
           ],
           "fov": 1.0203343535483573,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -5168,7 +4791,8 @@
             130.50439960405245
           ],
           "fov": 1.0212641020530386,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -5214,7 +4838,8 @@
             128.4766277196857
           ],
           "fov": 1.0471975511965976,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -5260,7 +4885,8 @@
             134.40959290419283
           ],
           "fov": 0.9773843811168246,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6738,
@@ -5285,7 +4911,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -5331,7 +4958,8 @@
             138.4753834757782
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6162,
@@ -5356,7 +4984,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6170,
@@ -5381,7 +5010,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6178,
@@ -5406,7 +5036,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6194,
@@ -5431,7 +5062,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6210,
@@ -5456,7 +5088,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6370,
@@ -5481,7 +5114,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6706,
@@ -5506,7 +5140,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -5552,7 +5187,8 @@
             138.4753834757782
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -5573,8 +5209,8 @@
       "fixtureBlocked": 0,
       "outside": 0,
       "unframed": 0,
-      "declaredOffscreen": 0,
-      "maxContinuousVerticalSpeed": 0.045625517433696694,
+      "declaredOffscreen": 250,
+      "maxContinuousVerticalSpeed": 0.0564392850488471,
       "cuts": [
         {
           "tick": 6154,
@@ -5584,96 +5220,23 @@
           "ids": [
             4
           ],
-          "visibleIds": [
-            4
-          ],
+          "visibleIds": [],
           "eye": [
-            -271.04841996463045,
-            21.394926053521598,
-            144.48973300618866
+            -113.99999999999999,
+            5.193744835315922,
+            -247
           ],
           "target": [
-            -292.6242455159962,
-            1.3949260535215977,
-            138.4753834757782
+            -207.99999999999991,
+            1.3185326816985448,
+            -255
           ],
-          "fov": 0.9424777960769379,
-          "cut": true
-        },
-        {
-          "tick": 6354,
-          "time": 52.94999999999764,
-          "station": 1954.8165568872453,
-          "mode": "finish",
-          "ids": [
-            4
-          ],
-          "visibleIds": [
-            4
-          ],
-          "eye": [
-            -299.910068742957,
-            33.439130260941326,
-            131.8413473226495
-          ],
-          "target": [
-            -304.97810710273535,
-            1.4391302609413295,
-            107.68259430860141
-          ],
-          "fov": 0.9424777960769379,
+          "fov": 0.29670597283903605,
           "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6362,
-          "time": 53.0166666666643,
-          "station": 1955.9422929445611,
-          "mode": "finish",
-          "ids": [
-            4
-          ],
-          "visibleIds": [
-            4
-          ],
-          "eye": [
-            -294.9747780190528,
-            33.44048535592594,
-            97.74770720753173
-          ],
-          "target": [
-            -304.6559440096184,
-            1.4404853559259385,
-            106.37950509266587
-          ],
-          "fov": 0.9424777960769379,
-          "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6722,
-          "time": 56.01666666666413,
-          "station": 2020.0927536937324,
-          "mode": "finish",
-          "ids": [
-            4
-          ],
-          "visibleIds": [
-            4
-          ],
-          "eye": [
-            -259.0412578699116,
-            3.344725439372775,
-            78.64871253478772
-          ],
-          "target": [
-            -253.45364190715142,
-            1.4708934447661879,
-            71.50088968936745
-          ],
-          "fov": 1.117010721276371,
-          "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "scene-change",
+          "framingReason": "scene-camera",
+          "mounted": true,
+          "sceneId": "neon-rush:finish-all"
         }
       ],
       "failures": [],
@@ -5719,7 +5282,8 @@
             138.4753834757782
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6370,
@@ -5744,7 +5308,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6714,
@@ -5769,7 +5334,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -5815,7 +5381,8 @@
             133.83455735446964
           ],
           "fov": 0.9393976336304312,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -5861,7 +5428,8 @@
             123.85010638997313
           ],
           "fov": 1.018884476926748,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -5907,7 +5475,8 @@
             132.5385411355896
           ],
           "fov": 1.0206297810310845,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 7898,
@@ -5932,7 +5501,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -5978,7 +5548,8 @@
             130.56729592198397
           ],
           "fov": 1.0471975511965976,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -6024,7 +5595,8 @@
             136.26197812867628
           ],
           "fov": 0.9773843811168246,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -6070,7 +5642,8 @@
             140.56604691498123
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6818,
@@ -6095,7 +5668,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6834,
@@ -6120,7 +5694,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6842,
@@ -6145,7 +5720,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7018,
@@ -6170,7 +5746,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7314,
@@ -6195,7 +5772,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -6241,7 +5819,8 @@
             140.56604691498123
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -6262,8 +5841,8 @@
       "fixtureBlocked": 0,
       "outside": 0,
       "unframed": 0,
-      "declaredOffscreen": 0,
-      "maxContinuousVerticalSpeed": 0.018763868011490437,
+      "declaredOffscreen": 255,
+      "maxContinuousVerticalSpeed": 0.058019085278576965,
       "cuts": [
         {
           "tick": 6802,
@@ -6273,71 +5852,23 @@
           "ids": [
             5
           ],
-          "visibleIds": [
-            5
-          ],
+          "visibleIds": [],
           "eye": [
-            -271.5217655941759,
-            13.39558655605537,
-            144.59023790013325
+            -113.99999999999999,
+            5.193744835315922,
+            -247
           ],
           "target": [
-            -295.1193560724248,
-            1.3955865560553704,
-            140.56604691498123
+            -207.99999999999991,
+            1.3185326816985448,
+            -255
           ],
-          "fov": 0.9424777960769379,
-          "cut": true
-        },
-        {
-          "tick": 7018,
-          "time": 58.483333333330656,
-          "station": 1956.0322541665955,
-          "mode": "finish",
-          "ids": [
-            5
-          ],
-          "visibleIds": [
-            5
-          ],
-          "eye": [
-            -294.908293535119,
-            33.440592708673464,
-            97.68714775609558
-          ],
-          "target": [
-            -305.40182981663946,
-            1.4405927086734636,
-            105.99838622456657
-          ],
-          "fov": 0.9424777960769379,
+          "fov": 0.29670597283903605,
           "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 7314,
-          "time": 60.94999999999718,
-          "station": 2012.0297768983316,
-          "mode": "finish",
-          "ids": [
-            5
-          ],
-          "visibleIds": [
-            5
-          ],
-          "eye": [
-            -262.19118977783506,
-            3.3373540831955193,
-            86.028620245476
-          ],
-          "target": [
-            -253.4468776511189,
-            1.4636848832704068,
-            83.89859549666053
-          ],
-          "fov": 1.117010721276371,
-          "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "scene-change",
+          "framingReason": "scene-camera",
+          "mounted": true,
+          "sceneId": "neon-rush:finish-all"
         }
       ],
       "failures": [],
@@ -6383,7 +5914,8 @@
             140.56604691498123
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 7026,
@@ -6408,7 +5940,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7386,
@@ -6433,7 +5966,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -6479,7 +6013,8 @@
             133.55296385567735
           ],
           "fov": 0.9383338350978023,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -6525,7 +6060,8 @@
             127.33213632544201
           ],
           "fov": 1.02173740304454,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -6571,7 +6107,8 @@
             131.2176864364247
           ],
           "fov": 1.0218779362076187,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 7730,
@@ -6596,7 +6133,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -6642,7 +6180,8 @@
             128.9077494758824
           ],
           "fov": 1.0471975511965976,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -6688,7 +6227,8 @@
             135.4082447121083
           ],
           "fov": 0.9773843811168246,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -6734,7 +6274,8 @@
             138.906464567745
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6674,
@@ -6759,7 +6300,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6682,
@@ -6784,7 +6326,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6706,
@@ -6809,7 +6352,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6882,
@@ -6834,7 +6378,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7194,
@@ -6859,7 +6404,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -6905,7 +6451,8 @@
             138.906464567745
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -6926,8 +6473,8 @@
       "fixtureBlocked": 0,
       "outside": 0,
       "unframed": 0,
-      "declaredOffscreen": 0,
-      "maxContinuousVerticalSpeed": 0.017712144633210136,
+      "declaredOffscreen": 253,
+      "maxContinuousVerticalSpeed": 0.05808518934146717,
       "cuts": [
         {
           "tick": 6666,
@@ -6937,71 +6484,23 @@
           "ids": [
             6
           ],
-          "visibleIds": [
-            6
-          ],
+          "visibleIds": [],
           "eye": [
-            -271.63843376834205,
-            13.395749353850125,
-            144.61500990971646
+            -113.99999999999999,
+            5.193744835315922,
+            -247
           ],
           "target": [
-            -293.8107543712987,
-            1.3957493538501264,
-            138.906464567745
+            -207.99999999999991,
+            1.3185326816985448,
+            -255
           ],
-          "fov": 0.9424777960769379,
-          "cut": true
-        },
-        {
-          "tick": 6882,
-          "time": 57.34999999999739,
-          "station": 1956.2562917659543,
-          "mode": "finish",
-          "ids": [
-            6
-          ],
-          "visibleIds": [
-            6
-          ],
-          "eye": [
-            -294.7427219272831,
-            33.440860057774515,
-            97.5363317287961
-          ],
-          "target": [
-            -306.4040653323615,
-            1.4408600577745116,
-            105.3758593240504
-          ],
-          "fov": 0.9424777960769379,
+          "fov": 0.29670597283903605,
           "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 7194,
-          "time": 59.94999999999724,
-          "station": 2016.5511648238735,
-          "mode": "finish",
-          "ids": [
-            6
-          ],
-          "visibleIds": [
-            6
-          ],
-          "eye": [
-            -258.0603703495128,
-            3.3406549593225345,
-            83.88248700826001
-          ],
-          "target": [
-            -249.3229943936887,
-            1.466497992540961,
-            81.75416504233229
-          ],
-          "fov": 1.117010721276371,
-          "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "scene-change",
+          "framingReason": "scene-camera",
+          "mounted": true,
+          "sceneId": "neon-rush:finish-all"
         }
       ],
       "failures": [],
@@ -7047,7 +6546,8 @@
             138.906464567745
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6890,
@@ -7072,7 +6572,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7250,
@@ -7097,7 +6598,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -7143,7 +6645,8 @@
             132.36473288028282
           ],
           "fov": 0.9366983721728663,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -7189,7 +6692,8 @@
             125.23277252351292
           ],
           "fov": 1.0197734898987327,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -7235,7 +6739,8 @@
             129.14094296848978
           ],
           "fov": 1.0210187242063278,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -7281,7 +6786,8 @@
             126.83408439643796
           ],
           "fov": 1.0471975511965976,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 7306,
@@ -7306,7 +6812,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -7352,7 +6859,8 @@
             133.3296170800707
           ],
           "fov": 0.9773843811168246,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -7398,7 +6906,8 @@
             136.83284171763748
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6730,
@@ -7423,7 +6932,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7106,
@@ -7448,7 +6958,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -7494,7 +7005,8 @@
             136.83284171763748
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6802,
@@ -7519,7 +7031,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -7540,8 +7053,8 @@
       "fixtureBlocked": 0,
       "outside": 0,
       "unframed": 0,
-      "declaredOffscreen": 0,
-      "maxContinuousVerticalSpeed": 0.037996364828040696,
+      "declaredOffscreen": 262,
+      "maxContinuousVerticalSpeed": 0.05620888009425923,
       "cuts": [
         {
           "tick": 6522,
@@ -7551,71 +7064,23 @@
           "ids": [
             7
           ],
-          "visibleIds": [
-            7
-          ],
+          "visibleIds": [],
           "eye": [
-            -270.6847749217299,
-            21.39441862626921,
-            144.41252070255908
+            -113.99999999999999,
+            5.193744835315922,
+            -247
           ],
           "target": [
-            -291.0419846825546,
-            1.3944186262692106,
-            136.83284171763748
+            -207.99999999999991,
+            1.3185326816985448,
+            -255
           ],
-          "fov": 0.9424777960769379,
-          "cut": true
-        },
-        {
-          "tick": 6730,
-          "time": 56.08333333333079,
-          "station": 1954.875124334905,
-          "mode": "finish",
-          "ids": [
-            7
-          ],
-          "visibleIds": [
-            7
-          ],
-          "eye": [
-            -295.7634528800516,
-            33.439200877516726,
-            98.46609613255033
-          ],
-          "target": [
-            -307.63858251418054,
-            1.4392008775167335,
-            106.81740165537889
-          ],
-          "fov": 0.9424777960769379,
+          "fov": 0.29670597283903605,
           "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 7106,
-          "time": 59.21666666666395,
-          "station": 2017.4992464535508,
-          "mode": "finish",
-          "ids": [
-            7
-          ],
-          "visibleIds": [
-            7
-          ],
-          "eye": [
-            -256.7463548369288,
-            3.341315633994378,
-            85.27093430960278
-          ],
-          "target": [
-            -248.00392773515392,
-            1.4670547737035204,
-            83.13699426913385
-          ],
-          "fov": 1.117010721276371,
-          "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "scene-change",
+          "framingReason": "scene-camera",
+          "mounted": true,
+          "sceneId": "neon-rush:finish-all"
         }
       ],
       "failures": [],
@@ -7661,7 +7126,8 @@
             136.83284171763748
           ],
           "fov": 0.9424777960769379,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6746,
@@ -7686,7 +7152,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7162,
@@ -7711,7 +7178,8 @@
           ],
           "fov": 1.117010721276371,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -7766,7 +7234,8 @@
             110.63869062429379
           ],
           "fov": 1.3474362369358683,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6553,
@@ -7793,7 +7262,8 @@
           ],
           "fov": 1.2822306366078056,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6701,
@@ -7820,7 +7290,8 @@
           ],
           "fov": 1.3570297893026446,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6738,
@@ -7847,7 +7318,8 @@
           ],
           "fov": 1.3559792830515263,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6762,
@@ -7874,7 +7346,8 @@
           ],
           "fov": 1.3567493543913076,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6772,
@@ -7901,7 +7374,8 @@
           ],
           "fov": 1.3573035422458368,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6930,
@@ -7928,7 +7402,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -7955,7 +7430,8 @@
           "fov": 1.2217304763960306,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         },
         {
           "tick": 6937,
@@ -7982,7 +7458,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -8037,7 +7514,8 @@
             119.78811671047936
           ],
           "fov": 1.0193217539594608,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -8093,7 +7571,8 @@
           ],
           "fov": 1.2822306366078056,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6698,
@@ -8120,7 +7599,8 @@
           ],
           "fov": 1.356355294160874,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6738,
@@ -8147,7 +7627,8 @@
           ],
           "fov": 1.3559792830515263,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6762,
@@ -8174,7 +7655,8 @@
           ],
           "fov": 1.3567493543913076,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6772,
@@ -8201,7 +7683,8 @@
           ],
           "fov": 1.3573035422458368,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6930,
@@ -8228,7 +7711,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -8255,7 +7739,8 @@
           "fov": 1.2217304763960306,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         },
         {
           "tick": 6937,
@@ -8282,7 +7767,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -8338,7 +7824,8 @@
           ],
           "fov": 1.2822306366078056,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6701,
@@ -8365,7 +7852,8 @@
           ],
           "fov": 1.3570297893026446,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6738,
@@ -8392,7 +7880,8 @@
           ],
           "fov": 1.3559792830515263,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6762,
@@ -8419,7 +7908,8 @@
           ],
           "fov": 1.3567493543913076,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6772,
@@ -8446,7 +7936,8 @@
           ],
           "fov": 1.3573035422458368,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6930,
@@ -8473,7 +7964,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -8500,7 +7992,8 @@
           "fov": 1.2217304763960306,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         },
         {
           "tick": 6937,
@@ -8527,7 +8020,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -8583,7 +8077,8 @@
           ],
           "fov": 1.2822306366078056,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6701,
@@ -8610,7 +8105,8 @@
           ],
           "fov": 1.3570297893026446,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6738,
@@ -8637,7 +8133,8 @@
           ],
           "fov": 1.3559792830515263,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6762,
@@ -8664,7 +8161,8 @@
           ],
           "fov": 1.3567493543913076,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6772,
@@ -8691,7 +8189,8 @@
           ],
           "fov": 1.3573035422458368,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6930,
@@ -8718,7 +8217,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -8745,7 +8245,8 @@
           "fov": 1.2217304763960306,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         },
         {
           "tick": 6937,
@@ -8772,7 +8273,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -8827,7 +8329,8 @@
             110.63869062429379
           ],
           "fov": 1.0993061013441405,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6738,
@@ -8854,7 +8357,8 @@
           ],
           "fov": 1.3559792830515263,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6762,
@@ -8881,7 +8385,8 @@
           ],
           "fov": 1.3567493543913076,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6772,
@@ -8908,7 +8413,8 @@
           ],
           "fov": 1.3573035422458368,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6930,
@@ -8935,7 +8441,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -8962,7 +8469,8 @@
           "fov": 1.2217304763960306,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         },
         {
           "tick": 6937,
@@ -8989,7 +8497,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -9044,7 +8553,8 @@
             110.63869062429379
           ],
           "fov": 1.2822306366078056,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6553,
@@ -9071,7 +8581,8 @@
           ],
           "fov": 1.2822306366078056,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6698,
@@ -9098,7 +8609,8 @@
           ],
           "fov": 1.356355294160874,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6738,
@@ -9125,7 +8637,8 @@
           ],
           "fov": 1.3559792830515263,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6762,
@@ -9152,7 +8665,8 @@
           ],
           "fov": 1.3567493543913076,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6772,
@@ -9179,7 +8693,8 @@
           ],
           "fov": 1.3573035422458368,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6930,
@@ -9206,7 +8721,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -9233,7 +8749,8 @@
           "fov": 1.2217304763960306,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         },
         {
           "tick": 6937,
@@ -9260,7 +8777,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -9288,8 +8806,8 @@
       "fixtureBlocked": 0,
       "outside": 0,
       "unframed": 0,
-      "declaredOffscreen": 191,
-      "maxContinuousVerticalSpeed": 0.007815936270572976,
+      "declaredOffscreen": 219,
+      "maxContinuousVerticalSpeed": 0.0562522011558686,
       "cuts": [
         {
           "tick": 6546,
@@ -9300,184 +8818,23 @@
             7,
             4
           ],
-          "visibleIds": [
-            7,
-            4
-          ],
+          "visibleIds": [],
           "eye": [
-            -275.30945505941185,
-            13.43562142870499,
-            145.21260466506848
+            -113.99999999999999,
+            5.193744835315922,
+            -247
           ],
           "target": [
-            -288.4166624301784,
-            1.4356214287049909,
-            110.63869062429379
+            -207.99999999999991,
+            1.3185326816985448,
+            -255
           ],
-          "fov": 1.0993061013441405,
-          "cut": true
-        },
-        {
-          "tick": 6738,
-          "time": 56.149999999997455,
-          "station": 1955.7855159647302,
-          "mode": "finish",
-          "ids": [
-            7,
-            4
-          ],
-          "visibleIds": [
-            7,
-            4
-          ],
-          "eye": [
-            -306.45962181482116,
-            3.8992675849316156,
-            121.19023315847267
-          ],
-          "target": [
-            -279.2857699284046,
-            1.4716167764203818,
-            87.082223618863
-          ],
-          "fov": 1.3559792830515263,
+          "fov": 0.29670597283903605,
           "cut": true,
-          "cutReason": "tunnel-corridor"
-        },
-        {
-          "tick": 6762,
-          "time": 56.34999999999744,
-          "station": 1958.8473389279861,
-          "mode": "finish",
-          "ids": [
-            7,
-            4
-          ],
-          "visibleIds": [
-            7,
-            4
-          ],
-          "eye": [
-            -304.82043801475527,
-            3.999313537081195,
-            119.09412232518557
-          ],
-          "target": [
-            -277.10121286029437,
-            1.4748182409301656,
-            82.71905932186986
-          ],
-          "fov": 1.3567493543913076,
-          "cut": true,
-          "cutReason": "tunnel-corridor"
-        },
-        {
-          "tick": 6772,
-          "time": 56.43333333333077,
-          "station": 1960.5108799718853,
-          "mode": "finish",
-          "ids": [
-            7,
-            4
-          ],
-          "visibleIds": [
-            7,
-            4
-          ],
-          "eye": [
-            -302.94875608744854,
-            4.122799476552426,
-            119.31628441008627
-          ],
-          "target": [
-            -276.12654299795446,
-            1.4762964159874552,
-            80.8236574129338
-          ],
-          "fov": 1.3573035422458368,
-          "cut": true,
-          "cutReason": "tunnel-corridor"
-        },
-        {
-          "tick": 6930,
-          "time": 57.749999999997364,
-          "station": 1980.0740219799031,
-          "mode": "finish",
-          "ids": [
-            7,
-            4
-          ],
-          "visibleIds": [
-            7
-          ],
-          "eye": [
-            -297.02030237746226,
-            3.307757550588083,
-            89.1346946554564
-          ],
-          "target": [
-            -286.7807380365807,
-            1.4671212332018873,
-            83.54289927564915
-          ],
-          "fov": 1.1868238913561442,
-          "cut": true,
-          "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
-        },
-        {
-          "tick": 6932,
-          "time": 57.76666666666403,
-          "station": 1980.0809873309188,
-          "mode": "finish",
-          "ids": [
-            7,
-            4
-          ],
-          "visibleIds": [
-            7
-          ],
-          "eye": [
-            -295.21917691974545,
-            4.009908964870359,
-            86.91367991522758
-          ],
-          "target": [
-            -286.47570742660054,
-            1.4371281923447554,
-            83.46464864446867
-          ],
-          "fov": 1.2217304763960306,
-          "cut": true,
-          "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
-        },
-        {
-          "tick": 6937,
-          "time": 57.808333333330694,
-          "station": 1980.870353141805,
-          "mode": "finish",
-          "ids": [
-            7,
-            4
-          ],
-          "visibleIds": [
-            7
-          ],
-          "eye": [
-            -291.83564058314124,
-            3.308618196059534,
-            95.39545652029125
-          ],
-          "target": [
-            -285.7075840671166,
-            1.4679168546018282,
-            83.2825672316415
-          ],
-          "fov": 1.1868238913561442,
-          "cut": true,
-          "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "cutReason": "scene-change",
+          "framingReason": "scene-camera",
+          "mounted": true,
+          "sceneId": "neon-rush:finish-all"
         }
       ],
       "failures": [],
@@ -9532,7 +8889,8 @@
             110.63869062429379
           ],
           "fov": 1.0993061013441405,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6762,
@@ -9559,7 +8917,8 @@
           ],
           "fov": 1.3567493543913076,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6772,
@@ -9586,7 +8945,8 @@
           ],
           "fov": 1.3573035422458368,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         },
         {
           "tick": 6930,
@@ -9613,7 +8973,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -9640,7 +9001,8 @@
           "fov": 1.2217304763960306,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         },
         {
           "tick": 6937,
@@ -9667,7 +9029,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -9722,7 +9085,8 @@
             128.90668350555944
           ],
           "fov": 1.3528231483338071,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6388,
@@ -9749,7 +9113,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6546,
@@ -9776,7 +9141,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6674,
@@ -9803,7 +9169,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -9830,7 +9197,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -9885,7 +9253,8 @@
             123.80348122238664
           ],
           "fov": 1.020432305124898,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -9941,7 +9310,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6546,
@@ -9968,7 +9338,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6674,
@@ -9995,7 +9366,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -10022,7 +9394,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -10077,7 +9450,8 @@
             128.90668350555944
           ],
           "fov": 1.3531250819504073,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6388,
@@ -10104,7 +9478,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6546,
@@ -10131,7 +9506,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6674,
@@ -10158,7 +9534,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -10185,7 +9562,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -10240,7 +9618,8 @@
             128.90668350555944
           ],
           "fov": 1.3562430665464191,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6317,
@@ -10267,7 +9646,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6546,
@@ -10294,7 +9674,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6674,
@@ -10321,7 +9702,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -10348,7 +9730,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -10403,7 +9786,8 @@
             128.90668350555944
           ],
           "fov": 1.361356816555577,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6546,
@@ -10430,7 +9814,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6674,
@@ -10457,7 +9842,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -10484,7 +9870,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -10539,7 +9926,8 @@
             128.90668350555944
           ],
           "fov": 1.361356816555577,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6354,
@@ -10566,7 +9954,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6546,
@@ -10593,7 +9982,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6674,
@@ -10620,7 +10010,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -10647,7 +10038,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -10675,8 +10067,8 @@
       "fixtureBlocked": 0,
       "outside": 0,
       "unframed": 0,
-      "declaredOffscreen": 192,
-      "maxContinuousVerticalSpeed": 0.04113870360300087,
+      "declaredOffscreen": 248,
+      "maxContinuousVerticalSpeed": 0.07449067491116068,
       "cuts": [
         {
           "tick": 6314,
@@ -10687,103 +10079,23 @@
             0,
             5
           ],
-          "visibleIds": [
-            0,
-            5
-          ],
+          "visibleIds": [],
           "eye": [
-            -318.8154120765493,
-            42.95611696685262,
-            161.10338773343446
+            -113.99999999999999,
+            5.193744835315922,
+            -247
           ],
           "target": [
-            -225.8267119907229,
-            1.3170819146726178,
-            128.90668350555944
+            -207.99999999999991,
+            1.3185326816985448,
+            -255
           ],
-          "fov": 1.361356816555577,
-          "cut": true
-        },
-        {
-          "tick": 6546,
-          "time": 54.549999999997546,
-          "station": 1959.2116619497406,
-          "mode": "finish",
-          "ids": [
-            0,
-            5
-          ],
-          "visibleIds": [
-            0,
-            5
-          ],
-          "eye": [
-            -317.49464484049906,
-            47.55407965724038,
-            118.52705314880431
-          ],
-          "target": [
-            -271.5253597068189,
-            1.3813756572403868,
-            119.99506801004433
-          ],
-          "fov": 1.361356816555577,
+          "fov": 0.29670597283903605,
           "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6674,
-          "time": 55.61666666666415,
-          "station": 1977.8216855892451,
-          "mode": "finish",
-          "ids": [
-            0,
-            5
-          ],
-          "visibleIds": [
-            0,
-            5
-          ],
-          "eye": [
-            -308.44487807228313,
-            26.855932997378595,
-            107.32668120113733
-          ],
-          "target": [
-            -280.9885662342323,
-            1.41541702662283,
-            117.22617564586714
-          ],
-          "fov": 1.361356816555577,
-          "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6826,
-          "time": 56.88333333333075,
-          "station": 2013.5004464155377,
-          "mode": "finish",
-          "ids": [
-            0,
-            5
-          ],
-          "visibleIds": [
-            0
-          ],
-          "eye": [
-            -260.37380136777193,
-            3.3384559415205066,
-            87.27545357907533
-          ],
-          "target": [
-            -251.62948924105567,
-            1.4946295090864732,
-            85.14542883025985
-          ],
-          "fov": 1.1868238913561442,
-          "cut": true,
-          "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "cutReason": "scene-change",
+          "framingReason": "scene-camera",
+          "mounted": true,
+          "sceneId": "neon-rush:finish-all"
         }
       ],
       "failures": [],
@@ -10838,7 +10150,8 @@
             128.90668350555944
           ],
           "fov": 1.361356816555577,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6546,
@@ -10865,7 +10178,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6674,
@@ -10892,7 +10206,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -10919,7 +10234,8 @@
           "fov": 1.1868238913561442,
           "cut": true,
           "cutReason": "tunnel-corridor",
-          "framingReason": "tunnel-separated"
+          "framingReason": "tunnel-separated",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -10974,7 +10290,8 @@
             138.17807204581396
           ],
           "fov": 1.3544524527843749,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6762,
@@ -11001,7 +10318,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -11028,7 +10346,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -11055,7 +10374,8 @@
           ],
           "fov": 0.9446178325409574,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7210,
@@ -11082,7 +10402,8 @@
           ],
           "fov": 1.1868238913561442,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -11137,7 +10458,8 @@
             119.78811671047936
           ],
           "fov": 1.0193217539594608,
-          "cut": true
+          "cut": true,
+          "mounted": false
         }
       ],
       "failures": [],
@@ -11192,7 +10514,8 @@
             138.17807204581396
           ],
           "fov": 1.3545454199582645,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6674,
@@ -11219,7 +10542,8 @@
           ],
           "fov": 1.1872505894516718,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6738,
@@ -11246,7 +10570,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6802,
@@ -11273,7 +10598,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -11300,7 +10626,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -11327,7 +10654,8 @@
           ],
           "fov": 0.9446178325409574,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -11382,7 +10710,8 @@
             138.17807204581396
           ],
           "fov": 1.3532240885621396,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6644,
@@ -11409,7 +10738,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6738,
@@ -11436,7 +10766,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6802,
@@ -11463,7 +10794,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -11490,7 +10822,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -11517,7 +10850,8 @@
           ],
           "fov": 0.9446178325409574,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -11572,7 +10906,8 @@
             138.17807204581396
           ],
           "fov": 1.3549652378232298,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6570,
@@ -11599,7 +10934,8 @@
           ],
           "fov": 1.3545094840143426,
           "cut": true,
-          "cutReason": "new-story-framing"
+          "cutReason": "new-story-framing",
+          "mounted": false
         },
         {
           "tick": 6618,
@@ -11626,7 +10962,8 @@
           ],
           "fov": 1.3551716286862312,
           "cut": true,
-          "cutReason": "new-story-framing"
+          "cutReason": "new-story-framing",
+          "mounted": false
         },
         {
           "tick": 6644,
@@ -11653,7 +10990,8 @@
           ],
           "fov": 1.355487502963081,
           "cut": true,
-          "cutReason": "new-story-framing"
+          "cutReason": "new-story-framing",
+          "mounted": false
         },
         {
           "tick": 6802,
@@ -11680,7 +11018,8 @@
           ],
           "fov": 1.1872505894516718,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -11707,7 +11046,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -11734,7 +11074,8 @@
           ],
           "fov": 0.9446178325409574,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7314,
@@ -11761,7 +11102,8 @@
           ],
           "fov": 1.1868238913561442,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -11816,7 +11158,8 @@
             138.17807204581396
           ],
           "fov": 1.361356816555577,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6738,
@@ -11843,7 +11186,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6802,
@@ -11870,7 +11214,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -11897,7 +11242,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -11924,7 +11270,8 @@
           ],
           "fov": 0.9446178325409574,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7250,
@@ -11951,7 +11298,8 @@
           ],
           "fov": 1.1868238913561442,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -12006,7 +11354,8 @@
             138.17807204581396
           ],
           "fov": 1.361356816555577,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6802,
@@ -12033,7 +11382,8 @@
           ],
           "fov": 1.1872505894516718,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -12060,7 +11410,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -12087,7 +11438,8 @@
           ],
           "fov": 0.9446178325409574,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -12115,8 +11467,8 @@
       "fixtureBlocked": 0,
       "outside": 0,
       "unframed": 0,
-      "declaredOffscreen": 0,
-      "maxContinuousVerticalSpeed": 1.2618173427035246,
+      "declaredOffscreen": 231,
+      "maxContinuousVerticalSpeed": 0.0562522011558686,
       "cuts": [
         {
           "tick": 6546,
@@ -12127,157 +11479,23 @@
             7,
             3
           ],
-          "visibleIds": [
-            7,
-            3
-          ],
+          "visibleIds": [],
           "eye": [
-            -283.2286187329086,
-            16.88945357957136,
-            146.30424394121812
+            -113.99999999999999,
+            5.193744835315922,
+            -247
           ],
           "target": [
-            -287.6344899501714,
-            1.388381985962666,
-            138.17807204581396
+            -207.99999999999991,
+            1.3185326816985448,
+            -255
           ],
-          "fov": 1.361356816555577,
-          "cut": true
-        },
-        {
-          "tick": 6738,
-          "time": 56.149999999997455,
-          "station": 1955.7855159647302,
-          "mode": "finish",
-          "ids": [
-            7,
-            3
-          ],
-          "visibleIds": [
-            7,
-            3
-          ],
-          "eye": [
-            -301.8643920224969,
-            33.43003020015117,
-            107.61332276850757
-          ],
-          "target": [
-            -306.96145126568524,
-            1.4300302001511755,
-            115.02765303792411
-          ],
-          "fov": 0.9424777960769379,
+          "fov": 0.29670597283903605,
           "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6802,
-          "time": 56.68333333333076,
-          "station": 1963.8922562734797,
-          "mode": "finish",
-          "ids": [
-            7,
-            3
-          ],
-          "visibleIds": [
-            7,
-            3
-          ],
-          "eye": [
-            -303.4090985875023,
-            33.441504228347675,
-            114.30689930056036
-          ],
-          "target": [
-            -306.0058179696433,
-            1.4415042283476764,
-            103.96489098793748
-          ],
-          "fov": 0.9424777960769379,
-          "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6826,
-          "time": 56.88333333333075,
-          "station": 1967.3257880065576,
-          "mode": "finish",
-          "ids": [
-            7,
-            3
-          ],
-          "visibleIds": [
-            7,
-            3
-          ],
-          "eye": [
-            -285.03139203068395,
-            33.445537141365286,
-            92.41952960226358
-          ],
-          "target": [
-            -304.5178536537372,
-            1.4455371413652855,
-            100.26604820072046
-          ],
-          "fov": 0.9424777960769379,
-          "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6932,
-          "time": 57.76666666666403,
-          "station": 1980.0809873309188,
-          "mode": "finish",
-          "ids": [
-            7,
-            3
-          ],
-          "visibleIds": [
-            7,
-            3
-          ],
-          "eye": [
-            -286.47570742660054,
-            37.460945991791554,
-            83.46464864446865
-          ],
-          "target": [
-            -292.0454783237142,
-            1.4609459917915562,
-            88.74906165513889
-          ],
-          "fov": 0.9446178325409574,
-          "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 8658,
-          "time": 72.15000000000349,
-          "station": 2407.7263094336345,
-          "mode": "finish",
-          "ids": [
-            7,
-            3
-          ],
-          "visibleIds": [
-            7,
-            3
-          ],
-          "eye": [
-            -313.9759900874549,
-            3.680294996445789,
-            -234.64125395234996
-          ],
-          "target": [
-            -302.90307491425693,
-            1.2342473912192173,
-            -248.4197055655132
-          ],
-          "fov": 1.1868238913561442,
-          "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "scene-change",
+          "framingReason": "scene-camera",
+          "mounted": true,
+          "sceneId": "neon-rush:finish-all"
         }
       ],
       "failures": [],
@@ -12332,7 +11550,8 @@
             138.17807204581396
           ],
           "fov": 1.361356816555577,
-          "cut": true
+          "cut": true,
+          "mounted": false
         },
         {
           "tick": 6674,
@@ -12359,7 +11578,8 @@
           ],
           "fov": 1.361356816555577,
           "cut": true,
-          "cutReason": "new-story-framing"
+          "cutReason": "new-story-framing",
+          "mounted": false
         },
         {
           "tick": 6738,
@@ -12386,7 +11606,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6802,
@@ -12413,7 +11634,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6826,
@@ -12440,7 +11662,8 @@
           ],
           "fov": 0.9424777960769379,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 6932,
@@ -12467,7 +11690,8 @@
           ],
           "fov": 0.9446178325409574,
           "cut": true,
-          "cutReason": "occlusion"
+          "cutReason": "occlusion",
+          "mounted": false
         },
         {
           "tick": 7210,
@@ -12494,7 +11718,8 @@
           ],
           "fov": 1.1868238913561442,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "tunnel-corridor",
+          "mounted": false
         }
       ],
       "failures": [],
@@ -12516,94 +11741,46 @@
         7,
         30
       ],
-      "frames": 246,
-      "tunnelFrames": 122,
+      "frames": 230,
+      "tunnelFrames": 154,
       "blocked": 0,
       "fixtureBlocked": 0,
       "outside": 0,
       "unframed": 0,
-      "declaredOffscreen": 0,
-      "maxContinuousVerticalSpeed": 0.4597584801006785,
+      "declaredOffscreen": 33,
+      "maxContinuousVerticalSpeed": 1.3426845295111467,
       "cuts": [
         {
-          "tick": 6442,
-          "time": 53.68333333333093,
-          "station": 1920.0213492143469,
+          "tick": 6290,
+          "time": 52.416666666664334,
+          "station": 1944.5973800458041,
           "mode": "junction",
           "ids": [
-            2
+            4
           ],
-          "visibleIds": [
-            2
-          ],
+          "visibleIds": [],
           "eye": [
-            -272.74992568742704,
-            14.393926865394686,
-            142.3978163451012
+            -201.68062644194762,
+            64.65510425524307,
+            14.338286622365082
           ],
           "target": [
-            -291.67147785173563,
-            1.3939268653946844,
-            138.2511581358571
+            -252.3087887620874,
+            1.5391051816166812,
+            61.879970175351225
           ],
-          "fov": 0.9424777960769379,
-          "cut": true
-        },
-        {
-          "tick": 6674,
-          "time": 55.61666666666415,
-          "station": 1959.6896764415478,
-          "mode": "junction",
-          "ids": [
-            2
-          ],
-          "visibleIds": [
-            2
-          ],
-          "eye": [
-            -303.43325798316835,
-            33.44492563680228,
-            118.50230749683182
-          ],
-          "target": [
-            -302.9263414166857,
-            1.4449256368022811,
-            102.56960103286153
-          ],
-          "fov": 0.9424777960769379,
+          "fov": 1.3321733315889444,
           "cut": true,
-          "cutReason": "occlusion"
-        },
-        {
-          "tick": 6954,
-          "time": 57.94999999999735,
-          "station": 2014.4113660697938,
-          "mode": "junction",
-          "ids": [
-            2
-          ],
-          "visibleIds": [
-            2
-          ],
-          "eye": [
-            -260.016415621729,
-            3.3391214518079027,
-            84.89370455099952
-          ],
-          "target": [
-            -251.27210349501294,
-            1.4651967959960135,
-            82.76367980218409
-          ],
-          "fov": 1.117010721276371,
-          "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "scene-change",
+          "framingReason": "scene-camera",
+          "mounted": true,
+          "sceneId": "neon-rush:scene:0:cargo-result"
         },
         {
           "tick": 7378,
           "time": 61.483333333330485,
           "station": 2189.1236432032083,
-          "mode": "junction",
+          "mode": "trackside",
           "ids": [
             4
           ],
@@ -12611,72 +11788,74 @@
             4
           ],
           "eye": [
-            -290.0478219020091,
-            3.273619659926295,
-            -37.07345270713843
+            -323.8556438741279,
+            3.5825682369186636,
+            -210.01731458986083
           ],
           "target": [
-            -293.1846124574441,
-            1.3818916091154452,
-            -43.96632637824217
+            -304.4633927867455,
+            1.3878190181510937,
+            -100.32562833858526
           ],
-          "fov": 1.117010721276371,
+          "fov": 0.41887902047863906,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "scene-change",
+          "mounted": true,
+          "sceneId": "neon-rush:scene:0:tunnel-duel"
         },
         {
-          "tick": 8298,
-          "time": 69.1500000000011,
-          "station": 2388.4063010406803,
-          "mode": "finish",
+          "tick": 8106,
+          "time": 67.54999999999983,
+          "station": 2264.5525045100126,
+          "mode": "pair",
           "ids": [
-            0,
-            2
+            7,
+            3
           ],
           "visibleIds": [
-            0,
-            2
+            7,
+            3
           ],
           "eye": [
-            -319.6747681844918,
-            3.6845700985516676,
-            -202.93680816096392
+            -303.04855471703536,
+            3.3173986570656435,
+            -92.68944858553625
           ],
           "target": [
-            -317.28181204632483,
-            1.2309177896102597,
-            -226.85899205312325
+            -299.9394167652746,
+            1.3173986570656433,
+            -112.25322536889877
           ],
           "fov": 1.1868238913561442,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "mounted": false
         },
         {
-          "tick": 8877,
-          "time": 73.97500000000494,
-          "station": 2428.280744094435,
+          "tick": 8244,
+          "time": 68.70000000000074,
+          "station": 2418.410464816146,
           "mode": "finish",
           "ids": [
-            6,
-            1
+            4
           ],
           "visibleIds": [
-            6,
-            1
+            4
           ],
           "eye": [
-            -300.34584957666505,
-            3.685081922357052,
-            -249.92363411273251
+            -113.99999999999999,
+            5.193744835315922,
+            -247
           ],
           "target": [
-            -283.6670843846717,
-            1.243892508686138,
-            -260.79761450086755
+            -207.99999999999991,
+            1.3185326816985448,
+            -255
           ],
-          "fov": 1.1868238913561442,
+          "fov": 0.2967163839554422,
           "cut": true,
-          "cutReason": "tunnel-corridor"
+          "cutReason": "scene-change",
+          "mounted": true,
+          "sceneId": "neon-rush:finish:1"
         }
       ],
       "failures": [],

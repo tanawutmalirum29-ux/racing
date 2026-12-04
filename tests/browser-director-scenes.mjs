@@ -1,0 +1,106 @@
+// Native WebGL keyframes of every scheduled scene, at actual seed-3 race
+// states. This is a composition review, not a hardware FPS benchmark.
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {cpus,platform} from 'node:os';
+import {Track,DT} from '../game/physics.mjs';
+import {Race} from '../game/race.mjs';
+import {RaceReplay} from '../game/replay.mjs';
+import {StoryDirector,openingShot,OPENING_HOLD_SECONDS} from '../game/story-director.mjs';
+import {finishRunoutView} from '../game/finish-runout.mjs';
+import {saveVehicle,saveDriver} from '../game/snapshot.mjs';
+import {GAME_VERSION} from '../game/version.mjs';
+
+const output=process.env.NITRO_DIRECTOR_SCENES_OUTPUT??'artifacts/director/scenes';
+mkdirSync(output,{recursive:true});
+const rules={laps:1,intensity:1,drift:true,boost:true,technique:'auto'};
+const report={schema:'nitro-fury.director-gpu-scenes.v1',status:'running',version:GAME_VERSION,
+ environment:{cpu:cpus()[0]?.model,platform:platform(),node:process.version,quality:'Low',renderResolution:[960,540],masterResolution:[1920,1080]},
+ note:'Actual seeded race snapshots rendered through WebGL. Projected visibilityProbeBounds describe interior ray probes, not whole-body pixel silhouettes. The native finish video is produced by browser-director-finish.mjs. No physical-device performance claim.',tracks:[]};
+
+function collect(trackId){
+ const track=new Track(trackId),race=new Race(track).reset(8,3,1),director=new StoryDirector(),scenes=new Map();
+ race.start(true);const replay=new RaceReplay(track,{rules,raceNumber:1}).begin(race);
+ for(let tick=1;!race.done&&tick<180/DT;tick++){
+  replay.record(race,race.step(DT,rules));if(tick%4&&!race.done)continue;
+  const view=finishRunoutView(race),shot=race.time<OPENING_HOLD_SECONDS?openingShot(view):director.update(view,1/30,replay.events.slice(-24),rules);
+  if(!shot.cameraId)continue;
+  if(!scenes.has(shot.cameraId))scenes.set(shot.cameraId,[]);
+  scenes.get(shot.cameraId).push({time:race.time,shot:structuredClone(shot)});
+ }
+ assert.equal(race.done,true);assert.deepEqual([...scenes.keys()].sort(),track.cameras.map(camera=>camera.id).sort());
+ const samples=[];
+ for(const [cameraId,frames] of scenes){
+  for(const [stage,fraction] of [['entry',.12],['middle',.5],['exit',.88]]){
+   const frame=frames[Math.round((frames.length-1)*fraction)],pose=replay.seek(frame.time);
+   samples.push({...frame,cameraId,stage,snapshot:{race:pose.save(),vehicle:saveVehicle(pose.car),driver:saveDriver(pose.driver)}});
+  }
+ }
+ return {trackId,cameras:track.cameras.map(({id,sectorId,kind})=>({id,sectorId,kind})),seed:3,count:8,rules,
+  finishes:race.rank().map(entry=>({id:entry.id,name:entry.name,tick:Math.round(entry.finishTime/DT)})),samples};
+}
+
+let browser,page;
+try{
+ const fixtures=['neon-rush','saltline-speedway','terrace-switchback'].map(collect);
+ browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ report.environment.browser=browser.version();
+ page=await browser.newPage({viewport:{width:1920,height:1080}});const errors=[];page.on('pageerror',error=>errors.push(String(error)));
+ await page.route('**/director-scenes-review.html',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="th"><meta charset="utf-8"><title>Director scene review</title><canvas id="review"></canvas></html>'}));
+ await page.goto((process.env.RACING_BASE_URL??'http://127.0.0.1:8000')+'/director-scenes-review.html');
+ await page.evaluate(async()=>{
+  const [{Track},{Race},{Renderer,racerVisibilityPoints},{drawBroadcast,drawPortrait},{finishRunoutView},{bindSceneSubjects}]=await Promise.all([
+   import('/game/physics.mjs'),import('/game/race.mjs'),import('/game/renderer.mjs'),import('/game/broadcast.mjs'),import('/game/finish-runout.mjs'),import('/game/scene-subjects.mjs')]);
+  const surface=document.createElement('canvas'),master=document.querySelector('#review'),portrait=document.createElement('canvas');
+  master.width=1920;master.height=1080;portrait.width=1080;portrait.height=1920;
+  const ctx=master.getContext('2d'),portraitCtx=portrait.getContext('2d');let renderer,track;
+  window.__sceneReview={
+   start(trackId){
+    if(renderer){renderer.dispose();renderer.gl.getExtension('WEBGL_lose_context')?.loseContext();}
+    track=new Track(trackId);const canvas=document.createElement('canvas');renderer=new Renderer(canvas,track);renderer.setQuality('low');renderer.resize(960,540);this.surface=canvas;
+   },
+   render(sample){
+    const {snapshot,shot}=sample,race=Race.restore(track,snapshot.race,snapshot.vehicle,snapshot.driver),physical=JSON.stringify([race.save(),race.car,race.driver],(key,value)=>key==='track'?undefined:value);
+    const viewRace=finishRunoutView(race),focus=viewRace.entries.find(entry=>entry.id===shot.ids[0])??viewRace.player;
+    renderer.reset();renderer.render(focus.car,1/30,'chase',true,true,viewRace.entries,null,shot);
+    const view=renderer.lastView,presentation=bindSceneSubjects(viewRace.entries,shot,view),state={race:viewRace,track,settings:{...rules,hud:true,inputHud:false,raceNumber:1},shot:presentation.shot,phase:'running',paused:false,view:presentation.view};
+    ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(this.surface,0,0,1920,1080);drawBroadcast(ctx,state);
+    const layout=drawPortrait(portraitCtx,this.surface,state).layout;
+    const bodies=(view.sceneVisibleIds??view.visibleIds??view.ids).map(id=>{
+     const entry=viewRace.entries.find(entry=>entry.id===id),points=racerVisibilityPoints(entry.car).map(([x,y,z])=>{
+      const m=view.vp,w=m[3]*x+m[7]*y+m[11]*z+m[15];return {x:((m[0]*x+m[4]*y+m[8]*z+m[12])/w*.5+.5)*1920,y:(.5-(m[1]*x+m[5]*y+m[9]*z+m[13])/w*.5)*1080};
+     });
+     const xs=points.map(p=>p.x),ys=points.map(p=>p.y);return {id,name:entry.name,roadId:entry.car.roadId,airborne:entry.car.airborne,visibilityProbeBounds:{x:Math.min(...xs),y:Math.min(...ys),width:Math.max(...xs)-Math.min(...xs),height:Math.max(...ys)-Math.min(...ys)}};
+    });
+    return {time:race.time,cameraId:sample.cameraId,stage:sample.stage,sceneId:view.sceneId??null,mounted:!!view.mounted,eye:view.eye,target:view.target,fov:view.fov,requestedIds:shot.ids,hudIds:presentation.shot.ids,sceneVisibleIds:view.sceneVisibleIds??[],bodies,layout,
+     unchanged:physical===JSON.stringify([race.save(),race.car,race.driver],(key,value)=>key==='track'?undefined:value),glError:renderer.gl.getError(),gpu:renderer.gpuInfo,
+     master:master.toDataURL('image/png').split(',')[1],portrait:sample.stage==='middle'?portrait.toDataURL('image/png').split(',')[1]:null};
+   },
+   close(){renderer?.dispose();renderer?.gl.getExtension('WEBGL_lose_context')?.loseContext();}
+  };
+  const rules={laps:1,intensity:1,drift:true,boost:true,technique:'auto'};await document.fonts.ready;
+ });
+ for(const fixture of fixtures){
+  const {samples,...metadata}=fixture,run={...metadata,samples:[]};report.tracks.push(run);
+  await page.evaluate(trackId=>window.__sceneReview.start(trackId),fixture.trackId);
+  for(const sample of samples){
+   const frame=await page.evaluate(sample=>window.__sceneReview.render(sample),sample),stem=`${fixture.trackId}-${sample.cameraId}-${sample.stage}`;
+   writeFileSync(`${output}/${stem}.png`,Buffer.from(frame.master,'base64'));delete frame.master;frame.masterFile=stem+'.png';
+   if(frame.portrait){writeFileSync(`${output}/${stem}-portrait.png`,Buffer.from(frame.portrait,'base64'));delete frame.portrait;frame.portraitFile=stem+'-portrait.png';}
+   run.samples.push(frame);writeFileSync(`${output}/director-scenes-review.json`,JSON.stringify(report,null,2));
+   assert.equal(frame.glError,0,stem+' GL error');assert.equal(frame.unchanged,true,stem+' mutated competitive state');
+   if(sample.shot.scenic){assert.equal(frame.mounted,true,stem+' must be a world-space camera');assert.equal(frame.layout,'wide',stem+' portrait must preserve the mounted composition');assert.ok(frame.hudIds.every(id=>frame.sceneVisibleIds.includes(id)),stem+' labelled an unseen car');}
+  }
+  for(const camera of fixture.cameras){
+   const frames=run.samples.filter(frame=>frame.cameraId===camera.id),mounted=frames.filter(frame=>frame.mounted);
+   if(mounted.length){
+    assert.ok(mounted.some(frame=>frame.sceneVisibleIds.length>0),camera.id+' never shows a passing car in the sampled scene');
+    for(const frame of mounted){assert.deepEqual(frame.eye,mounted[0].eye,camera.id+' mount moved when HUD subjects changed');assert.deepEqual(frame.target,mounted[0].target,camera.id+' aim moved when HUD subjects changed');}
+   }
+  }
+  console.log('PASS native WebGL scene keyframes',fixture.trackId,fixture.cameras.length+' cameras');
+ }
+ await page.evaluate(()=>window.__sceneReview.close());assert.deepEqual(errors,[]);report.status='passed';
+}catch(error){report.status='failed';report.error=String(error.stack??error);throw error;}
+finally{writeFileSync(`${output}/director-scenes-review.json`,JSON.stringify(report,null,2));if(browser)await browser.close();}

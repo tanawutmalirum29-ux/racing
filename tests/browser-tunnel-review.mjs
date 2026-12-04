@@ -10,7 +10,7 @@ import {GAME_VERSION} from '../game/version.mjs';
 const output=process.env.NITRO_TUNNEL_REVIEW_OUTPUT??'artifacts/text-tunnel/tunnel';
 mkdirSync(output,{recursive:true});
 const report={schema:'nitro-fury.tunnel-gpu-review.v1',gameVersion:GAME_VERSION,baseline:'a73287620664f81438bd2aa608111fb8acc2f197',
- environment:{cpu:cpus()[0]?.model,platform:platform(),node:process.version},runs:[],
+ environment:{cpu:cpus()[0]?.model,platform:platform(),node:process.version,quality:'Low',renderResolution:{width:960,height:540},masterResolution:{width:1920,height:1080}},runs:[],
  limitations:['SwiftShader software WebGL2 on Linux, not a physical iPad/GPU performance measurement.','Camera proof clips contain independently rendered frames at a fixed 30 fps and no audio. Native MediaRecorder/audio remains covered by the production workflow.']};
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 report.environment.browser=browser.version();
@@ -28,7 +28,9 @@ try{
    await page.evaluate(async spec=>{
     const [{Track,DT},{Race},{Renderer,racerVisibilityPoints},{drawBroadcast}]=await Promise.all([import('/game/physics.mjs'),import('/game/race.mjs'),import('/game/renderer.mjs'),import('/game/broadcast.mjs')]);
     const track=new Track(),race=new Race(track).reset(8,3,1),rules={intensity:1,drift:true,boost:true,technique:'auto',laps:1};race.start(true);
-    const surface=document.createElement('canvas'),renderer=new Renderer(surface,track);renderer.setQuality('low');renderer.resize(1920,1080);
+    // Match the game's actual Low budget: 960x540 WebGL, composited into the
+    // unchanged 1920x1080 master. Camera geometry/aspect and every tick remain.
+    const surface=document.createElement('canvas'),renderer=new Renderer(surface,track);renderer.setQuality('low');renderer.resize(960,540);
     const canvas=document.querySelector('#review');canvas.width=1920;canvas.height=1080;const ctx=canvas.getContext('2d');
     await document.fonts.ready;
     // Independent intersection geometry from the actual Neon roof/wall dimensions,
@@ -52,7 +54,7 @@ try{
      const metadata={tick,time:race.time,ids:view.ids,visibleIds,offscreenIds,framingReason:view.framingReason??null,eye:view.eye,target:view.target,cut:!!view.cameraCut,cutReason:view.cutReason??null,blocked,eyeOutside,glError:renderer.gl.getError(),cars:spec.ids.map(id=>{const e=race.entries.find(e=>e.id===id);return {id,name:e.name,position:[e.car.x,e.car.y,e.car.z],s:e.car.s,roadId:e.car.roadId};})};
      if(identity!==null)metadata.physicsUnchanged=identity===JSON.stringify(race.save());
      if(tick>=recordTick||stills.includes(tick)){
-      ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(surface,0,0);drawBroadcast(ctx,{track,race,settings:{hud:true,inputHud:false,raceNumber:1,laps:1,intensity:1},phase:'running',introTime:10,paused:false,prepared:false,replaying:false,shot,view});
+      ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(surface,0,0,1920,1080);drawBroadcast(ctx,{track,race,settings:{hud:true,inputHud:false,raceNumber:1,laps:1,intensity:1},phase:'running',introTime:10,paused:false,prepared:false,replaying:false,shot,view});
       if(tick>=recordTick){metadata.frame=frame++;metadata.jpeg=canvas.toDataURL('image/jpeg',.9).split(',')[1];}
       if(stills.includes(tick))metadata.png=canvas.toDataURL('image/png').split(',')[1];
      }

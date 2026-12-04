@@ -1,6 +1,7 @@
 import {SPEED_PADS as NEON_PADS, ISLAND as NEON_ISLAND, islandWidth, JUMP as NEON_JUMP, rampProfile, SECTORS as NEON_SECTORS} from './neon-rush.mjs';
 import {clamp,lerp,wrap,smooth,seeded,TAU,sectorAt} from './physics.mjs';
 import {LAUNCH,TIMING_START,INTRO_END} from './launch.mjs';
+import {scenicCameraPlan} from './story-director.mjs';
 
 const V=(x=0,y=0,z=0)=>[x,y,z],sub=(a,b)=>a.map((v,i)=>v-b[i]),add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,t)=>a.map(v=>v*t),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>mul(a,1/(Math.hypot(...a)||1));
 const I=()=>new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
@@ -1043,6 +1044,77 @@ function raysObstructed(eye,targets,obstacles){
  return targets.some(target=>cameraObstructed(eye,target,nearby));
 }
 export function racersObstructed(eye,entries,obstacles=[]){return raysObstructed(eye,entries.flatMap(e=>racerVisibilityPoints(e.car)),obstacles);}
+// Mounted cameras belong to a place, not to whichever racer currently owns a
+// lower-third badge. Their authored coverage is solved once from road geometry.
+const sceneMounts=new WeakMap();
+function sceneBodyPoints(car){return [-1.3,1.3].flatMap(x=>[-2.6,2.6].flatMap(z=>[-.12,1.72].map(y=>[car.x+x*Math.cos(car.yaw)+z*Math.sin(car.yaw),car.y+y,car.z-x*Math.sin(car.yaw)+z*Math.cos(car.yaw)])));}
+function pointsInFrame(view,points,margin=.96){
+ const m=view.vp;
+ return points.every(([x,y,z])=>{const w=m[3]*x+m[7]*y+m[11]*z+m[15];return w>.1&&Math.abs((m[0]*x+m[4]*y+m[8]*z+m[12])/w)<margin&&Math.abs((m[1]*x+m[5]*y+m[9]*z+m[13])/w)<margin;});
+}
+export function sceneVisibility(view,entries,obstacles=[]){
+ const requested=view.ids??[],sceneVisibleIds=entries.filter(e=>e.status!=='wrecked'&&e.status!=='dnf'&&(e.status!=='finished'||e.finishRunout||requested.includes(e.id))&&Math.hypot(e.car.x-view.eye[0],e.car.z-view.eye[2])<=360&&pointsInFrame(view,sceneBodyPoints(e.car))&&!racersObstructed(view.eye,[e],obstacles)).map(e=>e.id);
+ const visibleIds=requested.filter(id=>sceneVisibleIds.includes(id)),offscreenIds=requested.filter(id=>!sceneVisibleIds.includes(id));
+ return {...view,sceneVisibleIds,visibleIds,offscreenIds,framingReason:offscreenIds.length?'scene-camera':undefined};
+}
+function sceneLens(eye,target,points,aspect){
+ const forward=norm(sub(target,eye)),right=norm(cross([0,1,0],forward)),up=cross(forward,right);let tangent=Math.tan(24*Math.PI/360);
+ for(const point of points){const offset=sub(point,eye),depth=dot(offset,forward);if(depth<=2)return Infinity;tangent=Math.max(tangent,Math.abs(dot(offset,right))/(depth*aspect*.87),Math.abs(dot(offset,up))/(depth*.80));}
+ return 2*Math.atan(tangent);
+}
+function sceneMount(track,anchor,range,aspect,obstacles){
+ let cached=sceneMounts.get(track);if(!cached){cached=new Map();sceneMounts.set(track,cached);}
+ const key=[anchor.id,range.start,range.end,aspect].join(':');const previous=cached.get(key);if(previous?.obstacles===obstacles)return previous.mount;
+ const points=[],centers=[],stations=[];
+ for(let s=range.start;s<=range.end+.01;s+=Math.max(8,(range.end-range.start)/16))stations.push(Math.min(s,range.end));
+ if(stations.at(-1)<range.end-.01)stations.push(range.end);
+ for(const s of stations){
+  const routes=[track.at(s),...track.branches.filter(b=>s>=b.entry&&s<=b.exit).map(b=>b.at(b.length*(s-b.entry)/(b.exit-b.entry)))];
+  for(const p of routes){centers.push(groundPoint(p,0,.9));for(const side of [-1,1])for(const height of [.1,1.8])points.push(groundPoint(p,side*Math.min(5,p.width*.3),height));}
+ }
+ const target=centers.reduce((v,p)=>add(v,p),[0,0,0]).map(v=>v/centers.length),tunnel=anchor.sectorId==='tunnel',candidates=[];
+ const addCandidate=(station,offset,height)=>{const p=track.at(station),eye=groundPoint(p,offset,height);if(tunnel&&(Math.abs(offset)>p.width/2-.8||height>5.2||height<1.2))return;
+  // The first Express lamp arm sweeps across both arriving lanes from a low
+  // outside mount. Reserve clearance for the full approach, not just its
+  // sampled centerline; this is a fixed tower view of the two route mouths.
+  if(track.trackId==='neon-rush'&&anchor.id==='sky-choice'&&height<26)return;
+  const fov=sceneLens(eye,target,points,aspect);if(!Number.isFinite(fov)||fov>78*Math.PI/180)return;candidates.push({eye,target,fov,sceneStation:(station%track.length+track.length)%track.length});};
+ addCandidate(anchor.station,anchor.offset,anchor.height);
+ // A forward-facing straightaway view receives the pack; a high outside
+ // turn view shows the two routes together. Every option remains one fixed
+ // optical position for the complete scene, regardless of badge handoffs.
+ for(const station of [range.end+24,range.start-24,anchor.station]){
+  const p=track.at(station),side=Math.sign(anchor.offset||1);
+  for(const offset of tunnel?[0,-p.width*.25,p.width*.25]:[side*(p.width/2-1.4),-side*(p.width/2-1.4),side*(p.width/2+16),0])
+   for(const height of tunnel?[3.2,4.8]:anchor.kind==='fork'?[16,26,40,52,64]:[5,10,20,34])addCandidate(station,offset,height);
+ }
+ let best=null,score=-Infinity;
+ for(const candidate of candidates){
+  const clear=centers.reduce((n,p)=>n+Number(!cameraObstructed(candidate.eye,p,obstacles)),0),distance=Math.hypot(...sub(candidate.eye,target));
+  const value=clear/centers.length*1000-candidate.fov*14-distance*.025-(candidate.eye[1]-track.at(candidate.sceneStation).height)*.07;
+  if(value>score){score=value;best={...candidate,coverage:clear/centers.length};}
+ }
+ if(!best){const p=track.at(anchor.station),eye=groundPoint(p,clamp(anchor.offset,-p.width/2+1.5,p.width/2-1.5),tunnel?3.2:anchor.height);best={eye,target:groundPoint(track.at(anchor.station+anchor.lookAhead),0,.9),fov:64*Math.PI/180,sceneStation:anchor.station,coverage:0};}
+ const mount={...best,sceneRange:range};cached.set(key,{obstacles,mount});return mount;
+}
+export function mountedCamera(track,entries,shot={},aspect=16/9,obstacles=[]){
+ const anchor=selectBroadcastAnchor(track,entries,shot),range=shot.sceneRange??scenicCameraPlan(track,anchor),finish=shot.finishSession||anchor.kind==='finish';let mount;
+ if(finish){
+  const ridge=track.trackId==='terrace-switchback',salt=track.trackId==='saltline-speedway',station=ridge?16:56;
+  const p=track.at(station),aim=track.at(track.length-(ridge?50:38)),eye=groundPoint(p,ridge?40:-Math.min(8,p.width/2-2),ridge?14:4.6),target=groundPoint(aim,0,.85);
+  // The lens opens once for the line, using the leading car's race progress.
+  // Later finishers and HUD rank changes cannot zoom it back in or rotate it.
+  const finished=entries.some(e=>e.status==='finished'),leader=[...entries].sort((a,b)=>b.car.progress-a.car.progress)[0]?.car.s??0;
+  const reveal=finished?1:cinematicEase((leader-(track.length-120))/105),base=(ridge?58:lerp(salt?32:17,38,reveal))*Math.PI/180;
+  mount={eye,target,fov:Math.min(90*Math.PI/180,2*Math.atan(Math.tan(base/2)*Math.max(1,(16/9)/aspect))),sceneStation:station,sceneRange:range,coverage:1};
+ }else mount=sceneMount(track,anchor,range,aspect,obstacles);
+ const view=projectView({...mount,mode:shot.mode??'trackside',ids:[...(shot.ids??[])],mounted:true,sceneId:shot.scenic&&shot.id?shot.id:`${track.trackId}:${anchor.id}`,cameraId:anchor.id,zoneId:shot.zoneId??anchor.sectorId,finishSession:!!finish,clearCorridor:false,obstructionAvoided:false,obstructed:false},aspect);
+ return sceneVisibility(view,entries,obstacles);
+}
+export function cameraShotKey(shot,mode='chase'){
+ if((shot?.mode??mode)==='finish'&&!shot?.scenic)return `mounted-finish:${shot?.cameraId??'finish-line'}`;
+ return shot?.id??`${shot?.mode??mode}:${(shot?.ids??[]).join(',')}:${shot?.reason??''}`;
+}
 function nearCameraTunnel(track,entries){
  const tunnel=track.sectors?.find(s=>s.id==='tunnel');
  return tunnel&&entries.some(e=>e.car.s>=tunnel.start-110&&e.car.s<=tunnel.end+100)?tunnel:null;
@@ -1113,6 +1185,7 @@ function tunnelFrame(view,track,entries,aspect,obstacles,forcePrimary=false,pres
  return result(chosen,selected,saved);
 }
 export function broadcastCamera(track,entries,shot={},aspect=16/9,obstacles=[]){
+ if(shot.scenic||shot.mode==='finish')return mountedCamera(track,entries,shot,aspect,obstacles);
  const selected=(shot.ids??[]).map(id=>entries.find(e=>e.id===id)).filter(Boolean);
  if(!selected.length&&entries[0])selected.push(entries[0]);
  if(!selected.length)throw Error('Broadcast camera needs a racer');
@@ -1349,6 +1422,16 @@ export class CameraRig {
  constructor(){this.reset();}
  reset(){this.view=null;this.key=null;this.corridorKey=null;this.corridorPreset=null;this.tunnelPrimaryKey=null;this.tunnelPresetKey=null;this.tunnelPreset=null;this.positions=new Map();this.anchor=null;this.anchorVelocity=[0,0,0];this.aim=[0,0,0];this.aimVelocity=[0,0,0];this.azimuth=0;this.elevation=0;this.radius=1;this.fov=1;this.velocity={azimuth:0,elevation:0,radius:0,fov:0};this.cut=true;}
  update(desired,track,entries,dt,aspect=16/9,{key=desired.mode??'chase',analytic=false,obstacles=[]}={}){
+  if(desired.mounted){
+   this.cut=!this.view?.mounted||this.key!==key;
+   if(this.cut||analytic){this.fov=desired.fov;this.velocity.fov=0;}
+   else [this.fov,this.velocity.fov]=dampCamera(this.fov,this.velocity.fov,desired.fov,5,clamp(dt,0,.25),.32);
+   // A tripod does not inherit a racer's translation. Badge changes may alter
+   // neither its mount nor its aim, and an off-screen car cannot move the rig.
+   this.key=key;this.positions=new Map();this.anchor=null;this.corridorKey=null;this.corridorPreset=null;this.tunnelPrimaryKey=null;this.tunnelPresetKey=null;this.tunnelPreset=null;
+   this.view=projectView({...desired,eye:desired.eye.slice(),target:desired.target.slice(),fov:this.fov,cameraCut:this.cut,cutReason:this.cut?'scene-change':undefined,transitioning:Math.abs(this.fov-desired.fov)>.004},aspect);
+   if(Math.abs(this.fov-desired.fov)>1e-8)this.view=sceneVisibility(this.view,entries,obstacles);return this.view;
+  }
   const requestedIds=desired.ids?.length?desired.ids:[entries[0]?.id],requested=requestedIds.map(id=>entries.find(e=>e.id===id)).filter(Boolean);
   if(!requested.length)return desired;
   const tunnel=nearCameraTunnel(track,requested);
@@ -1367,7 +1450,7 @@ export class CameraRig {
   const common=selected.filter(e=>this.positions.has(e.id)),motion=common.length?common.reduce((v,e)=>add(v,sub(positions.get(e.id),this.positions.get(e.id))),[0,0,0]).map(v=>v/common.length):[0,0,0];
   const offset=sub(desired.eye,center),radius=Math.max(.25,Math.hypot(...offset)),azimuth=Math.atan2(offset[0],offset[2]),elevation=Math.asin(clamp(offset[1]/radius,-1,1));
   const aim=sub(desired.target,center),teleport=this.anchor&&Math.hypot(...sub(center,add(this.anchor,motion)))>110&&!common.length;
-  this.cut=!this.view||teleport;
+  this.cut=!this.view||!!this.view.mounted||teleport;
   if(this.cut||analytic){
    this.anchor=center;this.anchorVelocity=[0,0,0];this.azimuth=azimuth;this.elevation=elevation;this.radius=radius;this.fov=desired.fov;this.aim=aim;this.aimVelocity=[0,0,0];this.velocity={azimuth:0,elevation:0,radius:0,fov:0};
   }else{
@@ -1452,6 +1535,10 @@ export class Renderer {
   const gl=this.gl;for(const mesh of this.world){gl.deleteBuffer(mesh.buf);gl.deleteVertexArray(mesh.vao);}
   const city=buildCity(this.track,this.quality);this.cameraOccluders=city.cameraOccluders;
   this.world=splitWorld(city).map(chunk=>({...upload(gl,chunk),center:chunk.center,half:chunk.half}));
+  // Solve fixed sightlines with the world load, not on the first racing frame
+  // at each feature. The renderer then uses only its cached mount and lens.
+  const aspect=(this.canvas.width||1920)/(this.canvas.height||1080);
+  for(const anchor of this.track.cameras??[])if(anchor.kind!=='finish')sceneMount(this.track,anchor,scenicCameraPlan(this.track,anchor),aspect,this.cameraOccluders);
   this.worldStats={chunks:this.world.length,totalTriangles:this.world.reduce((n,c)=>n+c.count/3,0),visibleChunks:0,visibleTriangles:0,quality:this.quality,roadsideFixtures:city.roadsideFixtures.length};
  }
  setTrack(track){this.track=track;this.rebuildWorld();this.reset();}
@@ -1471,8 +1558,8 @@ export class Renderer {
   gl.useProgram(this.blur);gl.uniform1i(this.blurU.uTex,0);gl.bindFramebuffer(gl.FRAMEBUFFER,b.fbo);gl.bindTexture(gl.TEXTURE_2D,a.tex);gl.uniform2f(this.blurU.uStep,1.35/a.w,0);gl.drawArrays(gl.TRIANGLES,0,3);gl.bindFramebuffer(gl.FRAMEBUFFER,a.fbo);gl.bindTexture(gl.TEXTURE_2D,b.tex);gl.uniform2f(this.blurU.uStep,0,1.35/a.h);gl.drawArrays(gl.TRIANGLES,0,3);}
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,scene.w,scene.h);gl.useProgram(this.composite);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,scene.tex);gl.uniform1i(this.compU.uScene,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,a.tex);gl.uniform1i(this.compU.uGlow,1);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,scene.db);gl.uniform1i(this.compU.uDepth,2);
   const inv=inverseMatrix(view.vp),last=this.history,delta=last?Math.hypot(...sub(view.eye,last.eye)):Infinity;
-  const valid=!!(active&&effects&&this.quality!=='low'&&inv&&last&&last.mode===mode&&!this.camera.cut&&delta<12&&car.time>last.time&&dt>0);
-  const strength=valid?this.camera.speedFx:0,boost=active&&effects?this.camera.boostFx:0,shutter=valid?clamp((1/38)/Math.max(dt,1/240),.34,3.2):0;
+  const valid=!!(!view.mounted&&active&&effects&&this.quality!=='low'&&inv&&last&&last.mode===mode&&!this.camera.cut&&delta<12&&car.time>last.time&&dt>0);
+  const strength=valid?this.camera.speedFx:0,boost=!view.mounted&&active&&effects?this.camera.boostFx:0,shutter=valid?clamp((1/38)/Math.max(dt,1/240),.34,3.2):0;
   gl.uniformMatrix4fv(this.compU.uInvVP,false,inv||I());gl.uniformMatrix4fv(this.compU.uPrevVP,false,valid?last.vp:view.vp);
   gl.uniform1f(this.compU.uBloom,QUALITY[this.quality].bloom?1:0);gl.uniform1f(this.compU.uDay,day);gl.uniform1i(this.compU.uSamples,this.quality==='high'?7:5);gl.uniform1f(this.compU.uHistory,valid?1:0);gl.uniform1f(this.compU.uShutter,shutter);gl.uniform1f(this.compU.uMotion,strength);gl.uniform1f(this.compU.uBoost,boost);gl.drawArrays(gl.TRIANGLES,0,3);
   this.history=active&&effects?{vp:view.vp,eye:view.eye.slice(),mode,time:car.time}:null;this.motionStats={active:valid&&strength>.005,history:valid,strength,boost,shutter,fov:view.fov*180/Math.PI};
@@ -1550,7 +1637,7 @@ export class Renderer {
   const roster=entries??[{id:0,car,status:'active',tint:[0,0,0],number:11,style:'balanced'}];
   const broadcast=['pair','junction','finish','trackside'].includes(shot?.mode??mode)&&introTime===null;
   const effectiveShot=shot??{mode,ids:[roster.find(e=>e.car===car)?.id??0]};
-  const modeKey=broadcast?(effectiveShot.mode+':'+(effectiveShot.ids??[]).join(',')+':'+(effectiveShot.reason??'')):(mode+':'+(effectiveShot.ids??[roster.find(e=>e.car===car)?.id??0]).join(','));
+  const modeKey=cameraShotKey(effectiveShot,mode);
   if(this.shotKey!==modeKey){this.shotKey=modeKey;this.shotAnchor=broadcast?selectBroadcastAnchor(this.track,roster,effectiveShot):null;this.shotClearCorridor=false;this.shotAvoidancePreset=null;this.shotFixedCameraOffset=null;this.history=null;}
   const baseMode=['chase','hood','side','orbit','crane'].includes(mode)?mode:'chase';
   const follow=frameCamera({...this.camera.update(car,this.track,dt,baseMode,w/h),mode:baseMode,ids:effectiveShot.ids??[roster.find(e=>e.car===car)?.id??0]},roster,w/h);
@@ -1569,7 +1656,7 @@ export class Renderer {
   }
   let gpuQuery=null;if(this.timerExt&&this.gpuQueries.length<6){gpuQuery=gl.createQuery();gl.beginQuery(this.timerExt.TIME_ELAPSED_EXT,gpuQuery);}
   if(!this.targets||this.targets.scene.w!==w||this.targets.scene.h!==h)this.resize(w,h);
-  const env=this.track.environment??{},day=env.theme&&env.theme!=='neon'?1:0,exposure=tunnelExposure(this.track,car.s);
+  const env=this.track.environment??{},day=env.theme&&env.theme!=='neon'?1:0,exposure=tunnelExposure(this.track,view.mounted?view.sceneStation:car.s);
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.targets.scene.fbo);gl.viewport(0,0,w,h);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.disable(gl.DEPTH_TEST);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.useProgram(this.sky);gl.uniform2f(this.su,w,h);gl.uniform1f(this.skyU.uDay,day);
   gl.uniform3fv(this.skyU.uSkyTop,env.sky??[.012,.025,.07]);gl.uniform3fv(this.skyU.uSkyHorizon,day?env.fog??[.72,.84,.88]:[.15,.17,.25]);

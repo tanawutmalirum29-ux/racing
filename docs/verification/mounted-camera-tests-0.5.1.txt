@@ -1,0 +1,34 @@
+✔ ten-second opening is one continuous grid location and matches chase before GO (615.627165ms)
+✔ low-to-high camera moves are damped, frame-rate stable and never pass through the car (76.390869ms)
+✔ tracking compensates real translation immediately at 220km/h without camera lag (21.626717ms)
+✔ selected crane rises smoothly and actual opening-to-race handoff keeps the same racer (453.101673ms)
+✔ pair boom lowers before Metro roof instead of snapping down at its portal (154.231687ms)
+✔ first director handoffs keep both named cars visible and avoid safety-cut chatter (3862.758036ms)
+✔ manual side-to-crane transition holds the same visible pair without a mode cut (766.837805ms)
+✔ CI101 grid reveal clears the real gantry and traffic bodies through a continuous horizon (1085.611725ms)
+✔ actual CI101 trackside lamp crossing is detected across the fascia and corrected (851.432444ms)
+✔ neon-rush: fixed scenic mounts hold through badge changes and show all eight actual finish crossings (12979.405063ms)
+✔ saltline-speedway: fixed scenic mounts hold through badge changes and show all eight actual finish crossings (1364.86332ms)
+✔ terrace-switchback: fixed scenic mounts hold through badge changes and show all eight actual finish crossings (1581.521005ms)
+✔ manual finish lock preserves the place while selected identities and reasons change (679.940631ms)
+✔ mount solutions do not depend on selected HUD car, render cadence or caller iteration order (842.385887ms)
+✔ each course has finite road, landmark and junction geometry on Low (3046.256995ms)
+✔ quality tiers reduce rendering work while retaining the same driver meshes (2260.571864ms)
+✔ broadcast pair, fork and finish shots fit both cars on all three courses and both aspect ratios (24.502686ms)
+✔ body dives toward the nose under braking and tunnel exposure changes continuously (11.723426ms)
+✔ roof numbers sit above the curved canopy rather than disappearing inside it (211.875869ms)
+✔ both exterior door badges read 55 rather than its mirrored 22 shape (4.104879ms)
+✔ recorded Sky Link approach is visible through city geometry and finish run-in keeps its pair legible (3092.266898ms)
+✔ Metro walls, roof, portals and beams participate in actual camera visibility at every quality (2432.575148ms)
+✔ actual close MINT/PHANTOM battle stays framed in moving modes; fixed finish honestly reports racers still in Metro (9169.485394ms)
+✔ all eight actual racers clear both Metro portals in every selectable mode at 15Hz rendering (9334.698926ms)
+✔ distant locked rivals get a stable legal primary composition without changing selected identities (3429.885313ms)
+✔ uneven render frames and real event-driven director choices preserve camera safety and race state (2805.820104ms)
+ℹ tests 26
+ℹ suites 0
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 33507.379096

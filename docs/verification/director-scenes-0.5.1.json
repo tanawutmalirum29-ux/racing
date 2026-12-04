@@ -1,0 +1,1562 @@
+{
+  "schema": "nitro-fury.director-scenes.v1",
+  "sourceClip": {
+    "file": "simverse-1796362303462.mp4",
+    "sha256": "db26cd328b5aa45d5cc41e3d3757062d9d002189dfbdbaf2b8c919ed703967fb",
+    "firstCrossing": 71.125,
+    "lastCrossing": 76.875
+  },
+  "note": "Deterministic real-race director schedule, not a raster/visibility or physical-device performance assertion.",
+  "runs": [
+    {
+      "trackId": "neon-rush",
+      "seed": 3,
+      "count": 8,
+      "rules": {
+        "laps": 1,
+        "intensity": 1,
+        "drift": true,
+        "boost": true,
+        "technique": "auto"
+      },
+      "mutationChecks": 3,
+      "finishTimes": [
+        {
+          "id": 4,
+          "name": "GOLDEN",
+          "time": 71.12500000000267,
+          "tick": 8535
+        },
+        {
+          "id": 0,
+          "name": "CRIMSON",
+          "time": 72.77500000000398,
+          "tick": 8733
+        },
+        {
+          "id": 2,
+          "name": "VENOM",
+          "time": 73.78333333333812,
+          "tick": 8854
+        },
+        {
+          "id": 7,
+          "name": "MINT",
+          "time": 75.03333333333912,
+          "tick": 9004
+        },
+        {
+          "id": 3,
+          "name": "PHANTOM",
+          "time": 75.60000000000623,
+          "tick": 9072
+        },
+        {
+          "id": 6,
+          "name": "EMBER",
+          "time": 76.35000000000683,
+          "tick": 9162
+        },
+        {
+          "id": 1,
+          "name": "COBALT",
+          "time": 76.66666666667375,
+          "tick": 9200
+        },
+        {
+          "id": 5,
+          "name": "FROST",
+          "time": 76.87500000000725,
+          "tick": 9225
+        }
+      ],
+      "traces": [
+        {
+          "rate": "60Hz",
+          "cameras": [
+            "launch-grid",
+            "ramp-pads",
+            "sky-choice",
+            "bridge-jump",
+            "hairpin-merge",
+            "cargo-result",
+            "tunnel-duel",
+            "finish-all"
+          ],
+          "finishSceneCount": 1,
+          "finishFrames": 495,
+          "finishSubjects": [
+            4,
+            0,
+            2,
+            7,
+            3,
+            6,
+            1,
+            5
+          ],
+          "spans": [
+            {
+              "id": "neon-rush:opening:7:4",
+              "mode": "chase",
+              "cameraId": "launch-grid",
+              "zoneId": "downtown",
+              "scenic": false,
+              "finishSession": false,
+              "start": 0.016666666666666666,
+              "end": 3.7333333333333227,
+              "subjects": [
+                7,
+                4
+              ]
+            },
+            {
+              "id": "neon-rush:scene:0:ramp-pads",
+              "mode": "trackside",
+              "cameraId": "ramp-pads",
+              "zoneId": "ramp-up",
+              "scenic": true,
+              "finishSession": false,
+              "start": 3.7499999999999893,
+              "end": 7.85000000000018,
+              "sceneRange": {
+                "start": 145,
+                "end": 347
+              },
+              "subjects": [
+                4,
+                7,
+                3,
+                1,
+                2,
+                6,
+                0,
+                5
+              ]
+            },
+            {
+              "id": "neon-rush:action:1",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 7.866666666666847,
+              "end": 12.716666666666585,
+              "subjects": [
+                4,
+                7
+              ]
+            },
+            {
+              "id": "neon-rush:scene:0:sky-choice",
+              "mode": "junction",
+              "cameraId": "sky-choice",
+              "zoneId": "express",
+              "scenic": true,
+              "finishSession": false,
+              "start": 12.73333333333325,
+              "end": 20.733333333332798,
+              "sceneRange": {
+                "start": 552,
+                "end": 759
+              },
+              "subjects": [
+                4,
+                7,
+                0,
+                1,
+                3,
+                2
+              ]
+            },
+            {
+              "id": "neon-rush:action:2",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 20.749999999999464,
+              "end": 26.783333333332454,
+              "subjects": [
+                2,
+                6
+              ]
+            },
+            {
+              "id": "neon-rush:scene:0:bridge-jump",
+              "mode": "trackside",
+              "cameraId": "bridge-jump",
+              "zoneId": "bridge",
+              "scenic": true,
+              "finishSession": false,
+              "start": 26.79999999999912,
+              "end": 35.24999999999864,
+              "sceneRange": {
+                "start": 993,
+                "end": 1240
+              },
+              "subjects": [
+                4,
+                0,
+                7,
+                2,
+                1,
+                5,
+                3,
+                6
+              ]
+            },
+            {
+              "id": "neon-rush:scene:0:hairpin-merge",
+              "mode": "junction",
+              "cameraId": "hairpin-merge",
+              "zoneId": "ramp-down",
+              "scenic": true,
+              "finishSession": false,
+              "start": 35.26666666666531,
+              "end": 44.73333333333144,
+              "sceneRange": {
+                "start": 1376,
+                "end": 1619
+              },
+              "subjects": [
+                4,
+                0,
+                7,
+                2,
+                6,
+                3
+              ]
+            },
+            {
+              "id": "neon-rush:action:3",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 44.7499999999981,
+              "end": 49.74999999999782,
+              "subjects": [
+                6,
+                3
+              ]
+            },
+            {
+              "id": "neon-rush:action:4",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 49.766666666664484,
+              "end": 52.26666666666434,
+              "subjects": [
+                3,
+                6
+              ]
+            },
+            {
+              "id": "neon-rush:scene:0:cargo-result",
+              "mode": "junction",
+              "cameraId": "cargo-result",
+              "zoneId": "city",
+              "scenic": true,
+              "finishSession": false,
+              "start": 52.28333333333101,
+              "end": 61.41666666666382,
+              "sceneRange": {
+                "start": 1934,
+                "end": 2120
+              },
+              "subjects": [
+                4,
+                0,
+                2,
+                7
+              ]
+            },
+            {
+              "id": "neon-rush:scene:0:tunnel-duel",
+              "mode": "trackside",
+              "cameraId": "tunnel-duel",
+              "zoneId": "tunnel",
+              "scenic": true,
+              "finishSession": false,
+              "start": 61.43333333333049,
+              "end": 67.41666666666639,
+              "sceneRange": {
+                "start": 2159,
+                "end": 2335
+              },
+              "subjects": [
+                4,
+                0,
+                2
+              ]
+            },
+            {
+              "id": "neon-rush:action:5",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 67.43333333333307,
+              "end": 68.63333333333402,
+              "subjects": [
+                7,
+                3
+              ]
+            },
+            {
+              "id": "neon-rush:finish:1",
+              "mode": "finish",
+              "cameraId": "finish-all",
+              "zoneId": "city-return",
+              "scenic": true,
+              "finishSession": true,
+              "start": 68.6500000000007,
+              "end": 76.87500000000725,
+              "sceneRange": {
+                "start": 2416.912726880697,
+                "end": 2581.912726880697
+              },
+              "subjects": [
+                4,
+                0,
+                2,
+                7,
+                3,
+                6,
+                1,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "rate": "4Hz",
+          "cameras": [
+            "launch-grid",
+            "ramp-pads",
+            "sky-choice",
+            "bridge-jump",
+            "hairpin-merge",
+            "cargo-result",
+            "tunnel-duel",
+            "finish-all"
+          ],
+          "finishSceneCount": 1,
+          "finishFrames": 34,
+          "finishSubjects": [
+            4,
+            0,
+            2,
+            7,
+            3,
+            6,
+            1,
+            5
+          ],
+          "spans": [
+            {
+              "id": "neon-rush:opening:7:4",
+              "mode": "chase",
+              "cameraId": "launch-grid",
+              "zoneId": "downtown",
+              "scenic": false,
+              "finishSession": false,
+              "start": 0.24999999999999997,
+              "end": 3.4999999999999902,
+              "subjects": [
+                7,
+                4
+              ]
+            },
+            {
+              "id": "neon-rush:scene:0:ramp-pads",
+              "mode": "trackside",
+              "cameraId": "ramp-pads",
+              "zoneId": "ramp-up",
+              "scenic": true,
+              "finishSession": false,
+              "start": 3.7499999999999893,
+              "end": 7.750000000000175,
+              "sceneRange": {
+                "start": 145,
+                "end": 347
+              },
+              "subjects": [
+                4,
+                7,
+                3,
+                1,
+                2,
+                6,
+                0,
+                5
+              ]
+            },
+            {
+              "id": "neon-rush:action:1",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 8.000000000000187,
+              "end": 12.49999999999993,
+              "subjects": [
+                4,
+                7
+              ]
+            },
+            {
+              "id": "neon-rush:scene:0:sky-choice",
+              "mode": "junction",
+              "cameraId": "sky-choice",
+              "zoneId": "express",
+              "scenic": true,
+              "finishSession": false,
+              "start": 12.749999999999917,
+              "end": 20.749999999999464,
+              "sceneRange": {
+                "start": 552,
+                "end": 759
+              },
+              "subjects": [
+                4,
+                7,
+                0,
+                1,
+                3,
+                2
+              ]
+            },
+            {
+              "id": "neon-rush:action:2",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 20.99999999999945,
+              "end": 26.749999999999122,
+              "subjects": [
+                0,
+                7
+              ]
+            },
+            {
+              "id": "neon-rush:scene:0:bridge-jump",
+              "mode": "trackside",
+              "cameraId": "bridge-jump",
+              "zoneId": "bridge",
+              "scenic": true,
+              "finishSession": false,
+              "start": 26.99999999999911,
+              "end": 35.24999999999864,
+              "sceneRange": {
+                "start": 993,
+                "end": 1240
+              },
+              "subjects": [
+                4,
+                0,
+                7,
+                2,
+                1,
+                5
+              ]
+            },
+            {
+              "id": "neon-rush:scene:0:hairpin-merge",
+              "mode": "junction",
+              "cameraId": "hairpin-merge",
+              "zoneId": "ramp-down",
+              "scenic": true,
+              "finishSession": false,
+              "start": 35.49999999999863,
+              "end": 44.49999999999812,
+              "sceneRange": {
+                "start": 1376,
+                "end": 1619
+              },
+              "subjects": [
+                4,
+                0,
+                7,
+                2,
+                6,
+                3
+              ]
+            },
+            {
+              "id": "neon-rush:action:3",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 44.7499999999981,
+              "end": 49.74999999999782,
+              "subjects": [
+                6,
+                3
+              ]
+            },
+            {
+              "id": "neon-rush:action:4",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 49.999999999997804,
+              "end": 52.49999999999766,
+              "subjects": [
+                3,
+                6
+              ]
+            },
+            {
+              "id": "neon-rush:scene:0:cargo-result",
+              "mode": "junction",
+              "cameraId": "cargo-result",
+              "zoneId": "city",
+              "scenic": true,
+              "finishSession": false,
+              "start": 52.74999999999765,
+              "end": 61.249999999997165,
+              "sceneRange": {
+                "start": 1934,
+                "end": 2120
+              },
+              "subjects": [
+                4,
+                0,
+                2,
+                7
+              ]
+            },
+            {
+              "id": "neon-rush:scene:0:tunnel-duel",
+              "mode": "trackside",
+              "cameraId": "tunnel-duel",
+              "zoneId": "tunnel",
+              "scenic": true,
+              "finishSession": false,
+              "start": 61.49999999999715,
+              "end": 67.24999999999959,
+              "sceneRange": {
+                "start": 2159,
+                "end": 2335
+              },
+              "subjects": [
+                4,
+                0,
+                2
+              ]
+            },
+            {
+              "id": "neon-rush:action:5",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 67.49999999999979,
+              "end": 68.50000000000058,
+              "subjects": [
+                7,
+                3
+              ]
+            },
+            {
+              "id": "neon-rush:finish:1",
+              "mode": "finish",
+              "cameraId": "finish-all",
+              "zoneId": "city-return",
+              "scenic": true,
+              "finishSession": true,
+              "start": 68.75000000000078,
+              "end": 76.87500000000725,
+              "sceneRange": {
+                "start": 2416.912726880697,
+                "end": 2581.912726880697
+              },
+              "subjects": [
+                4,
+                0,
+                2,
+                7,
+                3,
+                6,
+                1,
+                5
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trackId": "saltline-speedway",
+      "seed": 3,
+      "count": 8,
+      "rules": {
+        "laps": 1,
+        "intensity": 1,
+        "drift": true,
+        "boost": true,
+        "technique": "auto"
+      },
+      "mutationChecks": 2,
+      "finishTimes": [
+        {
+          "id": 7,
+          "name": "MINT",
+          "time": 55.074999999997516,
+          "tick": 6609
+        },
+        {
+          "id": 4,
+          "name": "GOLDEN",
+          "time": 55.23333333333084,
+          "tick": 6628
+        },
+        {
+          "id": 1,
+          "name": "COBALT",
+          "time": 55.63333333333082,
+          "tick": 6676
+        },
+        {
+          "id": 3,
+          "name": "PHANTOM",
+          "time": 55.66666666666415,
+          "tick": 6680
+        },
+        {
+          "id": 6,
+          "name": "EMBER",
+          "time": 55.82499999999747,
+          "tick": 6699
+        },
+        {
+          "id": 2,
+          "name": "VENOM",
+          "time": 55.9833333333308,
+          "tick": 6718
+        },
+        {
+          "id": 0,
+          "name": "CRIMSON",
+          "time": 56.08333333333079,
+          "tick": 6730
+        },
+        {
+          "id": 5,
+          "name": "FROST",
+          "time": 56.416666666664106,
+          "tick": 6770
+        }
+      ],
+      "traces": [
+        {
+          "rate": "60Hz",
+          "cameras": [
+            "salt-grid",
+            "water-pass",
+            "sweeper-wide",
+            "service-choice",
+            "merge-speed",
+            "salt-finish"
+          ],
+          "finishSceneCount": 1,
+          "finishFrames": 343,
+          "finishSubjects": [
+            7,
+            4,
+            1,
+            3,
+            6,
+            2,
+            0,
+            5
+          ],
+          "spans": [
+            {
+              "id": "saltline-speedway:opening:7:4",
+              "mode": "chase",
+              "cameraId": "salt-grid",
+              "zoneId": "salt-launch",
+              "scenic": false,
+              "finishSession": false,
+              "start": 0.016666666666666666,
+              "end": 2.999999999999992,
+              "subjects": [
+                7,
+                4
+              ]
+            },
+            {
+              "id": "saltline-speedway:action:1",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 3.0166666666666586,
+              "end": 9.00000000000013,
+              "subjects": [
+                0,
+                5
+              ]
+            },
+            {
+              "id": "saltline-speedway:action:2",
+              "mode": "chase",
+              "scenic": false,
+              "finishSession": false,
+              "start": 9.016666666666795,
+              "end": 11.516666666666653,
+              "subjects": [
+                6
+              ]
+            },
+            {
+              "id": "saltline-speedway:scene:0:water-pass",
+              "mode": "trackside",
+              "cameraId": "water-pass",
+              "zoneId": "waterfront",
+              "scenic": true,
+              "finishSession": false,
+              "start": 11.533333333333319,
+              "end": 16.916666666666348,
+              "sceneRange": {
+                "start": 625,
+                "end": 835
+              },
+              "subjects": [
+                7,
+                4,
+                1,
+                3,
+                6,
+                2,
+                0,
+                5
+              ]
+            },
+            {
+              "id": "saltline-speedway:action:3",
+              "mode": "chase",
+              "scenic": false,
+              "finishSession": false,
+              "start": 16.933333333333014,
+              "end": 19.43333333333287,
+              "subjects": [
+                6
+              ]
+            },
+            {
+              "id": "saltline-speedway:scene:0:sweeper-wide",
+              "mode": "trackside",
+              "cameraId": "sweeper-wide",
+              "zoneId": "sweeper",
+              "scenic": true,
+              "finishSession": false,
+              "start": 19.449999999999537,
+              "end": 25.599999999999188,
+              "sceneRange": {
+                "start": 1055,
+                "end": 1265
+              },
+              "subjects": [
+                7,
+                1,
+                4,
+                3,
+                6,
+                2,
+                0,
+                5
+              ]
+            },
+            {
+              "id": "saltline-speedway:scene:0:service-choice",
+              "mode": "junction",
+              "cameraId": "service-choice",
+              "zoneId": "pump-chicane",
+              "scenic": true,
+              "finishSession": false,
+              "start": 25.616666666665854,
+              "end": 35.61666666666529,
+              "sceneRange": {
+                "start": 1330,
+                "end": 1740
+              },
+              "subjects": [
+                7,
+                1
+              ]
+            },
+            {
+              "id": "saltline-speedway:action:4",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 35.633333333331954,
+              "end": 38.13333333333181,
+              "subjects": [
+                2,
+                6
+              ]
+            },
+            {
+              "id": "saltline-speedway:scene:0:merge-speed",
+              "mode": "trackside",
+              "cameraId": "merge-speed",
+              "zoneId": "merge-run",
+              "scenic": true,
+              "finishSession": false,
+              "start": 38.14999999999848,
+              "end": 41.94999999999826,
+              "sceneRange": {
+                "start": 1740,
+                "end": 1905
+              },
+              "subjects": [
+                7,
+                1,
+                4,
+                3,
+                6,
+                2,
+                0,
+                5
+              ]
+            },
+            {
+              "id": "saltline-speedway:action:5",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 41.96666666666493,
+              "end": 46.96666666666464,
+              "subjects": [
+                4,
+                1
+              ]
+            },
+            {
+              "id": "saltline-speedway:action:6",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 46.98333333333131,
+              "end": 50.71666666666443,
+              "subjects": [
+                1,
+                3
+              ]
+            },
+            {
+              "id": "saltline-speedway:finish:1",
+              "mode": "finish",
+              "cameraId": "salt-finish",
+              "zoneId": "salt-finish",
+              "scenic": true,
+              "finishSession": true,
+              "start": 50.733333333331096,
+              "end": 56.416666666664106,
+              "sceneRange": {
+                "start": 2409.9999999999914,
+                "end": 2644.9999999999914
+              },
+              "subjects": [
+                7,
+                4,
+                1,
+                3,
+                6,
+                2,
+                0,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "rate": "4Hz",
+          "cameras": [
+            "salt-grid",
+            "water-pass",
+            "sweeper-wide",
+            "service-choice",
+            "merge-speed",
+            "salt-finish"
+          ],
+          "finishSceneCount": 1,
+          "finishFrames": 24,
+          "finishSubjects": [
+            7,
+            4,
+            1,
+            3,
+            6,
+            2,
+            0,
+            5
+          ],
+          "spans": [
+            {
+              "id": "saltline-speedway:opening:7:4",
+              "mode": "chase",
+              "cameraId": "salt-grid",
+              "zoneId": "salt-launch",
+              "scenic": false,
+              "finishSession": false,
+              "start": 0.24999999999999997,
+              "end": 2.999999999999992,
+              "subjects": [
+                7,
+                4
+              ]
+            },
+            {
+              "id": "saltline-speedway:action:1",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 3.249999999999991,
+              "end": 9.00000000000013,
+              "subjects": [
+                0,
+                5
+              ]
+            },
+            {
+              "id": "saltline-speedway:action:2",
+              "mode": "chase",
+              "scenic": false,
+              "finishSession": false,
+              "start": 9.250000000000115,
+              "end": 11.749999999999973,
+              "subjects": [
+                6
+              ]
+            },
+            {
+              "id": "saltline-speedway:scene:0:water-pass",
+              "mode": "trackside",
+              "cameraId": "water-pass",
+              "zoneId": "waterfront",
+              "scenic": true,
+              "finishSession": false,
+              "start": 11.99999999999996,
+              "end": 16.74999999999969,
+              "sceneRange": {
+                "start": 625,
+                "end": 835
+              },
+              "subjects": [
+                7,
+                1,
+                4,
+                3,
+                2,
+                0,
+                5
+              ]
+            },
+            {
+              "id": "saltline-speedway:action:3",
+              "mode": "chase",
+              "scenic": false,
+              "finishSession": false,
+              "start": 16.999999999999677,
+              "end": 19.499999999999535,
+              "subjects": [
+                6
+              ]
+            },
+            {
+              "id": "saltline-speedway:scene:0:sweeper-wide",
+              "mode": "trackside",
+              "cameraId": "sweeper-wide",
+              "zoneId": "sweeper",
+              "scenic": true,
+              "finishSession": false,
+              "start": 19.74999999999952,
+              "end": 25.499999999999194,
+              "sceneRange": {
+                "start": 1055,
+                "end": 1265
+              },
+              "subjects": [
+                7,
+                1,
+                4,
+                3,
+                6,
+                2,
+                0,
+                5
+              ]
+            },
+            {
+              "id": "saltline-speedway:scene:0:service-choice",
+              "mode": "junction",
+              "cameraId": "service-choice",
+              "zoneId": "pump-chicane",
+              "scenic": true,
+              "finishSession": false,
+              "start": 25.74999999999918,
+              "end": 35.749999999998614,
+              "sceneRange": {
+                "start": 1330,
+                "end": 1740
+              },
+              "subjects": [
+                7,
+                1
+              ]
+            },
+            {
+              "id": "saltline-speedway:action:4",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 35.9999999999986,
+              "end": 38.49999999999846,
+              "subjects": [
+                2,
+                6
+              ]
+            },
+            {
+              "id": "saltline-speedway:scene:0:merge-speed",
+              "mode": "trackside",
+              "cameraId": "merge-speed",
+              "zoneId": "merge-run",
+              "scenic": true,
+              "finishSession": false,
+              "start": 38.749999999998444,
+              "end": 41.74999999999827,
+              "sceneRange": {
+                "start": 1740,
+                "end": 1905
+              },
+              "subjects": [
+                7,
+                1,
+                4,
+                3,
+                6,
+                2,
+                0,
+                5
+              ]
+            },
+            {
+              "id": "saltline-speedway:action:5",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 41.99999999999826,
+              "end": 46.999999999997975,
+              "subjects": [
+                4,
+                1
+              ]
+            },
+            {
+              "id": "saltline-speedway:action:6",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 47.24999999999796,
+              "end": 50.499999999997776,
+              "subjects": [
+                1,
+                3
+              ]
+            },
+            {
+              "id": "saltline-speedway:finish:1",
+              "mode": "finish",
+              "cameraId": "salt-finish",
+              "zoneId": "salt-finish",
+              "scenic": true,
+              "finishSession": true,
+              "start": 50.74999999999776,
+              "end": 56.416666666664106,
+              "sceneRange": {
+                "start": 2409.9999999999914,
+                "end": 2644.9999999999914
+              },
+              "subjects": [
+                7,
+                4,
+                1,
+                3,
+                6,
+                2,
+                0,
+                5
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trackId": "terrace-switchback",
+      "seed": 3,
+      "count": 8,
+      "rules": {
+        "laps": 1,
+        "intensity": 1,
+        "drift": true,
+        "boost": true,
+        "technique": "auto"
+      },
+      "mutationChecks": 2,
+      "finishTimes": [
+        {
+          "id": 4,
+          "name": "GOLDEN",
+          "time": 51.11666666666441,
+          "tick": 6134
+        },
+        {
+          "id": 6,
+          "name": "EMBER",
+          "time": 52.44166666666433,
+          "tick": 6293
+        },
+        {
+          "id": 7,
+          "name": "MINT",
+          "time": 53.72499999999759,
+          "tick": 6447
+        },
+        {
+          "id": 2,
+          "name": "VENOM",
+          "time": 54.03333333333091,
+          "tick": 6484
+        },
+        {
+          "id": 3,
+          "name": "PHANTOM",
+          "time": 54.17499999999757,
+          "tick": 6501
+        },
+        {
+          "id": 1,
+          "name": "COBALT",
+          "time": 54.35833333333089,
+          "tick": 6523
+        },
+        {
+          "id": 0,
+          "name": "CRIMSON",
+          "time": 54.749999999997534,
+          "tick": 6570
+        },
+        {
+          "id": 5,
+          "name": "FROST",
+          "time": 55.34166666666417,
+          "tick": 6641
+        }
+      ],
+      "traces": [
+        {
+          "rate": "60Hz",
+          "cameras": [
+            "ridge-grid",
+            "brake-one",
+            "two-lines",
+            "third-exit",
+            "lookout-wide",
+            "ridge-finish"
+          ],
+          "finishSceneCount": 1,
+          "finishFrames": 462,
+          "finishSubjects": [
+            4,
+            6,
+            7,
+            2,
+            3,
+            1,
+            0,
+            5
+          ],
+          "spans": [
+            {
+              "id": "terrace-switchback:opening:7:4",
+              "mode": "chase",
+              "cameraId": "ridge-grid",
+              "zoneId": "ridge-climb",
+              "scenic": false,
+              "finishSession": false,
+              "start": 0.016666666666666666,
+              "end": 2.999999999999992,
+              "subjects": [
+                7,
+                4
+              ]
+            },
+            {
+              "id": "terrace-switchback:action:1",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 3.0166666666666586,
+              "end": 7.5833333333335,
+              "subjects": [
+                0,
+                5
+              ]
+            },
+            {
+              "id": "terrace-switchback:scene:0:brake-one",
+              "mode": "trackside",
+              "cameraId": "brake-one",
+              "zoneId": "switchback-one",
+              "scenic": true,
+              "finishSession": false,
+              "start": 7.6000000000001675,
+              "end": 16.383333333333045,
+              "sceneRange": {
+                "start": 350,
+                "end": 560
+              },
+              "subjects": [
+                4,
+                7,
+                1,
+                6,
+                3,
+                2,
+                0,
+                5
+              ]
+            },
+            {
+              "id": "terrace-switchback:action:2",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 16.39999999999971,
+              "end": 18.89999999999957,
+              "subjects": [
+                6,
+                3
+              ]
+            },
+            {
+              "id": "terrace-switchback:scene:0:two-lines",
+              "mode": "junction",
+              "cameraId": "two-lines",
+              "zoneId": "switchback-two",
+              "scenic": true,
+              "finishSession": false,
+              "start": 18.916666666666234,
+              "end": 28.74999999999901,
+              "sceneRange": {
+                "start": 745,
+                "end": 1020
+              },
+              "subjects": [
+                4,
+                1,
+                6,
+                2,
+                7,
+                3,
+                0,
+                5
+              ]
+            },
+            {
+              "id": "terrace-switchback:action:3",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 28.766666666665675,
+              "end": 31.266666666665532,
+              "subjects": [
+                1,
+                2
+              ]
+            },
+            {
+              "id": "terrace-switchback:scene:0:third-exit",
+              "mode": "trackside",
+              "cameraId": "third-exit",
+              "zoneId": "switchback-three",
+              "scenic": true,
+              "finishSession": false,
+              "start": 31.283333333332198,
+              "end": 39.28333333333175,
+              "sceneRange": {
+                "start": 1225,
+                "end": 1435
+              },
+              "subjects": [
+                4,
+                6,
+                7,
+                2,
+                1,
+                3,
+                0
+              ]
+            },
+            {
+              "id": "terrace-switchback:action:4",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 39.29999999999841,
+              "end": 41.79999999999827,
+              "subjects": [
+                2,
+                1
+              ]
+            },
+            {
+              "id": "terrace-switchback:scene:0:lookout-wide",
+              "mode": "trackside",
+              "cameraId": "lookout-wide",
+              "zoneId": "lookout",
+              "scenic": true,
+              "finishSession": false,
+              "start": 41.816666666664936,
+              "end": 47.64999999999794,
+              "sceneRange": {
+                "start": 1615,
+                "end": 1825
+              },
+              "subjects": [
+                4,
+                6,
+                7,
+                2,
+                3,
+                1,
+                0,
+                5
+              ]
+            },
+            {
+              "id": "terrace-switchback:finish:1",
+              "mode": "finish",
+              "cameraId": "ridge-finish",
+              "zoneId": "terrace-finish",
+              "scenic": true,
+              "finishSession": true,
+              "start": 47.666666666664604,
+              "end": 55.34166666666417,
+              "sceneRange": {
+                "start": 1980.000000000024,
+                "end": 2145.000000000024
+              },
+              "subjects": [
+                4,
+                6,
+                7,
+                2,
+                3,
+                1,
+                0,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "rate": "4Hz",
+          "cameras": [
+            "ridge-grid",
+            "brake-one",
+            "two-lines",
+            "third-exit",
+            "lookout-wide",
+            "ridge-finish"
+          ],
+          "finishSceneCount": 1,
+          "finishFrames": 32,
+          "finishSubjects": [
+            4,
+            6,
+            7,
+            2,
+            3,
+            1,
+            0,
+            5
+          ],
+          "spans": [
+            {
+              "id": "terrace-switchback:opening:7:4",
+              "mode": "chase",
+              "cameraId": "ridge-grid",
+              "zoneId": "ridge-climb",
+              "scenic": false,
+              "finishSession": false,
+              "start": 0.24999999999999997,
+              "end": 2.999999999999992,
+              "subjects": [
+                7,
+                4
+              ]
+            },
+            {
+              "id": "terrace-switchback:action:1",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 3.249999999999991,
+              "end": 7.5000000000001625,
+              "subjects": [
+                1,
+                3
+              ]
+            },
+            {
+              "id": "terrace-switchback:scene:0:brake-one",
+              "mode": "trackside",
+              "cameraId": "brake-one",
+              "zoneId": "switchback-one",
+              "scenic": true,
+              "finishSession": false,
+              "start": 7.750000000000175,
+              "end": 16.24999999999972,
+              "sceneRange": {
+                "start": 350,
+                "end": 560
+              },
+              "subjects": [
+                4,
+                7,
+                1,
+                6,
+                3,
+                2,
+                0,
+                5
+              ]
+            },
+            {
+              "id": "terrace-switchback:action:2",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 16.499999999999705,
+              "end": 18.999999999999563,
+              "subjects": [
+                6,
+                3
+              ]
+            },
+            {
+              "id": "terrace-switchback:scene:0:two-lines",
+              "mode": "junction",
+              "cameraId": "two-lines",
+              "zoneId": "switchback-two",
+              "scenic": true,
+              "finishSession": false,
+              "start": 19.24999999999955,
+              "end": 28.74999999999901,
+              "sceneRange": {
+                "start": 745,
+                "end": 1020
+              },
+              "subjects": [
+                4,
+                1,
+                6,
+                2,
+                7,
+                3,
+                0,
+                5
+              ]
+            },
+            {
+              "id": "terrace-switchback:action:3",
+              "mode": "pair",
+              "scenic": false,
+              "finishSession": false,
+              "start": 28.999999999998995,
+              "end": 31.499999999998852,
+              "subjects": [
+                1,
+                2
+              ]
+            },
+            {
+              "id": "terrace-switchback:scene:0:third-exit",
+              "mode": "trackside",
+              "cameraId": "third-exit",
+              "zoneId": "switchback-three",
+              "scenic": true,
+              "finishSession": false,
+              "start": 31.74999999999884,
+              "end": 39.74999999999839,
+              "sceneRange": {
+                "start": 1225,
+                "end": 1435
+              },
+              "subjects": [
+                4,
+                6,
+                7,
+                2,
+                1,
+                3,
+                0,
+                5
+              ]
+            },
+            {
+              "id": "terrace-switchback:scene:0:lookout-wide",
+              "mode": "trackside",
+              "cameraId": "lookout-wide",
+              "zoneId": "lookout",
+              "scenic": true,
+              "finishSession": false,
+              "start": 39.99999999999837,
+              "end": 47.49999999999795,
+              "sceneRange": {
+                "start": 1615,
+                "end": 1825
+              },
+              "subjects": [
+                4,
+                6,
+                7,
+                2,
+                3,
+                1,
+                0
+              ]
+            },
+            {
+              "id": "terrace-switchback:finish:1",
+              "mode": "finish",
+              "cameraId": "ridge-finish",
+              "zoneId": "terrace-finish",
+              "scenic": true,
+              "finishSession": true,
+              "start": 47.74999999999793,
+              "end": 55.34166666666417,
+              "sceneRange": {
+                "start": 1980.000000000024,
+                "end": 2145.000000000024
+              },
+              "subjects": [
+                4,
+                6,
+                7,
+                2,
+                3,
+                1,
+                0,
+                5
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

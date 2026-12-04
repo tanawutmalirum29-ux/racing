@@ -33,8 +33,8 @@ test('Metro walls, roof, portals and beams participate in actual camera visibili
  }
 });
 
-test('actual close MINT/PHANTOM battle keeps both bodies visible through entry and exit in every mode',()=>{
- for(const mode of TUNNEL_MODES){const result=traceTunnelCamera(fixture,{mode,ids:[7,3],world});clear(result);held(result);assert.equal(result.declaredOffscreen,0,'a close pair that fits must not be reduced to one car');}
+test('actual close MINT/PHANTOM battle stays framed in moving modes; fixed finish honestly reports racers still in Metro',()=>{
+ for(const mode of TUNNEL_MODES){const result=traceTunnelCamera(fixture,{mode,ids:[7,3],world});clear(result);held(result);if(mode==='finish')assert.ok(result.declaredOffscreen>20,'the fixed finish camera must not teleport to Metro to rescue a badge');else assert.equal(result.declaredOffscreen,0,'a close pair that fits must not be reduced to one car');}
 });
 
 test('all eight actual racers clear both Metro portals in every selectable mode at 15Hz rendering',()=>{

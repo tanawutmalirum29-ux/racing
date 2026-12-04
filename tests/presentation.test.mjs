@@ -107,12 +107,15 @@ test('recorded Sky Link approach is visible through city geometry and finish run
     const nearest=track.nearestRoad(view.eye[0],view.eye[2]);
     assert.ok(Math.abs(nearest.offset)<nearest.width/2-1.1,'finish boom must be inside the lamp-pole line');
    }
-   for(const id of scene.ids){const car=race.entries[id].car;framed(view,car);
+   for(const id of view.visibleIds??scene.ids){const car=race.entries[id].car;framed(view,car);
     if(scene.mode==='finish'){
      const project=(x,y,z)=>{const m=view.vp,w=m[3]*x+m[7]*y+m[11]*z+m[15];return [(m[0]*x+m[4]*y+m[8]*z+m[12])/w,(m[1]*x+m[5]*y+m[9]*z+m[13])/w];};
      const points=[];for(const x of [-1.2,1.2])for(const z of [-2.4,2.4])for(const y of [0,1.45])points.push(project(car.x+x*Math.cos(car.yaw)+z*Math.sin(car.yaw),car.y+y,car.z-x*Math.sin(car.yaw)+z*Math.cos(car.yaw)));
      const width=(Math.max(...points.map(p=>p[0]))-Math.min(...points.map(p=>p[0])))/2;
-     assert.ok(width>.027,`finish protagonist ${id} occupies less than 2.7% of the frame at ${scene.time}: ${width}`);
+     // A fixed line view lets a distant arrival grow into the foreground;
+     // it cannot zoom back toward each tail badge after the winner crosses.
+     if(car.s>track.length-25||race.entries[id].status==='finished')assert.ok(width>.027,`finish protagonist ${id} occupies less than 2.7% of the frame near the line at ${scene.time}: ${width}`);
+     else assert.ok(width>.01,`the approaching car is too small to establish at ${scene.time}: ${width}`);
     }
    }
   }

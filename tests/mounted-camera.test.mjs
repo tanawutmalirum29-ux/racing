@@ -1,0 +1,86 @@
+import test,{after} from 'node:test';
+import assert from 'node:assert/strict';
+import {writeFileSync} from 'node:fs';
+import {Track,DT} from '../game/physics.mjs';
+import {Race} from '../game/race.mjs';
+import {RaceReplay} from '../game/replay.mjs';
+import {StoryDirector,scenicCameraPlan} from '../game/story-director.mjs';
+import {finishRunoutView,FINISH_HOLD_SECONDS} from '../game/finish-runout.mjs';
+import {CameraRig,broadcastCamera,buildCity,cameraShotKey,racersObstructed,tunnelExposure} from '../game/renderer.mjs';
+import {bindSceneSubjects} from '../game/scene-subjects.mjs';
+import {bodyInFrame,tunnelTriangles,tunnelRayHit} from './tunnel-camera-fixture.mjs';
+
+const rules={laps:1,intensity:1,drift:true,boost:true,technique:'auto'},reports=[];
+const delta=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+const widthOnScreen=(view,car)=>{
+ const m=view.vp,values=[];
+ for(const x of [-1.2,1.2])for(const z of [-2.4,2.4]){
+  const X=car.x+x*Math.cos(car.yaw)+z*Math.sin(car.yaw),Y=car.y+.8,Z=car.z-x*Math.sin(car.yaw)+z*Math.cos(car.yaw),w=m[3]*X+m[7]*Y+m[11]*Z+m[15];values.push((m[0]*X+m[4]*Y+m[8]*Z+m[12])/w);
+ }
+ return (Math.max(...values)-Math.min(...values))/2;
+};
+
+for(const trackId of ['neon-rush','saltline-speedway','terrace-switchback'])test(`${trackId}: fixed scenic mounts hold through badge changes and show all eight actual finish crossings`,()=>{
+ const track=new Track(trackId),race=new Race(track).reset(8,3,1),replay=new RaceReplay(track,{rules}).begin(race),director=new StoryDirector(),rig=new CameraRig(),obstacles=buildCity(track,'low').cameraOccluders;
+ const triangles=trackId==='neon-rush'?tunnelTriangles(track):[],scenes=new Map(),crossings=new Set();let firstFinishView=null,lastFinishView=null,finishShot=null,checks=0,minimumCrossingWidth=1;
+ race.start(true);
+ for(let tick=1;!race.done&&tick<180*120;tick++){
+  replay.record(race,race.step(DT,rules));if(tick%2)continue;
+  const presentation=finishRunoutView(race),shot=director.update(presentation,1/60,replay.events.slice(-24),rules);if(!shot.scenic)continue;
+  const before=tick%120===0?JSON.stringify(race.save()):null;
+  const desired=broadcastCamera(track,presentation.entries,shot,16/9,obstacles),view=rig.update(desired,track,presentation.entries,1/60,16/9,{key:cameraShotKey(shot),obstacles});
+  assert.equal(view.mounted,true);assert.equal(view.sceneId,shot.id);assert.deepEqual(view.ids,shot.ids);assert.equal(view.cameraId,shot.cameraId);
+  const item=scenes.get(shot.id)??{cameraId:shot.cameraId,sceneId:shot.id,finishSession:!!shot.finishSession,range:shot.sceneRange,start:race.time,end:race.time,frames:0,empty:0,cuts:0,eye:view.eye,target:view.target,sceneStation:view.sceneStation,visible:0,subjects:new Set(),firstVisibleTime:null,maxEyeDelta:0,maxAimDelta:0,maxFovRate:0,lastFov:view.fov};
+  if(item.frames){item.maxEyeDelta=Math.max(item.maxEyeDelta,delta(view.eye,item.eye));item.maxAimDelta=Math.max(item.maxAimDelta,delta(view.target,item.target));item.maxFovRate=Math.max(item.maxFovRate,Math.abs(view.fov-item.lastFov)*60);assert.equal(view.cameraCut,false,'badge swaps within the same scene must not cut');}
+  item.lastFov=view.fov;item.frames++;item.end=race.time;item.cuts+=Number(view.cameraCut);item.empty+=Number(!view.sceneVisibleIds.length);item.visible+=view.sceneVisibleIds.length;if(view.sceneVisibleIds.length)item.firstVisibleTime??=race.time;
+  assert.ok(view.sceneVisibleIds.length,`${shot.cameraId} at ${race.time}: director entered an empty scene`);
+  const bound=bindSceneSubjects(presentation.entries,shot,view);assert.ok(bound.shot.ids.length,'real scene has an on-screen HUD subject');
+  for(const id of bound.shot.ids){
+   item.subjects.add(id);const e=presentation.entries.find(e=>e.id===id);assert.ok(bodyInFrame(view,e.car,.98),'complete HUD body must be inside the actual projection');assert.equal(racersObstructed(view.eye,[e],obstacles),false,'named car must not be behind a solid fixture');
+   if(triangles.length)assert.equal(tunnelRayHit(view.eye,[e.car.x,e.car.y+.9,e.car.z],triangles),null,'independent tunnel roof/wall oracle');
+  }
+  assert.equal(tunnelExposure(track,view.sceneStation),tunnelExposure(track,item.sceneStation),'exposure belongs to the fixed scene');
+  scenes.set(shot.id,item);
+  if(shot.finishSession){
+   firstFinishView??=view;lastFinishView=view;finishShot=shot;
+   assert.deepEqual(view.eye,firstFinishView.eye);assert.deepEqual(view.target,firstFinishView.target);
+   for(const e of presentation.entries){const lineDistance=e.status==='finished'?e.car.s:track.length-e.car.s;if(lineDistance<5&&lineDistance>=0){assert.ok(view.sceneVisibleIds.includes(e.id),`${trackId}: ${e.name} crossing is obscured or clipped`);crossings.add(e.id);minimumCrossingWidth=Math.min(minimumCrossingWidth,widthOnScreen(view,e.car));}}
+  }
+  if(before){assert.equal(JSON.stringify(race.save()),before,'scene/visibility evaluation must not mutate the scored race');checks++;}
+ }
+ assert.equal(race.done,true);assert.equal(crossings.size,8);assert.ok(minimumCrossingWidth>.027,'finish bodies must occupy at least 2.7% of the 1920-wide master at the line');
+ const expected=track.cameras.filter(c=>c.sectorId!==track.sectors[0].id).map(c=>c.id).sort();assert.deepEqual([...scenes.values()].map(s=>s.cameraId).sort(),expected);
+ for(const s of scenes.values()){assert.equal(s.maxEyeDelta,0);assert.equal(s.maxAimDelta,0);assert.equal(s.cuts,1);assert.ok(s.maxFovRate<=.320001);}
+ assert.ok([...scenes.values()].some(s=>s.subjects.size>2),'at least one mount receives more than two racers without being reselected');
+ assert.equal([...scenes.values()].filter(s=>s.finishSession).length,1);
+ const before=JSON.stringify(race.save());
+ for(const postFinishSeconds of [0,.5,1.2,FINISH_HOLD_SECONDS]){
+  const presentation=finishRunoutView(race,{postFinishSeconds}),shot=director.update(presentation,.1,[],rules),desired=broadcastCamera(track,presentation.entries,shot,16/9,obstacles),view=rig.update(desired,track,presentation.entries,.1,16/9,{key:cameraShotKey(shot),obstacles});
+  assert.equal(shot.id,finishShot.id);assert.deepEqual(view.eye,lastFinishView.eye);assert.deepEqual(view.target,lastFinishView.target);assert.equal(view.cameraCut,false);
+ }
+ assert.equal(JSON.stringify(race.save()),before);assert.ok(checks>20);
+ reports.push({trackId,seed:3,count:8,rules,renderCadence:'60 Hz derived from 120 Hz fixed physics',finishTimes:race.rank().map(e=>({id:e.id,name:e.name,time:e.finishTime,tick:Math.round(e.finishTime/DT)})),crossings:[...crossings],minimumCrossingWidth,mutationChecks:checks,scenes:[...scenes.values()].map(({lastFov,subjects,...s})=>({...s,subjects:[...subjects]}))});
+});
+
+test('manual finish lock preserves the place while selected identities and reasons change',()=>{
+ const track=new Track(),race=new Race(track).reset(8,3,1),obstacles=buildCity(track,'low').cameraOccluders,rig=new CameraRig(),anchor=track.cameras.find(c=>c.kind==='finish');let original=null;
+ for(const ids of [[7,4],[0,5],[3,1],[7]]){
+  const shot={id:`locked:finish:${ids.join(':')}`,mode:'finish',cameraId:anchor.id,ids,reason:ids.join(' / '),locked:true},desired=broadcastCamera(track,race.entries,shot,16/9,obstacles),view=rig.update(desired,track,race.entries,1/60,16/9,{key:cameraShotKey(shot),obstacles});
+  assert.equal(view.mounted,true);assert.deepEqual(view.ids,ids);assert.deepEqual(view.offscreenIds,ids.filter(id=>!view.sceneVisibleIds.includes(id)));
+  if(original){assert.equal(view.cameraCut,false);assert.deepEqual(view.eye,original.eye);assert.deepEqual(view.target,original.target);assert.equal(view.sceneId,original.sceneId);}original=view;
+ }
+ const shot={mode:'finish',ids:[7,4],locked:true},view=broadcastCamera(track,race.entries,shot,16/9,obstacles),bound=bindSceneSubjects(race.entries,shot,view,{automatic:false});assert.deepEqual(bound.shot.ids,[7,4],'manual requested identities must not be silently replaced');
+});
+
+test('mount solutions do not depend on selected HUD car, render cadence or caller iteration order',()=>{
+ const track=new Track(),race=new Race(track).reset(8,3,1),obstacles=buildCity(track,'low').cameraOccluders;
+ for(const anchor of track.cameras){
+  const shot={scenic:true,id:`test:${anchor.id}`,mode:anchor.kind==='finish'?'finish':'trackside',cameraId:anchor.id,sceneRange:scenicCameraPlan(track,anchor),ids:[0]},a=broadcastCamera(track,race.entries,shot,16/9,obstacles),b=broadcastCamera(track,[...race.entries].reverse(),{...shot,ids:[7,3]},16/9,obstacles);
+  assert.deepEqual(a.eye,b.eye);assert.deepEqual(a.target,b.target);assert.equal(a.fov,b.fov);assert.equal(a.sceneStation,b.sceneStation);
+  for(const dt of [1/60,.25,1/15]){const rig=new CameraRig();for(let i=0;i<4;i++){const v=rig.update(i%2?a:b,track,race.entries,dt,16/9,{key:shot.id,obstacles});assert.deepEqual(v.eye,a.eye);assert.deepEqual(v.target,a.target);assert.equal(v.cameraCut,i===0);}}
+ }
+});
+
+after(()=>{
+ if(process.env.NITRO_MOUNTED_REPORT)writeFileSync(process.env.NITRO_MOUNTED_REPORT,JSON.stringify({schema:'nitro-fury.mounted-camera.v1',sourceClip:{sha256:'db26cd328b5aa45d5cc41e3d3757062d9d002189dfbdbaf2b8c919ed703967fb',videoSeconds:[78,80,82,83,84,87]},scope:'Actual seeded races and projected geometry, not GPU pixels or physical-device FPS. The opening remains its separate ten-second continuous camera.',runs:reports},null,2));
+});
