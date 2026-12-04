@@ -1,0 +1,54 @@
+{
+  "gameVersion": "0.4.0",
+  "finishRunoutVersion": "shared-physics-1",
+  "sourceFixture": {
+    "workflowRun": 47242831405,
+    "runtimeCommit": "23bed9cc0a6948579eb53c7f8a29ad03ff40231e",
+    "file": "live-seed3-save.json",
+    "sha256": "23384702b6190256718f95117737b07712f0e90397935becebcd45d8e8afa2e9"
+  },
+  "physicsContentSha256": "8ff2d0a3b8138a3d68e48503cb11df827ede77d18f39a2d4d16c6cba1aedfd64",
+  "seed": 3,
+  "raceTime": 84.6000000000134,
+  "competitiveStateBeforeSha256": "31778e9dc0c4635a032acbaf85e839db2be72ba68d62cdfb38e4ee0e87ac3123",
+  "competitiveStateAfterSha256": "31778e9dc0c4635a032acbaf85e839db2be72ba68d62cdfb38e4ee0e87ac3123",
+  "competitiveStateUnchanged": true,
+  "originalSeparationMetres": 0.2703817576777028,
+  "runoutSeparationMetres": 5.168453951404379,
+  "finishOrder": [
+    {
+      "name": "VENOM",
+      "finishTime": 76.15000000000667,
+      "runoutSeconds": 8.45
+    },
+    {
+      "name": "PHANTOM",
+      "finishTime": 78.30833333334172,
+      "runoutSeconds": 6.291666666666667
+    },
+    {
+      "name": "FROST",
+      "finishTime": 81.95000000001129,
+      "runoutSeconds": 2.65
+    },
+    {
+      "name": "COBALT",
+      "finishTime": 83.83333333334612,
+      "runoutSeconds": 0.7666666666666666
+    },
+    {
+      "name": "GOLDEN",
+      "finishTime": 84.49166666667998,
+      "runoutSeconds": 0.10833333333333334
+    },
+    {
+      "name": "CRIMSON",
+      "finishTime": 84.6000000000134,
+      "runoutSeconds": 0
+    }
+  ],
+  "limitations": [
+    "CPU replay-state validation; rendered runout picture and recorded files require the next browser acceptance run.",
+    "Post-finish views never feed active racing traffic, collisions, score or event detection."
+  ]
+}

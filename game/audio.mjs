@@ -182,7 +182,7 @@ export class RaceAudio {
       holdParam(this.ambientGain.gain,now);silenceParam(this.vehicleGain.gain,now);
     }
     this.fleetActive=true;this.driving=false;
-    const cars=entries.filter(e=>e.status==='active'||e.status==='ghost');
+    const cars=entries.filter(e=>e.status==='active'||e.status==='ghost'||e.finishRunout===true);
     const spatial=cars.map(e=>audioSpatial(e.car,this.listenerView,e.id===focusId));
     const normalization=normalizeAudioFleet(spatial);this.spatialFleet.clear();
     const present=new Set();

@@ -4,6 +4,7 @@ import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {cpus,totalmem,platform,release} from 'node:os';
 import {checkPresentation} from './browser-presentation.mjs';
 import {timeText} from '../game/broadcast.mjs';
+import {clockSamplesMatch} from './clock-comparison.mjs';
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const page=await browser.newPage({viewport:{width:1600,height:1000},acceptDownloads:true});
 const errors=[],report={environment:{os:platform()+' '+release(),cpu:cpus()[0]?.model,logicalCPUs:cpus().length,memoryGB:totalmem()/1024**3,node:process.version,renderer:'SwiftShader software WebGL 2, not a physical mobile GPU'},checks:[],clips:[],playback:[],failedRequests:[]};
@@ -22,25 +23,22 @@ const downloadRecording=async (index,base,{seed,start,end}={})=>{
  const promise=page.waitForEvent('download');await page.locator('#downloads .video-download').nth(index).click();const download=await promise,name=base+'.webm';await download.saveAs('artifacts/'+name);
  const mapPromise=page.waitForEvent('download');await page.locator('#downloads .recording-map-download').nth(index).click();const mapDownload=await mapPromise,mapName=base+'-recording-map.json',mapPath='artifacts/'+mapName;await mapDownload.saveAs(mapPath);
  const mapping=JSON.parse(readFileSync(mapPath,'utf8'));
- const rawProof=await page.evaluate(async label=>{
+ const rawProof=await page.evaluate(async ({label,expectedTime})=>{
   const png=window.RacingDiagnostics.getCaptureFrame(label);if(!png)return null;
   const image=new Image();image.src=png;await image.decode();const output=document.createElement('canvas');output.width=image.width;output.height=image.height;const context=output.getContext('2d');context.drawImage(image,0,0);
-  let clockGlyphDice=null,expectedClockPixels=null;
-  {
-   const landscape=image.width===1920,source=document.querySelector(landscape?'#game':'#portrait-output').getContext('2d');
-   let x=1655,y=65,w=230,h=46;
-   if(!landscape){const settings=window.__registered.snapshot.save().settings;source.save();source.font='700 26px system-ui,sans-serif';x=Math.floor(64+source.measureText(`RACE ${settings.raceNumber}  ·  LAP 1 / ${settings.laps}  ·  `).width)-2;w=Math.ceil(source.measureText('00:00.000').width)+4;source.restore();y=185;h=42;}
-   const a=source.getImageData(x,y,w,h).data,b=context.getImageData(x,y,w,h).data;
-   let expected=0,actual=0,intersection=0;const white=(pixels,i)=>Math.min(pixels[i],pixels[i+1],pixels[i+2])>(landscape?190:145)&&Math.max(pixels[i],pixels[i+1],pixels[i+2])-Math.min(pixels[i],pixels[i+1],pixels[i+2])<(landscape?35:65);
-   for(let i=0;i<a.length;i+=4){const x=white(a,i),y=white(b,i);expected+=x;actual+=y;intersection+=x&&y;}expectedClockPixels=expected;clockGlyphDice=2*intersection/Math.max(1,expected+actual);
-  }
-  return {png,clockGlyphDice,expectedClockPixels};
- },base.endsWith('landscape')?'master-1920x1080':'portrait-1080x1920');
+  const {compareClockSamples,clockSampleRegion}=await import('/tests/clock-comparison.mjs'),{timeText}=await import('/game/broadcast.mjs');
+  const landscape=image.width===1920,source=document.querySelector(landscape?'#game':'#portrait-output').getContext('2d'),state=window.RacingDiagnostics.getState(),settings=window.__registered.snapshot.save().settings,text=timeText(state.race.time);
+  const region=clockSampleRegion(source,{landscape,raceNumber:settings.raceNumber,laps:settings.laps,lap:Math.min(settings.laps,state.car.lap+1),text}),{x,y,width,height}=region;
+  const clock=compareClockSamples(source.getImageData(x,y,width,height).data,context.getImageData(x,y,width,height).data,width,height,text,{landscape});
+  return {png,clockGlyphDice:clock.legacyDice,expectedClockPixels:clock.expectedClockPixels,expectedClock:timeText(expectedTime),expectedRaceTime:expectedTime,sourceRaceTime:state.race.time,region,clock};
+ },{label:base.endsWith('landscape')?'master-1920x1080':'portrait-1080x1920',expectedTime:end});
  const rawFile=base+'-captured-track-frame.png';if(rawProof)writeFileSync('artifacts/'+rawFile,Buffer.from(rawProof.png.split(',')[1],'base64'));
  const {png:rawPng,...rawResult}=rawProof??{};(report.captureDiagnostics??=[]).push({file:name,rawFrame:rawProof?{file:rawFile,...rawResult}:null,captureFlush:mapping.captureFlush});
  assert.equal(mapping.schema,'nitro-fury.recording-map.v1');assert.equal(mapping.seed,seed);assert.equal(mapping.frames[0].mediaTime,0);assert.ok(mapping.frames.length>2);assert.ok(mapping.mediaDuration>0);
  assert.equal(mapping.captureFlush?.confirmed,true,'the captured video track must acknowledge the final painted frame');assert.equal(mapping.captureFlush.rounds,1);assert.equal(mapping.captureFlush.pixelProof?.matched,true);assert.ok(mapping.captureFlush.pacedFrames>0);assert.ok(Math.abs(mapping.captureFlush.finalRaceTime-end)<=1/120+.001);
- assert.ok(rawProof,'the final captured track must retain its observed raw pixels');if(rawProof.clockGlyphDice!==null){assert.ok(rawProof.expectedClockPixels>200);assert.ok(rawProof.clockGlyphDice>(base.endsWith('landscape')?.97:.95),'the raw captured video clock must match the frozen race frame: '+rawProof.clockGlyphDice);}
+ assert.ok(rawProof,'the final captured track must retain its observed raw pixels');assert.ok(rawProof.expectedClockPixels>200);
+ assert.ok(clockSamplesMatch(rawProof.clock,.97),`every raw clock glyph must match ${rawProof.expectedClock}: global ${rawProof.clock.globalAgreement}, worst glyph ${rawProof.clock.minimumGlyphAgreement}`);
+ assert.ok(Math.abs(rawProof.sourceRaceTime-end)<=1/120+.001);
  assert.ok(Math.abs(mapping.frames[0].raceTime-start)<=1/120+.001);assert.ok(mapping.frames.at(-1).raceTime>=end-1/120-.001);
  for(let frame=1;frame<mapping.frames.length;frame++){assert.ok(mapping.frames[frame].mediaTime>mapping.frames[frame-1].mediaTime);assert.ok(mapping.frames[frame].raceTime>=mapping.frames[frame-1].raceTime);}
  mapping.sourceFile=mapping.file;mapping.file=name;writeFileSync(mapPath,JSON.stringify(mapping,null,2));
@@ -57,24 +55,18 @@ const downloadRecording=async (index,base,{seed,start,end}={})=>{
   }),target);
   assert.ok(result.ready>=2);assert.equal(result.error,null);assert.ok(Math.abs(result.time-target)<.1);seeks.push({target,...result});
  }
- const proof=await video.evaluate(async v=>{
+ const proof=await video.evaluate(async (v,expectedTime)=>{
   await new Promise(requestAnimationFrame);
   const output=document.createElement('canvas');output.width=v.videoWidth;output.height=v.videoHeight;const context=output.getContext('2d');context.drawImage(v,0,0);
-  let clockGlyphDice=null,expectedClockPixels=null;
-  {
-   const landscape=v.videoWidth===1920,source=document.querySelector(landscape?'#game':'#portrait-output').getContext('2d');
-   let x=1655,y=65,w=230,h=46;
-   if(!landscape){const settings=window.__registered.snapshot.save().settings;source.save();source.font='700 26px system-ui,sans-serif';x=Math.floor(64+source.measureText(`RACE ${settings.raceNumber}  ·  LAP 1 / ${settings.laps}  ·  `).width)-2;w=Math.ceil(source.measureText('00:00.000').width)+4;source.restore();y=185;h=42;}
-   const a=source.getImageData(x,y,w,h).data,b=context.getImageData(x,y,w,h).data;
-   let expected=0,actual=0,intersection=0;const white=(pixels,i)=>Math.min(pixels[i],pixels[i+1],pixels[i+2])>(landscape?190:145)&&Math.max(pixels[i],pixels[i+1],pixels[i+2])-Math.min(pixels[i],pixels[i+1],pixels[i+2])<(landscape?35:65);
-   for(let i=0;i<a.length;i+=4){const x=white(a,i),y=white(b,i);expected+=x;actual+=y;intersection+=x&&y;}
-   expectedClockPixels=expected;clockGlyphDice=2*intersection/Math.max(1,expected+actual);
-  }
-  return {png:output.toDataURL('image/png'),clockGlyphDice,expectedClockPixels,raceTime:window.RacingDiagnostics.getState().race.time};
- });
+  const {compareClockSamples,clockSampleRegion}=await import('/tests/clock-comparison.mjs'),{timeText}=await import('/game/broadcast.mjs');
+  const landscape=v.videoWidth===1920,source=document.querySelector(landscape?'#game':'#portrait-output').getContext('2d'),state=window.RacingDiagnostics.getState(),settings=window.__registered.snapshot.save().settings,text=timeText(state.race.time);
+  const region=clockSampleRegion(source,{landscape,raceNumber:settings.raceNumber,laps:settings.laps,lap:Math.min(settings.laps,state.car.lap+1),text}),{x,y,width,height}=region;
+  const clock=compareClockSamples(source.getImageData(x,y,width,height).data,context.getImageData(x,y,width,height).data,width,height,text,{landscape});
+  return {png:output.toDataURL('image/png'),clockGlyphDice:clock.legacyDice,expectedClockPixels:clock.expectedClockPixels,raceTime:state.race.time,expectedClock:timeText(expectedTime),expectedRaceTime:expectedTime,region,clock};
+ },end);
  const lastFrameFile=base+'-last-frame.png';writeFileSync('artifacts/'+lastFrameFile,Buffer.from(proof.png.split(',')[1],'base64'));
  const {png,...frameResult}=proof;report.playback.push({file:name,...decoded,seeks,lastFrame:{file:lastFrameFile,...frameResult}});
- if(proof.clockGlyphDice!==null){assert.ok(proof.expectedClockPixels>200);assert.ok(proof.clockGlyphDice>.92,'the final decoded video clock must match the completed race frame: '+proof.clockGlyphDice);assert.ok(Math.abs(proof.raceTime-end)<=1/120+.001);}
+ assert.ok(proof.expectedClockPixels>200);assert.ok(clockSamplesMatch(proof.clock,.92),`every decoded clock glyph must match ${proof.expectedClock}: global ${proof.clock.globalAgreement}, worst glyph ${proof.clock.minimumGlyphAgreement}`);assert.ok(Math.abs(proof.raceTime-end)<=1/120+.001);
  return [name,mapName];
 };
 mkdirSync('artifacts',{recursive:true});
@@ -108,6 +100,11 @@ try{
  await page.waitForFunction(()=>window.RacingDiagnostics.getState().downloads.length===2,undefined,{timeout:30000});
  const liveFinished=await page.evaluate(()=>window.__registered.snapshot.save()),liveState=await state(),referenceFinished=JSON.parse(readFileSync('artifacts/fixtures/neon-rush-3.json','utf8'));
  for(const expected of referenceFinished.race.entries){const actual=liveState.race.entries.find(e=>e.racerId===expected.racerId);assert.ok(Math.abs(actual.finishTime-expected.finishTime)<=1/120,'live UI finish tick must equal the deterministic reference');}
+ const shownGolden=liveState.presentation.entries.find(e=>e.number===55),shownCrimson=liveState.presentation.entries.find(e=>e.number===11);
+ const finishSeparation=Math.hypot(shownGolden.x-shownCrimson.x,shownGolden.z-shownCrimson.z);
+ assert.ok(shownGolden.finishRunout&&shownCrimson.finishRunout);assert.ok(finishSeparation>4,'finished cars must clear the line rather than pile up in the final picture');
+ report.finishPresentation={version:liveState.presentation.version,separationMetres:finishSeparation,entries:liveState.presentation.entries};
+ check('Finished cars coast beyond the line with shared presentation poses and unchanged finish ticks',{separationMetres:finishSeparation});
  assert.equal(liveState.episode.results,1);writeFileSync('artifacts/live-seed3-save.json',JSON.stringify(liveFinished));
  const replayDownload=page.waitForEvent('download');await page.locator('#replay-export').click();await (await replayDownload).saveAs('artifacts/live-seed3-replay.json');
  const liveFiles=[];

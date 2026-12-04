@@ -69,3 +69,21 @@ test('reset reaches exact zero and inactive frames cannot prolong the silence ra
  }
  assert.equal(audio.fleet.size,8);assert.equal(audio.mixStats.rms,0);
 });
+
+test('post-finish sound follows the same moving view and silences classified cars without a runout pose',()=>{
+ const track=new Track(),parameter=()=>({value:0,setTargetAtTime(value){this.value=value;}}),bus=()=>({gain:parameter()}),filtered=()=>({gain:bus(),filter:{frequency:parameter()}});
+ const makeVoice=id=>({id,engine:bus(),field:bus(),pan:{pan:parameter()},fieldPan:{pan:parameter()},
+  oscillators:[{osc:{frequency:parameter()}},{osc:{frequency:parameter()},gain:bus()}],motor:{frequency:parameter()},
+  tires:filtered(),wind:filtered(),rumble:filtered(),boost:filtered(),scrape:filtered(),echo:bus(),delay:{delayTime:parameter()},shiftUntil:0});
+ const audio=Object.create(RaceAudio.prototype);
+ Object.assign(audio,{ctx:{currentTime:1},fleetActive:true,fleet:new Map([[1,makeVoice(1)]]),spatialFleet:new Map(),ambientGain:bus(),ambientFilter:{frequency:parameter()},
+  buildFleetVoice(id){if(!this.fleet.has(id))this.fleet.set(id,makeVoice(id));return this.fleet.get(id);},measureMix(cars,normalization){this.mixStats={cars,normalization};}});
+ const entry=(id,x,status,finishRunout=false)=>({id,status,finishRunout,car:Object.assign(new Vehicle(track),{x,y:0,z:12,vx:0,vz:30,speed:30,rpm:4000,throttle:0})});
+ const coasting=entry(0,8,'finished',true),classified=entry(1,8,'finished'),racing=entry(2,-8,'active'),listener={eye:[0,2,0],target:[0,1,30],mode:'finish'};
+ audio.updateRace([coasting,classified,racing],true,listener,track,0);
+ assert.equal(audio.mixStats.cars,2);assert.equal(audio.spatialFleet.has(1),false);
+ assert.ok(audio.fleet.get(0).pan.pan.value>.3);assert.ok(audio.fleet.get(2).pan.pan.value<-.3);
+ assert.ok(audio.fleet.get(0).engine.gain.value>0);assert.equal(audio.fleet.get(1).engine.gain.value,0);
+ coasting.car.x=-8;coasting.car.z=28;audio.updateRace([coasting,classified,racing],true,listener,track,0);
+ assert.ok(audio.fleet.get(0).pan.pan.value<0,'a moving presented car must move its audio source too');
+});

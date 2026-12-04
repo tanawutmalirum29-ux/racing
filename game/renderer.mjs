@@ -1164,7 +1164,7 @@ export class Renderer {
   if(effects&&this.skidMesh)this.draw(this.skidMesh);
   const focusIds=new Set(view.ids??[roster.find(e=>e.car===car)?.id??0]);
   for(const e of roster){
-   if(e.status==='wrecked'||e.status==='dnf'||e.status==='finished'&&!focusIds.has(e.id)||e.status==='ghost'&&Math.floor(e.car.time*8)%2===0)continue;
+   if(e.status==='wrecked'||e.status==='dnf'||e.status==='finished'&&!e.finishRunout&&!focusIds.has(e.id)||e.status==='ghost'&&Math.floor(e.car.time*8)%2===0)continue;
    if(Math.hypot(e.car.x-view.eye[0],e.car.z-view.eye[2])>360&&!focusIds.has(e.id))continue;
    this.drawRacer(e.car,e.tint,e.car===car&&mode==='hood'&&introTime===null,e.car===car,effects,e.hp??100,e.number??(e.id+1)*11,e.style??'balanced');this.racerDrawCount++;
   }
