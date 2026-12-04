@@ -22,7 +22,7 @@ export function scenicCameraPlan(track,anchor){
   if(branch&&Math.abs((branch.entry+branch.exit)/2-anchor.station)<250){start=branch.entry-55;end=branch.exit+55;}
  }
  if(track.jump&&track.jump.start>=sector.start&&track.jump.start<sector.end)end=Math.max(end,track.jump.end+170);
- if(anchor.kind==='finish')return {start:track.length-finishApproachMetres(track),end:track.length+45};
+ if(anchor.kind==='finish')return {start:track.length-finishApproachMetres(track),end:track.length+(track.trackId==='neon-rush'?90:45)};
  return {start:Math.max(sector.start,start),end:Math.min(track.length,sector.end,end)};
 }
 

@@ -81,6 +81,40 @@ test('mount solutions do not depend on selected HUD car, render cadence or calle
  }
 });
 
+// Reproduce the sparse native capture window from CI #115, not just the
+// +/-5 m used by the line readability check. The reference clock is the
+// immutable official crossing; all intermediate poses use the real runout.
+test('Neon fixed finish mount covers every racer through the native crossing allowance',()=>{
+ const track=new Track('neon-rush'),obstacles=buildCity(track,'low').cameraOccluders,anchor=track.cameras.find(c=>c.kind==='finish');
+ const shot={id:'neon-rush:finish:1',mode:'finish',cameraId:anchor.id,scenic:true,finishSession:true,sceneRange:scenicCameraPlan(track,anchor),ids:[]};
+ for(const [seed,count,intensity] of [[3,8,1],[3,6,.7],[91,8,.86],[307,6,.86],[11,8,1]]){
+  const rules={laps:1,intensity,drift:true,boost:true,technique:'auto'},race=new Race(track).reset(count,seed,intensity),trace=[];
+  race.start(true);let session=false,tick=0,first=null;
+  const sample=(postFinishSeconds=0)=>{
+   const presented=finishRunoutView(race,{postFinishSeconds}),view=broadcastCamera(track,presented.entries,shot,16/9,obstacles);
+   first??=view;
+   assert.deepEqual(view.eye,first.eye);assert.deepEqual(view.target,first.target);assert.equal(view.fov,first.fov);
+   if(!race.done)assert.ok(view.sceneVisibleIds.length, 'the mounted finish scene must not be empty');
+   trace.push({time:race.time+postFinishSeconds,ids:[...view.sceneVisibleIds],entries:presented.entries.map(e=>({id:e.id,status:e.status,s:e.car.s,width:widthOnScreen(view,e.car)}))});
+  };
+  while(!race.done&&tick<180*120){
+   race.step(DT,rules);tick++;
+   session||=race.entries.some(e=>e.status==='finished'||e.car.s>=track.length-120);
+   if(session&&(tick%4===0||race.done))sample();
+  }
+  assert.equal(race.done,true);for(let n=1;n<=34;n++)sample(n/30);
+  for(const entry of race.rank()){
+   const near=trace.filter(f=>Math.abs(f.time-entry.finishTime)<=1.1+DT);
+   assert.ok(near.some(f=>f.time<entry.finishTime)&&near.some(f=>f.time>entry.finishTime),'sample both sides of the official crossing');
+   for(const frame of near){
+    assert.ok(frame.ids.includes(entry.id),`seed ${seed} ${entry.name} at ${(frame.time-entry.finishTime).toFixed(3)} s from crossing is not wholly visible`);
+    const pose=frame.entries.find(e=>e.id===entry.id);
+    if((pose.status==='finished'?pose.s:track.length-pose.s)<5)assert.ok(pose.width>.027,'retain the original line readability bound');
+   }
+  }
+ }
+});
+
 after(()=>{
  if(process.env.NITRO_MOUNTED_REPORT)writeFileSync(process.env.NITRO_MOUNTED_REPORT,JSON.stringify({schema:'nitro-fury.mounted-camera.v1',sourceClip:{sha256:'db26cd328b5aa45d5cc41e3d3757062d9d002189dfbdbaf2b8c919ed703967fb',videoSeconds:[78,80,82,83,84,87]},scope:'Actual seeded races and projected geometry, not GPU pixels or physical-device FPS. The opening remains its separate ten-second continuous camera.',runs:reports},null,2));
 });

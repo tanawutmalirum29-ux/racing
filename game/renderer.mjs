@@ -1099,7 +1099,16 @@ function sceneMount(track,anchor,range,aspect,obstacles){
 }
 export function mountedCamera(track,entries,shot={},aspect=16/9,obstacles=[]){
  const anchor=selectBroadcastAnchor(track,entries,shot),range=shot.sceneRange??scenicCameraPlan(track,anchor),finish=shot.finishSession||anchor.kind==='finish';let mount;
- if(finish){
+ if(finish&&track.trackId==='neon-rush'){
+  // The final straight continues into Downtown after the classification line.
+  // The former eye at +56 m could be overtaken by a 250 km/h finisher before
+  // the next real video frame; increasing FOV cannot see behind the camera.
+  // This surveyed, elevated mount covers the approach and the entire first
+  // 1.1 s of runout without depending on rank, selected IDs or render cadence.
+  const station=115,p=track.at(station),aim=track.at(45);
+  const eye=groundPoint(p,-6,6),target=groundPoint(aim,0,.85),base=22*Math.PI/180;
+  mount={eye,target,fov:Math.min(90*Math.PI/180,2*Math.atan(Math.tan(base/2)*Math.max(1,(16/9)/aspect))),sceneStation:station,sceneRange:range,coverage:1};
+ }else if(finish){
   const ridge=track.trackId==='terrace-switchback',salt=track.trackId==='saltline-speedway',station=ridge?16:56;
   const p=track.at(station),aim=track.at(track.length-(ridge?50:38)),eye=groundPoint(p,ridge?40:-Math.min(8,p.width/2-2),ridge?14:4.6),target=groundPoint(aim,0,.85);
   // The lens opens once for the line, using the leading car's race progress.

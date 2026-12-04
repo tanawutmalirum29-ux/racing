@@ -7,6 +7,11 @@ import {checkPresentation} from './browser-presentation.mjs';
 import {timeText} from '../game/broadcast.mjs';
 import {clockSamplesMatch} from './clock-comparison.mjs';
 import {fitsHostedSnapshot} from '../game/hosted-snapshot.mjs';
+// Default retains the complete sequential suite for local and legacy use.
+// CI runs independent recording and presentation phases on separate runners.
+const suite=process.env.NITRO_BROWSER_SUITE??'all';
+assert.ok(['all','recordings','presentation'].includes(suite),'unknown browser suite');
+const runRecordings=suite!=='presentation',runPresentation=suite!=='recordings';
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const page=await browser.newPage({viewport:{width:1600,height:1000},acceptDownloads:true});
 const errors=[],report={environment:{os:platform()+' '+release(),cpu:cpus()[0]?.model,logicalCPUs:cpus().length,memoryGB:totalmem()/1024**3,node:process.version,renderer:'SwiftShader software WebGL 2, not a physical mobile GPU'},checks:[],clips:[],playback:[],failedRequests:[]};
@@ -95,6 +100,7 @@ try{
  for(const size of [{width:390,height:844},{width:844,height:390},{width:1024,height:768}]){await page.setViewportSize(size);const b=await page.locator('#game').boundingBox();assert.ok(b&&b.width>0&&b.height>0);assert.ok(Math.abs(b.width/b.height-16/9)<.025);assert.deepEqual((await state()).canvas,{width:1920,height:1080});}
  await page.setViewportSize({width:1600,height:1000});check('Portrait and landscape devices keep a fixed 1920x1080 SimVerse master');
  await page.locator('#format').selectOption('duel');assert.equal((await state()).race.count,2);await page.locator('#create-episode').click();assert.equal((await state()).episode.format,'duel');assert.equal((await state()).episode.results,0);check('Duel UI selects exactly two styles and creates an episode');
+ if(runRecordings){
  await page.locator('#format').selectOption('race');await control('racers',6);
  // Restore the standard roster order using the real producer choices after the duel selection.
  for(const id of [3,4,5])await page.locator('#roster .racer-choice').nth(id).click();
@@ -199,6 +205,8 @@ try{
  }
  const allDownloads=(await state()).downloads;assert.equal(new Set(allDownloads.map(d=>d.file)).size,allDownloads.length,'every take must have a unique video filename and matching map');
  await control('portraitPreview',false);
+ }
+ if(runPresentation){
  const eightCars=JSON.parse(readFileSync('artifacts/fixtures/neon-rush-91.json','utf8'));report.eightCarPerformance=[];
  for(const quality of ['low','medium','high']){
   await page.evaluate(s=>window.__registered.snapshot.restore(s),eightCars);await control('quality',quality);await control('camera','director');
@@ -211,7 +219,8 @@ try{
  }
  writeFileSync('artifacts/eight-car-frame-performance.json',JSON.stringify({environment:report.environment,note:'Eight real wall-clock seconds per quality on the renderer identified below. Missed60HzFrames is an estimate from frame intervals, not a browser presentation-counter reading. This is not a physical-device benchmark.',samples:report.eightCarPerformance},null,2));check('Sustained eight-car frame timing and frame-drop estimates at every quality');
  await checkPresentation(page);check('Presentation and eight-car audio probes');
- assert.deepEqual(errors,[]);assert.deepEqual(report.failedRequests.filter(request=>request.failure?.errorText!=='net::ERR_ABORTED'),[]);check('No browser runtime or media range errors; recordings support forward and backward seeking');
+ }
+ assert.deepEqual(errors,[]);assert.deepEqual(report.failedRequests.filter(request=>request.failure?.errorText!=='net::ERR_ABORTED'),[]);check(runRecordings?'No browser runtime or media range errors; recordings support forward and backward seeking':'No presentation browser runtime or media range errors');
  writeFileSync('artifacts/producer-browser-report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }catch(error){
  report.error=String(error.stack??error);report.consoleErrors=errors;

@@ -44,17 +44,145 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
       - name: Build deterministic replay fixtures
         run: node tests/build-browser-fixtures.mjs
-      - name: Producer workflow, renderer, audio and actual recordings
+      - name: Live race and all retakes from the same actual scored race
         run: |
           python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-server.log 2>&1 &
           for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && break; sleep 1; done
-          node tests/browser.mjs
+          NITRO_BROWSER_SUITE=recordings node tests/browser.mjs
+      - name: Publish native recordings and same-race replay evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-production-part-recordings
+          path: artifacts/
+          if-no-files-found: ignore
+  production-presentation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test runner
+        timeout-minutes: 3
+        run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
+      - name: Install Chromium and dependencies
+        timeout-minutes: 8
+        run: npx playwright install --with-deps chromium
+      - name: Install video tools and Thai fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Build deterministic replay fixtures
+        run: node tests/build-browser-fixtures.mjs
+      - name: Independent real graphics, sustained timing and shared audio checks
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-server.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && break; sleep 1; done
+          NITRO_BROWSER_SUITE=presentation node tests/browser.mjs
+      - name: Preserve independent report and failure evidence
+        if: always()
+        run: |
+          if test -f artifacts/producer-browser-report.json; then mv artifacts/producer-browser-report.json artifacts/producer-presentation-report.json; fi
+          if test -f artifacts/failure.png; then mv artifacts/failure.png artifacts/presentation-failure.png; fi
+      - name: Publish independent presentation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-production-part-presentation
+          path: |
+            artifacts/presentation/
+            artifacts/eight-car-frame-performance.json
+            artifacts/producer-presentation-report.json
+            artifacts/presentation-failure.png
+          if-no-files-found: ignore
+  production-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test runner
+        timeout-minutes: 3
+        run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
+      - name: Install Chromium and dependencies
+        timeout-minutes: 8
+        run: npx playwright install --with-deps chromium
+      - name: Install video tools and Thai fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Capture matching current reference poses independently
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-server.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && break; sleep 1; done
           REFERENCE_RENDER_LABEL=after node tests/capture-reference.mjs
+      - name: Publish current reference frames
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-production-part-reference
+          path: artifacts/
+          if-no-files-found: ignore
+  production-evidence:
+    if: ${{ always() }}
+    needs: [production-recordings, production-presentation, production-reference]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Collect same-commit production evidence
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nitro-fury-production-part-*
+          path: artifacts
+          merge-multiple: true
+      - name: Require each production phase to succeed
+        if: ${{ always() }}
+        env:
+          RECORDINGS: ${{ needs.production-recordings.result }}
+          PRESENTATION: ${{ needs.production-presentation.result }}
+          REFERENCE: ${{ needs.production-reference.result }}
+        run: |
+          test "$RECORDINGS" = success || { echo "recordings: $RECORDINGS"; exit 1; }
+          test "$PRESENTATION" = success || { echo "presentation: $PRESENTATION"; exit 1; }
+          test "$REFERENCE" = success || { echo "reference: $REFERENCE"; exit 1; }
+      - name: Merge the complete browser report without dropping checks
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path('artifacts')
+          path = root / 'producer-browser-report.json'
+          recordings = json.loads(path.read_text(encoding='utf-8'))
+          presentation = json.loads((root / 'producer-presentation-report.json').read_text(encoding='utf-8'))
+          checks = recordings['checks'] + presentation['checks']
+          assert all(check['pass'] for check in checks), 'A browser check failed'
+          assert len(recordings['clips']) == 3, 'All three actual replay retakes are mandatory'
+          assert len(presentation['eightCarPerformance']) == 3, 'Every graphics tier must be tested'
+          assert 'liveRace' in recordings, 'Actual live producer recording is mandatory'
+          unique = {}
+          for check in checks:
+              unique.setdefault(check['name'], check)
+          recordings['checks'] = list(unique.values())
+          recordings['eightCarPerformance'] = presentation['eightCarPerformance']
+          recordings['presentationEnvironment'] = presentation['environment']
+          recordings['failedRequests'] += presentation['failedRequests']
+          path.write_text(json.dumps(recordings, ensure_ascii=False, indent=2), encoding='utf-8')
+          PY
+      - name: Install video tools and Thai fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
       - name: Inspect and convert actual recordings
         run: |
           NITRO_RECORDED_AUDIO=artifacts/presentation/audio-eight-cars.webm python3 tests/media-tools.test.py
           python3 tools/verify-media.py artifacts
-      - name: Upload playable recordings, frames and measurements
+      - name: Upload complete production evidence under the existing name
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -307,7 +435,7 @@ jobs:
           if-no-files-found: ignore
   verify:
     if: ${{ always() }}
-    needs: [regression, production-recordings]
+    needs: [regression, production-evidence]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -315,10 +443,10 @@ jobs:
         if: ${{ always() }}
         env:
           RESULT_0: ${{ needs.regression.result }}
-          RESULT_1: ${{ needs.production-recordings.result }}
+          RESULT_1: ${{ needs.production-evidence.result }}
         run: |
           test "$RESULT_0" = success || { echo "regression: $RESULT_0"; exit 1; }
-          test "$RESULT_1" = success || { echo "production-recordings: $RESULT_1"; exit 1; }
+          test "$RESULT_1" = success || { echo "production-evidence: $RESULT_1"; exit 1; }
   text-tunnel-review:
     if: ${{ always() }}
     needs: [text-pixels, tunnel-camera, patch-compatibility]
