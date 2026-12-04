@@ -48,7 +48,21 @@
     }
   ],
   "limitations": [
-    "CPU replay-state validation; rendered runout picture and recorded files require the next browser acceptance run.",
-    "Post-finish views never feed active racing traffic, collisions, score or event detection."
-  ]
+    "Post-finish views never feed active racing traffic, collisions, score or event detection.",
+    "Rendered and recorded validation uses Chromium/SwiftShader in CI; physical device performance remains unverified."
+  ],
+  "renderedValidation": {
+    "workflowRun": 47244539998,
+    "runtimeCommit": "7527ce21547b31085f32537dacf128d3d4bd5ac2",
+    "status": "passed",
+    "separationMetres": 5.168453951404379,
+    "everyFinisherMatchesReferenceTick": true,
+    "files": [
+      "live-seed3-landscape.webm",
+      "live-seed3-portrait.webm",
+      "sample-finish-landscape.webm",
+      "sample-finish-portrait.webm"
+    ],
+    "report": "ci-acceptance-0.4.0.json"
+  }
 }

@@ -13,7 +13,7 @@
   },
   "duration": 84.6000000000134,
   "finishWithinOneTick": true,
-  "limitation": "These are verified deterministic replay data and shot timings. Actual rendered recordings exist, but the previous native capture missed final race frames. Acceptance of the latest capture revision requires decoded-file checks; simulation results alone do not certify video output.",
+  "limitation": "CI #91 verified a full live race and three retakes in both orientations, finite duration, forward/backward seeking, correct final decoded clock, shared audio and H.264/AAC conversion. Software-rendered motion is visibly sparse; real GPU/mobile performance and physical listening remain unverified.",
   "shots": [
     {
       "kind": "junction",
@@ -65,6 +65,56 @@
       },
       "names": [
         "VENOM"
+      ],
+      "files": [
+        {
+          "orientation": "landscape",
+          "file": "sample-junction-landscape.webm",
+          "portableFile": "sample-junction-landscape.mp4",
+          "width": 1920,
+          "height": 1080,
+          "packetDurationSeconds": 19.45,
+          "browserDurationSeconds": 19.390435,
+          "avStartDifferenceSeconds": 0.01,
+          "avEndDifferenceSeconds": 0.5990000000000002,
+          "endToleranceSeconds": 1.25,
+          "clippedSamples": 0,
+          "peakDBFS": -7.355457725022307,
+          "rmsDBFS": -24.002613791102153,
+          "seekChecks": 3,
+          "finalRaceTime": 23.266666666665987,
+          "expectedClock": "00:23.267",
+          "decodedMinimumGlyphAgreement": 0.9983660167428812,
+          "rawMinimumGlyphAgreement": 0.9993959643122745,
+          "captureConfirmed": true,
+          "recordingMap": "sample-junction-landscape-recording-map.json",
+          "mapValidated": true,
+          "verified": true
+        },
+        {
+          "orientation": "portrait",
+          "file": "sample-junction-portrait.webm",
+          "portableFile": "sample-junction-portrait.mp4",
+          "width": 1080,
+          "height": 1920,
+          "packetDurationSeconds": 19.447,
+          "browserDurationSeconds": 19.387201,
+          "avStartDifferenceSeconds": 0.007,
+          "avEndDifferenceSeconds": 0.7029999999999994,
+          "endToleranceSeconds": 1.25,
+          "clippedSamples": 0,
+          "peakDBFS": -7.355457725022307,
+          "rmsDBFS": -24.002613791102153,
+          "seekChecks": 3,
+          "finalRaceTime": 23.266666666665987,
+          "expectedClock": "00:23.267",
+          "decodedMinimumGlyphAgreement": 0.9958542981442691,
+          "rawMinimumGlyphAgreement": 0.9987197540567283,
+          "captureConfirmed": true,
+          "recordingMap": "sample-junction-portrait-recording-map.json",
+          "mapValidated": true,
+          "verified": true
+        }
       ]
     },
     {
@@ -164,6 +214,56 @@
       "names": [
         "FROST",
         "COBALT"
+      ],
+      "files": [
+        {
+          "orientation": "landscape",
+          "file": "sample-overtake-landscape.webm",
+          "portableFile": "sample-overtake-landscape.mp4",
+          "width": 1920,
+          "height": 1080,
+          "packetDurationSeconds": 27.750999999999998,
+          "browserDurationSeconds": 27.691134,
+          "avStartDifferenceSeconds": 0.022,
+          "avEndDifferenceSeconds": 0.7769999999999975,
+          "endToleranceSeconds": 1.25,
+          "clippedSamples": 0,
+          "peakDBFS": -6.972833283710801,
+          "rmsDBFS": -22.789168717835288,
+          "seekChecks": 3,
+          "finalRaceTime": 42.599999999998225,
+          "expectedClock": "00:42.600",
+          "decodedMinimumGlyphAgreement": 0.9979462737096021,
+          "rawMinimumGlyphAgreement": 0.9991403419369518,
+          "captureConfirmed": true,
+          "recordingMap": "sample-overtake-landscape-recording-map.json",
+          "mapValidated": true,
+          "verified": true
+        },
+        {
+          "orientation": "portrait",
+          "file": "sample-overtake-portrait.webm",
+          "portableFile": "sample-overtake-portrait.mp4",
+          "width": 1080,
+          "height": 1920,
+          "packetDurationSeconds": 27.75,
+          "browserDurationSeconds": 27.690009,
+          "avStartDifferenceSeconds": 0.02,
+          "avEndDifferenceSeconds": 0.777000000000001,
+          "endToleranceSeconds": 1.25,
+          "clippedSamples": 0,
+          "peakDBFS": -6.972833283710801,
+          "rmsDBFS": -22.789168717835288,
+          "seekChecks": 3,
+          "finalRaceTime": 42.599999999998225,
+          "expectedClock": "00:42.600",
+          "decodedMinimumGlyphAgreement": 0.9954343919023924,
+          "rawMinimumGlyphAgreement": 0.9987390066403651,
+          "captureConfirmed": true,
+          "recordingMap": "sample-overtake-portrait-recording-map.json",
+          "mapValidated": true,
+          "verified": true
+        }
       ]
     },
     {
@@ -230,12 +330,76 @@
       "names": [
         "GOLDEN",
         "CRIMSON"
+      ],
+      "files": [
+        {
+          "orientation": "landscape",
+          "file": "sample-finish-landscape.webm",
+          "portableFile": "sample-finish-landscape.mp4",
+          "width": 1920,
+          "height": 1080,
+          "packetDurationSeconds": 9.501000000000001,
+          "browserDurationSeconds": 9.44118,
+          "avStartDifferenceSeconds": 0.019,
+          "avEndDifferenceSeconds": 0.6550000000000011,
+          "endToleranceSeconds": 1.25,
+          "clippedSamples": 0,
+          "peakDBFS": -10.355083004084262,
+          "rmsDBFS": -27.281114143970875,
+          "seekChecks": 3,
+          "finalRaceTime": 84.6000000000134,
+          "expectedClock": "01:24.600",
+          "decodedMinimumGlyphAgreement": 0.996995080910474,
+          "rawMinimumGlyphAgreement": 0.999417365467279,
+          "captureConfirmed": true,
+          "recordingMap": "sample-finish-landscape-recording-map.json",
+          "mapValidated": true,
+          "verified": true
+        },
+        {
+          "orientation": "portrait",
+          "file": "sample-finish-portrait.webm",
+          "portableFile": "sample-finish-portrait.mp4",
+          "width": 1080,
+          "height": 1920,
+          "packetDurationSeconds": 9.509,
+          "browserDurationSeconds": 9.449236,
+          "avStartDifferenceSeconds": 0.03,
+          "avEndDifferenceSeconds": 0.625,
+          "endToleranceSeconds": 1.25,
+          "clippedSamples": 0,
+          "peakDBFS": -10.355670564428232,
+          "rmsDBFS": -27.30260457783283,
+          "seekChecks": 3,
+          "finalRaceTime": 84.6000000000134,
+          "expectedClock": "01:24.600",
+          "decodedMinimumGlyphAgreement": 0.9967575496855069,
+          "rawMinimumGlyphAgreement": 0.9987634743942267,
+          "captureConfirmed": true,
+          "recordingMap": "sample-finish-portrait-recording-map.json",
+          "mapValidated": true,
+          "verified": true
+        }
       ]
     }
   ],
   "recordingVerification": {
-    "status": "pending",
-    "sourceCommit": "0bf48512e05c0fff742d7b94972c66b9729077e3",
-    "previousFailedRun": 47238286221
+    "status": "passed",
+    "sourceCommit": "7527ce21547b31085f32537dacf128d3d4bd5ac2",
+    "previousFailedRun": 47242831405,
+    "runId": 47244539998,
+    "report": "ci-acceptance-0.4.0.json",
+    "productionArtifact": 15794033023
+  },
+  "sourceCommit": "7527ce21547b31085f32537dacf128d3d4bd5ac2",
+  "ciRun": 47244539998,
+  "captureAcceptance": {
+    "status": "passed",
+    "report": "ci-acceptance-0.4.0.json",
+    "productionArtifact": 15794033023,
+    "nativeFiles": 8,
+    "portableFiles": 8,
+    "decodedFinalClockValidated": true,
+    "finishPresentation": "shared-physics-1"
   }
 }

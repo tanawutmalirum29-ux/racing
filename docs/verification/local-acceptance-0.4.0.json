@@ -11,12 +11,12 @@
     "node": "v24.22.3"
   },
   "nodeTests": {
-    "passed": 114,
+    "passed": 129,
     "failed": 0,
     "skipped": 0,
-    "durationMs": 13825.141845,
+    "durationMs": 14138.826373,
     "log": "node-tests-0.4.0.txt",
-    "sourceCommit": "0bf48512e05c0fff742d7b94972c66b9729077e3"
+    "sourceCommit": "7527ce21547b31085f32537dacf128d3d4bd5ac2"
   },
   "baselineNodeTests": {
     "passed": 68,
@@ -32,6 +32,7 @@
     "game/capture.mjs",
     "game/collision.mjs",
     "game/damage.mjs",
+    "game/finish-runout.mjs",
     "game/hud-layout.mjs",
     "game/input-feedback.mjs",
     "game/launch.mjs",
@@ -58,7 +59,10 @@
     "tests/camera-junctions.test.mjs",
     "tests/capture-reference.mjs",
     "tests/capture.test.mjs",
+    "tests/clock-comparison.mjs",
+    "tests/clock-comparison.test.mjs",
     "tests/course-balance.mjs",
+    "tests/finish-runout.test.mjs",
     "tests/historical-stories.mjs",
     "tests/hud-layout.test.mjs",
     "tests/input-feedback.test.mjs",
@@ -106,15 +110,15 @@
   "remotePublication": {
     "pushed": true,
     "branch": "feat/nitro-fury-production",
-    "commit": "0bf48512e05c0fff742d7b94972c66b9729077e3",
-    "tree": "2ec5766caf7a06404c37785313392107a64ce819",
+    "commit": "7527ce21547b31085f32537dacf128d3d4bd5ac2",
+    "tree": "3362b80781910bf6dd923dd9ab96182eee7869a6",
     "method": "Authenticated GitHub Git Data API; remote tree verified byte-for-byte against the tested local tree.",
     "pullRequest": 16,
     "pullRequestUrl": "https://github.com/tanawutmalirum29-ux/racing/pull/16",
     "draft": true
   },
-  "sourceCommit": "0bf48512e05c0fff742d7b94972c66b9729077e3",
-  "sourceTree": "2ec5766caf7a06404c37785313392107a64ce819",
+  "sourceCommit": "7527ce21547b31085f32537dacf128d3d4bd5ac2",
+  "sourceTree": "3362b80781910bf6dd923dd9ab96182eee7869a6",
   "mediaToolsTests": {
     "passed": 14,
     "failed": 0,
@@ -123,14 +127,20 @@
     "log": "media-tools-tests-0.4.0.txt"
   },
   "ciVerification": {
-    "sourceCommit": "0bf48512e05c0fff742d7b94972c66b9729077e3",
-    "status": "awaiting_workflow_start",
+    "sourceCommit": "7527ce21547b31085f32537dacf128d3d4bd5ac2",
+    "status": "success",
     "priorRun": {
-      "id": 47238286221,
-      "sourceCommit": "9cf5dd9f021af01b6c40c7e4013d483193495d87",
-      "encodedClockTest": "failed",
-      "lastDecodedRaceTime": 83.61666666667928,
-      "requiredRaceTime": 84.6000000000134
+      "id": 47242831405,
+      "sourceCommit": "23bed9cc0a6948579eb53c7f8a29ad03ff40231e",
+      "captureConfirmation": "passed_both_orientations",
+      "independentlyDecodedFinalClock": 84.6,
+      "portraitRawLegacyDice": 0.9444791016843419,
+      "failedGate": "portrait hard RGB glyph threshold; replaced by actual-fixture-tested soft luminance comparison of every glyph",
+      "videoAudioEndDifferenceSeconds": {
+        "landscape": 0.183,
+        "portrait": 0.182
+      },
+      "fullAcceptance": false
     },
     "setupFailure": {
       "runId": 47236081918,
@@ -138,6 +148,63 @@
       "conclusion": "cancelled",
       "reason": "30-minute job timeout during Chromium dependency installation; npm completed and apt package retrieval stalled",
       "originalReference": "passed"
+    },
+    "runId": 47244539998,
+    "runNumber": 91,
+    "report": "ci-acceptance-0.4.0.json",
+    "browserChecksPassed": 20,
+    "nativeVideosVerified": 8,
+    "portableVideosVerified": 8,
+    "postproductionPortraitVerified": true,
+    "productionArtifact": {
+      "id": 15794033023,
+      "bytes": 114049768,
+      "sha256": "ffc5cf7a9ccf464142d62745e88fd833cf0a585e0fc96782d21669b1fc667330"
+    },
+    "originalArtifact": {
+      "id": 15793401950,
+      "bytes": 21530426,
+      "sha256": "b84dadc161b5e49cad1b4a55cac8e34ca5580838c6a12880356948a788440163"
+    },
+    "tests": {
+      "node": {
+        "passed": 129,
+        "failed": 0,
+        "durationSeconds": 13.699205431
+      },
+      "browser": {
+        "passed": 20,
+        "failed": 0
+      },
+      "mediaTools": {
+        "passed": 14,
+        "failed": 0,
+        "durationSeconds": 3.766
+      },
+      "baselineNode": {
+        "passed": 68,
+        "failed": 0,
+        "durationSeconds": 5.993103939
+      },
+      "baselineBrowser": {
+        "status": "passed",
+        "checks": "GPU, hosted controls, lifecycle and snapshots; no individual count printed"
+      },
+      "historicalStories": {
+        "passed": 2,
+        "failed": 0
+      },
+      "logs": [
+        "verify-job.log",
+        "original-job.log"
+      ]
     }
+  },
+  "finishRunout": {
+    "version": "shared-physics-1",
+    "report": "finish-runout-0.4.0.json",
+    "competitiveStateUnchanged": true,
+    "requiredRenderedValidation": "passed CI #91 live race and both recorded orientations",
+    "renderedSeparationMetres": 5.168453951404379
   }
 }
