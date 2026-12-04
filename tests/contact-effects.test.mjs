@@ -4,7 +4,7 @@ import {Track,Vehicle,Driver,DT,seeded} from '../game/physics.mjs';
 import {carContact} from '../game/collision.mjs';
 import {Race} from '../game/race.mjs';
 import {saveVehicle} from '../game/snapshot.mjs';
-import {makePairSurfaceContact,chassisRoadContacts,bodyLandingCompression,emitContactSparks} from '../game/contact-effects.mjs';
+import {makePairSurfaceContact,chassisRoadContacts,bodyLandingCompression,groundBodyPose,emitContactSparks} from '../game/contact-effects.mjs';
 
 function at(track,s,offset=0){
  const c=new Vehicle(track),p=track.at(s);Object.assign(c,{x:p.x+p.rx*offset,y:p.height,z:p.z+p.rz*offset,
@@ -81,4 +81,24 @@ test('การแข่ง1 sends real localized contact events through the ord
  assert.ok(pair&&ground);assert.ok(pair.a!==pair.b);assert.ok(Number.isInteger(ground.id));
  for(const event of [pair,ground]){assert.equal(event.point.length,3);assert.ok(event.point.every(Number.isFinite));assert.ok(event.normal.every(Number.isFinite));assert.ok(event.time>0);}
  assert.ok(ground.clearance<=0);assert.ok(Math.abs(ground.point[1]-ground.floor-.006)<1e-9);
+});
+
+
+test('Race One heavy bridge landing strikes the front splitter, rebounds and emits a readable outward fan',()=>{
+ const track=new Track(),race=new Race(track).resetScenario();race.start();let landed=null,first=[],rebound=false,sparks=[],emitters=new Map();
+ for(let tick=1;tick<=120*90&&!race.done;tick++){
+  const airborne=race.entries.map(e=>e.car.airborne),events=race.step(DT);
+  for(const e of race.entries)if(airborne[e.id]&&!e.car.airborne&&e.car.contactLanding?.speed>4){
+   landed??={id:e.id,tick};if(e.id!==landed.id)continue;
+   first=events.filter(ev=>ev.id===e.id&&ev.landingNose===true&&ev.normalSpeed>4);
+   assert.ok(first.length>0&&first.length<=2,'hard landing must contact actual front metal in the landing tick');
+   const pose=groundBodyPose(e.car,track,true);assert.ok(pose.dive>.055);
+   for(const ev of first){assert.ok(ev.contactKey>=4);assert.ok(ev.clearance<=0&&ev.depth<=.03200001);assert.ok(Math.abs(ev.point[1]-ev.floor-.006)<1e-9);}
+   emitContactSparks(sparks,emitters,first,DT,160,seeded(9));assert.ok(sparks.filter(p=>p.spark).length>=20);
+   assert.ok(sparks.some(p=>p.spark&&p.size>=.135&&p.life>=.48));assert.ok(e.car.bodyDamage.patches.some(p=>p.panel===6&&p.wear>.2));
+  }
+  if(landed&&tick-landed.tick<96){const car=race.entries[landed.id].car,p=groundBodyPose(car,track);rebound||=p.dive<-.005;}
+ }
+ assert.ok(landed&&rebound);assert.equal(race.done,true);
+ assert.deepEqual(race.rank().map(e=>[e.name,Math.round(e.finishTime/DT)]),[['VENOM',8806],['PHANTOM',8812],['CRIMSON',8895],['COBALT',8932],['GOLDEN',8969],['EMBER',9032],['MINT',9035],['FROST',9065]]);
 });

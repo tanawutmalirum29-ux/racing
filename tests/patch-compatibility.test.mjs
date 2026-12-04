@@ -35,7 +35,7 @@ function compareCrossRuntimeState(actual,expected,path='race'){
 }
 
 test('0.6 reads the explicit legacy 0.5 family while old producers cannot read authored archives',()=>{
- assert.equal(GAME_VERSION,'0.7.0');
+ assert.equal(GAME_VERSION,'0.7.1');assert.equal(compatibleGameVersion('0.7.0'),true);
  assert.equal(compatibleGameVersion('0.6.0','0.6.0'),true);assert.equal(compatibleGameVersion('0.6.0'),true);assert.equal(compatibleGameVersion('0.7.0','0.6.0'),false);
  for(const old of ['0.5.0','0.5.1','0.5.2','0.5.3']){assert.equal(compatibleGameVersion(old),true);assert.equal(compatibleGameVersion('0.6.0',old),false);}
  for(const source of ['0.5.0','0.5.1','0.5.2','0.5.3'])for(const target of ['0.5.0','0.5.1','0.5.2','0.5.3'])assert.equal(compatibleGameVersion(source,target),true);

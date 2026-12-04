@@ -6,7 +6,7 @@ import {cityLayout,footprintsOverlap} from './city-layout.mjs';
 import {renderCityStreets,renderCityArchitecture,renderCityPublicRealm,renderCityBackground} from './city-scenery.mjs';
 import {FINISH_PARKING,finishParkingBay,finishParkingBounds} from './finish-parking.mjs';
 import {scenicCameraPlan,cameraStations} from './story-director.mjs';
-import {emitContactSparks,bodyLandingCompression,landingAmplitude} from './contact-effects.mjs';
+import {emitContactSparks,groundBodyPose,landingAmplitude} from './contact-effects.mjs';
 import {bodyDamageUniforms} from './body-damage.mjs';
 
 const V=(x=0,y=0,z=0)=>[x,y,z],sub=(a,b)=>a.map((v,i)=>v-b[i]),add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,t)=>a.map(v=>v*t),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>mul(a,1/(Math.hypot(...a)||1));
@@ -1945,7 +1945,9 @@ export class Renderer {
   if(spring.airborne&&!car.airborne){spring.age=0;spring.amplitude=landingAmplitude(spring.vy);}
   spring.age+=this.frameDt??1/60;spring.airborne=car.airborne;spring.vy=car.vy;
   spring.exhaust=exhaustVisual(car,spring.exhaust);
-  const compression=car.contactLanding?bodyLandingCompression(car):spring.amplitude*Math.exp(-spring.age*8)*Math.cos(spring.age*24);
+  const sprung=car.airborne?null:groundBodyPose(car,this.track);
+  if(sprung){pose.pitch=sprung.pitch;pose.roll=sprung.roll;}
+  const compression=car.contactLanding?(sprung?.compression??0):car.airborne?0:spring.amplitude*Math.exp(-spring.age*8)*Math.cos(spring.age*24);
   const model=transform(car.x,car.y+.035-compression,car.z,car.yaw,pose.pitch,pose.roll);
   gl.uniform1f(this.u.uLocal,0);gl.uniform3fv(this.u.uCarTint,[0,0,0]);gl.uniform1i(this.u.uScarCount,0);
   const lift=clamp(car.y-p.height,0,15),shadowScale=I();shadowScale[0]=shadowScale[10]=1+lift*.065;
