@@ -183,7 +183,10 @@ function appendRecordingFrame(session=recordingSession){
  session.frames.push({mediaTime,raceTime:race.time,phase});
 }
 function recorderFor(target,label,session){
- const types=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/mp4'];const mimeType=types.find(type=>MediaRecorder.isTypeSupported(type));if(!mimeType)throw Error('เบราว์เซอร์นี้ไม่มีรูปแบบวิดีโอที่รองรับ');
+ // Favor the lower-overhead live encoder while two Full HD outputs share
+ // the renderer. Preserve quality bitrates, runtime support checks and the
+ // existing decoded-frame/audio acceptance checks for every chosen format.
+ const types=['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/mp4'];const mimeType=types.find(type=>MediaRecorder.isTypeSupported(type));if(!mimeType)throw Error('เบราว์เซอร์นี้ไม่มีรูปแบบวิดีโอที่รองรับ');
  const feed=new CanvasCaptureFeed(target),stream=feed.stream;for(const t of audio.capture?.stream.getAudioTracks()??[])stream.addTrack(t.clone());
  const captureKey=session.scenarioId??session.seed;
  let recorder;try{recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:label.startsWith('master')?14000000:10000000,audioBitsPerSecond:192000});}catch(error){feed.close();throw error;}

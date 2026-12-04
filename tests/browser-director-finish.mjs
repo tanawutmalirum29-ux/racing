@@ -74,27 +74,56 @@ try{
  check('Actual producer imports the bounded S+ replay and its scored scene without rerunning the race',{start,checkpointCount:archive.frames.length,sourceGameVersion:archive.metadata.gameVersion,results:prepared.episode.results});
 
  await page.evaluate(async ({holdSeconds})=>{
-  const {Renderer}=await import('/game/renderer.mjs'),master=document.querySelector('#game'),portrait=document.querySelector('#portrait-output');
+  const [{Renderer},{Race},{RaceAudio},{CanvasCaptureFeed}]=await Promise.all([import('/game/renderer.mjs'),import('/game/race.mjs'),import('/game/audio.mjs'),import('/game/capture.mjs')]);
+  const master=document.querySelector('#game'),portrait=document.querySelector('#portrait-output');
   const context=master.getContext('2d'),fillText=context.fillText;
-  const proof=window.__finishProof={active:false,frames:[],keyframes:{},seenFinished:new Set(),paintedText:[],holdSeconds,keyframeCopyMs:[]};
+  const proof=window.__finishProof={active:false,frames:[],keyframes:{},seenFinished:new Set(),paintedText:[],holdSeconds,keyframeCopyMs:[],cpu:{},longTasks:[],recorderEvents:[],observers:[],lastObservedAt:null};
+  // These counters observe existing work; they never add a GPU readback,
+  // throttle a clock, change an encoder or supply a synthetic render frame.
+  // Nested categories (capturePaint/drawImage and renderer/effects) must not
+  // be added together as if they were independent total CPU measurements.
+  const measure=(prototype,key,label)=>{
+   const original=prototype[key];prototype[key]=function(...args){
+    if(!proof.active)return original.apply(this,args);
+    const started=performance.now();try{return original.apply(this,args);}finally{
+     const elapsed=performance.now()-started,entry=proof.cpu[label]??={calls:0,totalMs:0,maxMs:0};entry.calls++;entry.totalMs+=elapsed;entry.maxMs=Math.max(entry.maxMs,elapsed);
+    }
+   };
+  };
+  for(const [prototype,key,label] of [[Race.prototype,'step','physics'],[RaceAudio.prototype,'stepRace','audioStep'],[RaceAudio.prototype,'updateRace','audioMix'],[Renderer.prototype,'raceEffects','contactEffects'],[Renderer.prototype,'effects','vehicleEffects'],[CanvasCaptureFeed.prototype,'paint','capturePaint'],[CanvasRenderingContext2D.prototype,'drawImage','drawImage']])measure(prototype,key,label);
+  const collectTasks=entries=>{for(const entry of entries)if(entry.startTime>=proof.startedAt&&proof.longTasks.length<4000)proof.longTasks.push({type:entry.entryType,startMs:entry.startTime,durationMs:entry.duration,blockingMs:entry.blockingDuration??null,renderStartMs:entry.renderStart??null,scripts:entry.scripts?.slice(0,8).map(script=>({durationMs:script.duration,executionStartMs:script.executionStart,source:script.sourceURL,function:script.sourceFunctionName}))??[]});};
+  for(const type of ['longtask','long-animation-frame'])if(PerformanceObserver.supportedEntryTypes.includes(type)){
+   const observer=new PerformanceObserver(list=>collectTasks(list.getEntries()));observer.observe({type,buffered:false});proof.observers.push(observer);
+  }
+  const recorderStart=MediaRecorder.prototype.start,observedRecorders=new WeakSet();
+  MediaRecorder.prototype.start=function(...args){
+   if(proof.active&&!observedRecorders.has(this)){
+    observedRecorders.add(this);const id=proof.recorderEvents.filter(event=>event.type==='start-call').length;
+    const record=(type,event)=>{if(proof.recorderEvents.length<100)proof.recorderEvents.push({id,type,wallMs:performance.now(),mimeType:this.mimeType,videoBitsPerSecond:this.videoBitsPerSecond,audioBitsPerSecond:this.audioBitsPerSecond,bytes:event?.data?.size??null});};
+    record('start-call');for(const type of ['start','dataavailable','pause','stop','error'])this.addEventListener(type,event=>record(type,event));
+   }
+   return recorderStart.apply(this,args);
+  };
   // Freeze the exact composed frame now, but do not PNG-encode it in the
   // recording loop. Synchronous encoding of two full-HD canvases was adding
   // long gaps between real rendered frames on software WebGL CI.
   const freeze=source=>{const copy=document.createElement('canvas');copy.width=source.width;copy.height=source.height;copy.getContext('2d',{alpha:false}).drawImage(source,0,0);return copy;};
   proof.export=()=>{
    proof.active=false;
+   for(const observer of proof.observers){collectTasks(observer.takeRecords());observer.disconnect();}
    const keyframes=Object.fromEntries(Object.entries(proof.keyframes).map(([key,{master,portrait,...meta}])=>[key,{...meta,master:master.toDataURL('image/png'),portrait:portrait.toDataURL('image/png')}]));
-   return {frames:proof.frames,keyframes,keyframeCopyMs:proof.keyframeCopyMs};
+   return {frames:proof.frames,keyframes,keyframeCopyMs:proof.keyframeCopyMs,timing:{startedAtMs:proof.startedAt,longTasks:proof.longTasks,recorderEvents:proof.recorderEvents}};
   };
   context.fillText=function(text,...args){if(proof.active)proof.paintedText.push(String(text));return fillText.call(this,text,...args);};
   const render=Renderer.prototype.render;
   Renderer.prototype.render=function(...args){
    if(proof.active)proof.paintedText=[];
-   const result=render.apply(this,args);
+   const started=performance.now(),result=render.apply(this,args),rendererCpuMs=performance.now()-started;
    if(proof.active)queueMicrotask(()=>{
     if(!proof.active||proof.frames.length>=4000)return;
     const value=window.RacingDiagnostics.getState(),finished=value.race.entries.filter(entry=>entry.status==='finished');
-    const frame={index:proof.frames.length,wallTime:performance.now()/1000,raceTime:value.race.time,phase:value.phase,paused:value.paused,recording:value.recording,
+    const observedAt=performance.now(),timing={intervalWallMs:proof.lastObservedAt===null?null:observedAt-proof.lastObservedAt,rendererCpuMs,observedCpu:proof.cpu,gpuMs:value.renderStats?.gpuMs??null,shaderWarmupMs:value.renderStats?.shaderWarmupMs??null};proof.cpu={};proof.lastObservedAt=observedAt;
+    const frame={index:proof.frames.length,wallTime:observedAt/1000,raceTime:value.race.time,phase:value.phase,paused:value.paused,recording:value.recording,timing,
      shot:value.shot,camera:value.camera,portraitLayout:value.portrait.layout,postFinishSeconds:value.presentation.postFinishSeconds,holdingFinish:value.presentation.holdingFinish,
      resultCard:proof.paintedText.includes('ผลการแข่งขัน'),pauseCard:proof.paintedText.some(text=>text==='PAUSED'||text==='REPLAY PAUSED'),
      finished:finished.map(entry=>({id:entry.id,time:entry.finishTime})),poses:value.presentation.entries};
@@ -111,7 +140,7 @@ try{
    return result;
   };
  },{holdSeconds:FINISH_HOLD_SECONDS});
- await page.evaluate(()=>{window.__finishProof.active=true;});
+ await page.evaluate(()=>{window.__finishProof.startedAt=performance.now();window.__finishProof.active=true;});
  await page.locator('#record-start').click();assert.equal((await state()).recording,true);
  await page.waitForFunction(()=>{
   const state=window.RacingDiagnostics.getState();
@@ -125,6 +154,7 @@ try{
  assert.deepEqual(saved.producer.episode,episode);assert.equal(completed.episode.results,1);
  const proof=await page.evaluate(()=>window.__finishProof.export());
  report.keyframeCopyMs=proof.keyframeCopyMs;
+ report.files.push(writeJSON('native-finish-timing.json',proof.timing));
   report.environment.quality=completed.performance.quality;
   report.performance={...completed.performance,observedNativeRenderFrames:proof.frames.length,scope:'Actual native 66-second-to-finish retake and presentation hold. Physics and render timing samples exclude paused/finished frames; observedNativeRenderFrames also includes the coast and final results paint.'};
  const keyframes={};
@@ -223,7 +253,7 @@ try{
  if(page){
   report.failureState=await page.evaluate(()=>window.RacingDiagnostics?.getState()).catch(()=>null);
   const partial=await page.evaluate(()=>window.__finishProof?.export()??null).catch(()=>null);
-  if(partial){writeJSON('failure-rendered-trace.json',partial.frames);for(const [key,frame] of Object.entries(partial.keyframes))for(const orientation of ['master','portrait'])writeFileSync(join(output,'failure-'+key+'-'+orientation+'.png'),Buffer.from(frame[orientation].split(',')[1],'base64'));}
+  if(partial){writeJSON('failure-rendered-trace.json',partial.frames);writeJSON('failure-native-finish-timing.json',partial.timing);for(const [key,frame] of Object.entries(partial.keyframes))for(const orientation of ['master','portrait'])writeFileSync(join(output,'failure-'+key+'-'+orientation+'.png'),Buffer.from(frame[orientation].split(',')[1],'base64'));}
   await page.screenshot({path:join(output,'failure.png'),fullPage:true}).catch(()=>{});
  }
  throw error;

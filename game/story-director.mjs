@@ -9,6 +9,9 @@ export const FINISH_APPROACH_METRES=190;
 export function finishApproachMetres(track){return 120;}
 export const MINIMUM_FIELD_HOLD_SECONDS=3;
 export const NORMAL_FIELD_HOLD_SECONDS=4.8;
+// Fixed physics steps can leave a nominal deadline a few trillionths short.
+// Do not add a whole render frame to every hold and accumulate cadence drift.
+const beforeTime=(time,deadline)=>time+1e-10<deadline;
 // Held optics authored against the actual episode's road, gantries and cars.
 // Low rails pass below the signs; no reactive lift or zoom interrupts a duel.
 const RACE_ONE_RAILS=Object.freeze({
@@ -206,10 +209,10 @@ export class StoryDirector {
    const readable=!observed||observed.readableIds.length>0;
    // The moving camera explains one duel, then returns to a road receiver.
    // It is not a persistent lock on the winner or an endlessly orbiting car.
-   if(clearRoad(entries)&&readable&&now<this.shot.holdUntil)return this.frame(race);
+   if(clearRoad(entries)&&readable&&beforeTime(now,this.shot.holdUntil))return this.frame(race);
    this.lastTrackingEnd=now;this.shot={ids:entries.map(entry=>entry.id),mode:'trackside',startedAt:now,holdUntil:0};this.observation=null;return null;
   }
-  if(!beat||!['side','pair','chase'].includes(beat.camera)||this.trackingBeats.has(beat.id)||now-this.lastTrackingEnd<MINIMUM_FIELD_HOLD_SECONDS||now-(this.shot.startedAt??0)<minimumFieldHold(race,this.shot))return null;
+  if(!beat||!['side','pair','chase'].includes(beat.camera)||this.trackingBeats.has(beat.id)||beforeTime(now-this.lastTrackingEnd,MINIMUM_FIELD_HOLD_SECONDS)||beforeTime(now-(this.shot.startedAt??0),minimumFieldHold(race,this.shot)))return null;
   // The jump is GOLDEN's close-up. The adjacent fixed bridge shot explains
   // the other route; stretching one moving lens across both hid the jump.
   const featured=beat.id==='bridge-attack'?beat.ids.slice(0,1):beat.ids;
@@ -250,7 +253,7 @@ export class StoryDirector {
   // A fresh replay seek can join an installation just as its last car leaves.
   // Its minimum on-air hold must not retain an observed empty road when the
   // next fixed installation is ready to receive the field.
-  if(this.shot.scenic&&passing.length&&(!scene||elapsed<minimumFieldHold(race,this.shot)&&!empty||!this.shot.opening&&elapsed<NORMAL_FIELD_HOLD_SECONDS&&!leaving&&!empty)){
+  if(this.shot.scenic&&passing.length&&(!scene||beforeTime(elapsed,minimumFieldHold(race,this.shot))&&!empty||!this.shot.opening&&beforeTime(elapsed,NORMAL_FIELD_HOLD_SECONDS)&&!leaving&&!empty)){
    this.shot={...this.shot,ids:sceneIds(passing,available?.length?available:this.shot.ids)};return this.frame(race);
   }
   if(scene){

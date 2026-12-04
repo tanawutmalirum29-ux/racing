@@ -75,4 +75,5 @@ test('Race One mixes road receivers with restrained rail duels and preserves the
  }
  assert.deepEqual(results[0].finishTimes,results[1].finishTimes,'camera sampling never changes the authored competition');
  assert.deepEqual(results[0].spans.map(span=>span.id),results[1].spans.map(span=>span.id),'the same story beats survive frame-rate changes');
+ for(let i=0;i<results[0].spans.length;i++)assert.ok(Math.abs(results[0].spans[i].time-results[1].spans[i].time)<=1/30+1e-7,`${results[0].spans[i].id} cut timing must agree within one 30 Hz frame`);
 });
