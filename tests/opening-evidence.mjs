@@ -3,10 +3,12 @@
 // Keep the first valid observation as a fallback, then replace it only once
 // when a preferred sample arrives (plus a positive-time sample for shot one).
 export const OPENING_EVIDENCE=Object.freeze([
- Object.freeze({key:'opening-course-corner',stage:'course-corner',start:0,end:2.2,target:.7}),
- Object.freeze({key:'opening-course-feature',stage:'course-feature',start:2.2,end:4.4,target:2.8}),
- Object.freeze({key:'opening-grid-front',stage:'grid',start:4.4,end:5.7,target:4.6}),
- Object.freeze({key:'opening-grid-rear',stage:'grid',start:5.7,end:7,target:6.1}),
+ Object.freeze({key:'opening-course-corner',stage:'course-corner',start:0,end:1.2,target:.4}),
+ Object.freeze({key:'opening-course-feature',stage:'course-feature',start:1.2,end:2.4,target:1.6}),
+ Object.freeze({key:'opening-course-descent',stage:'course-descent',start:2.4,end:3.6,target:2.8}),
+ Object.freeze({key:'opening-course-shortcut',stage:'course-shortcut',start:3.6,end:4.8,target:4.0}),
+ Object.freeze({key:'opening-grid-front',stage:'grid',start:4.8,end:5.9,target:5.0}),
+ Object.freeze({key:'opening-grid-rear',stage:'grid',start:5.9,end:7,target:6.3}),
  Object.freeze({key:'opening-countdown',stage:'focus',start:7,end:10,target:7.5})
 ]);
 export function openingEvidenceSlot(frame){
@@ -25,7 +27,7 @@ export function reviewOpeningEvidence(frames,keyframes){
  // Require the actual order of distinct stage transitions, not simply a Set
  // (which could hide a camera returning to an earlier shot).
  const stages=intro.map(frame=>frame.camera?.introStage).filter((stage,i,all)=>i===0||stage!==all[i-1]);
- const expected=['course-corner','course-feature','grid','focus'];
+ const expected=['course-corner','course-feature','course-descent','course-shortcut','grid','focus'];
  const observations=OPENING_EVIDENCE.map(slot=>{
   const evidence=keyframes[slot.key],frame=evidence&&frames[evidence.frameIndex];
   const valid=!!frame&&frame.index===evidence.frameIndex&&openingEvidenceSlot(frame)?.key===slot.key&&frame.introTime===evidence.introTime&&frame.raceTime===evidence.raceTime;

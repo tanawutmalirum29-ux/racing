@@ -6,20 +6,54 @@ export class FrameAcknowledgements {
  constructor(){this.count=0;this.last=null;this.pending=new Set();this.error=null;}
  receive(timestamp=null,detail={}){
   this.count++;this.last={...detail,count:this.count,at:performance.now(),timestamp};
-  for(const waiter of [...this.pending]){clearTimeout(waiter.timer);this.pending.delete(waiter);waiter.resolve(this.last);}
+  for(const waiter of [...this.pending])waiter.resolve(this.last);
  }
- next(timeoutMs){
+ next(timeoutMs,{signal}={}){
   if(this.error)return Promise.reject(this.error);
+  if(signal?.aborted)return Promise.reject(signal.reason??Error('Captured frame wait cancelled'));
   return new Promise((resolve,reject)=>{
-   const waiter={resolve,reject,timer:null};
-   waiter.timer=setTimeout(()=>{this.pending.delete(waiter);reject(Error('Timed out waiting for the final captured video frame'));},timeoutMs);
+   const waiter={timer:null},settle=(complete,value)=>{
+    if(!this.pending.delete(waiter))return;
+    clearTimeout(waiter.timer);signal?.removeEventListener('abort',abort);complete(value);
+   },abort=()=>waiter.reject(signal.reason??Error('Captured frame wait cancelled'));
+   waiter.resolve=value=>settle(resolve,value);waiter.reject=error=>settle(reject,error);
    this.pending.add(waiter);
+   signal?.addEventListener('abort',abort,{once:true});
+   waiter.timer=setTimeout(()=>waiter.reject(Error('Timed out waiting for the final captured video frame')),timeoutMs);
   });
  }
  fail(error){
   this.error=error;
-  for(const waiter of this.pending){clearTimeout(waiter.timer);waiter.reject(error);}this.pending.clear();
+  for(const waiter of [...this.pending])waiter.reject(error);
  }
+}
+
+// Install this before calling recorder.start(). A recording state alone does
+// not mean the browser has started its asynchronous encoder. Both a real
+// start event and a fresh raw-track acknowledgement are required; neither
+// changes the recording's media origin or advances the game clock.
+export function createCaptureStartup(recorder,feed,{timeoutMs=30000}={}){
+ if(!Number.isFinite(timeoutMs)||timeoutMs<=0)throw Error('Invalid capture startup timeout');
+ if(!recorder?.addEventListener||!recorder?.removeEventListener||!feed?.acks?.next)throw Error('Capture startup needs a recorder and an acknowledged feed');
+ const controller=new AbortController();let settled=false,startedAt=null,firstFrameAt=null,timer=null,resolveReady,rejectReady;
+ const ready=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject;});
+ // recorder.start() can throw synchronously before its caller can await ready.
+ // Keep the returned promise rejectable without an unhandled interim rejection.
+ ready.catch(()=>{});
+ const cleanup=()=>{clearTimeout(timer);for(const [type,listener] of listeners)recorder.removeEventListener(type,listener);controller.abort();};
+ const fail=reason=>{if(settled)return;settled=true;cleanup();rejectReady(reason instanceof Error?reason:Error(String(reason??'Capture startup cancelled')));};
+ const complete=()=>{if(settled||startedAt===null||firstFrameAt===null)return;settled=true;cleanup();resolveReady({startedAt,firstFrameAt});};
+ const listeners=[['start',()=>{startedAt??=performance.now();complete();}],['error',event=>fail(event.error??Error('Encoder failed while starting capture'))],['stop',()=>fail(Error('Encoder stopped before capture was ready'))]];
+ try{
+  for(const [type,listener] of listeners)recorder.addEventListener(type,listener);
+  timer=setTimeout(()=>fail(Error('Timed out waiting for capture startup')),timeoutMs);
+  feed.acks.next(timeoutMs,{signal:controller.signal}).then(frame=>{
+   if(settled)return;if(!Number.isFinite(frame?.at)){fail(Error('Invalid captured frame acknowledgement'));return;}
+   firstFrameAt=frame.at;complete();
+  },fail);
+  if(feed.closed)fail(Error('Capture feed closed before startup'));
+ }catch(error){fail(error);}
+ return {ready,cancel:fail};
 }
 
 // This comparison concerns the raw capture feed, before encoding. Allow the

@@ -3,15 +3,26 @@
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const unit=v=>{const m=Math.hypot(...v)||1;return v.map(x=>x/m);};
 const dot=(a,b)=>a.reduce((sum,x,i)=>sum+x*b[i],0);
+function bodyContactHeight(car,point){
+ const x=(point[0]-car.x)*Math.cos(car.yaw)-(point[1]-car.z)*Math.sin(car.yaw),z=(point[0]-car.x)*Math.sin(car.yaw)+(point[1]-car.z)*Math.cos(car.yaw);
+ let height=.42;
+ if(Math.abs(x)>.72)for(const axle of [-1.30,1.27]){
+  const distance=Math.abs(z-axle);
+  // The side shell has real wheel openings. A metal body strike belongs on
+  // the fender lip above that opening, never in the hollow wheel centre.
+  if(distance<.415)height=Math.max(height,.40+Math.sqrt(.415**2-distance**2));
+ }
+ return (car.y??0)+height;
+}
 
 export function makePairSurfaceContact(a,b,contact,impact,slide,time){
  if(!contact || impact<=.35&&slide<=1.5)return null;
  const ac=a.car??a,bc=b.car??b;
  return {type:'surface-contact',surface:'car',a:a.id,b:b.id,time,
-  point:[contact.point[0],Math.max(ac.y,bc.y)+.42,contact.point[1]],
+  point:[contact.point[0],Math.max(bodyContactHeight(ac,contact.point),bodyContactHeight(bc,contact.point)),contact.point[1]],
   normal:[contact.normal[0],0,contact.normal[1]],
   velocity:[(ac.vx+bc.vx)/2,0,(ac.vz+bc.vz)/2],
-  normalSpeed:Math.max(0,impact),slipSpeed:Math.max(0,slide),depth:contact.depth};
+  normalSpeed:Math.max(0,impact),slipSpeed:Math.max(0,slide),depth:contact.depth,floor:Math.min(ac.y,bc.y)};
 }
 
 export function landingAmplitude(speed){return clamp((Math.abs(speed)-2)*.032,.035,.26);}
@@ -69,20 +80,35 @@ export function emitContactSparks(particles,emitters,events,dt,limit,random){
   const key=event.surface+':'+pair.join(':'),time=event.time??0;
   let state=emitters.get(key);if(!state||time<state.time)state={carry:0,lastBurst:-Infinity,time};
   const n=unit(normal),vn=dot(velocity,n),tangent=velocity.map((v,i)=>v-n[i]*vn),speed=Math.hypot(...tangent),direction=unit(tangent);
-  state.carry+=clamp((slide-1.5)*2.2,0,event.surface==='ground'?90:65)*Math.max(0,dt);
+  state.carry+=clamp((slide-1.5)*4.3,0,event.surface==='ground'?145:112)*Math.max(0,dt);
   let count=Math.floor(state.carry);state.carry-=count;
-  if(impact>.8&&time-state.lastBurst>.065){count+=clamp(Math.ceil(Math.sqrt(impact)*3),3,18);state.lastBurst=time;}
+  const burst=impact>.8&&time-state.lastBurst>.11;
+  if(burst){count+=clamp(Math.ceil(Math.sqrt(impact)*8),8,42);state.lastBurst=time;}
   state.time=time;emitters.set(key,state);
   for(let i=0;i<count;i++){
    if(particles.length>=limit){const smoke=particles.findIndex(p=>!p.spark);if(smoke<0)break;particles.splice(smoke,1);}
-   const force=.8+random()*(1.3+Math.sqrt(impact)*.9),kick=event.surface==='car'?(random()-.5)*2:1;
-   const drag=1.4+random()*Math.min(7,1+speed*.12),jitter=.55+impact*.05;
-   const v=velocity.map((value,j)=>value*.16-direction[j]*drag+n[j]*force*kick+(random()-.5)*jitter);
-   v[1]+=event.surface==='ground'?.15+random()*.55:.7+random()*1.7;
+   const force=1.5+random()*(2.2+Math.sqrt(impact)*1.25),kick=event.surface==='car'?(random()-.5)*2:1;
+   const drag=2.2+random()*Math.min(9,1+speed*.18),jitter=.9+impact*.09;
+   const v=velocity.map((value,j)=>value*.23-direction[j]*drag+n[j]*force*kick+(random()-.5)*jitter);
+   v[1]+=event.surface==='ground'?.3+random()*1.2:.9+random()*2.5;
    particles.push({x:point[0]+n[0]*.012,y:point[1]+n[1]*.012,z:point[2]+n[2]*.012,
-    vx:v[0],vy:v[1],vz:v[2],age:0,life:.16+random()*.24,size:.035+random()*.025,
+    vx:v[0],vy:v[1],vz:v[2],age:0,life:.34+random()*.34,size:.09+random()*.07,
     spark:true,boost:false,boostTint:0,contactSurface:event.surface,origin:point.slice(),
-    floor:event.surface==='ground'?event.floor??point[1]-.025:undefined});
+    floor:event.floor??(event.surface==='ground'?point[1]-.025:undefined)});
+  }
+  if(burst){
+   const add=p=>{if(particles.length>=limit)return;particles.push({x:point[0]+n[0]*.012,y:point[1]+n[1]*.012,z:point[2]+n[2]*.012,age:0,
+    spark:false,boost:false,boostTint:0,contactSurface:event.surface,origin:point.slice(),...p});};
+   // A brief hot core and a few small metal chips clarify the exact strike.
+   // These are depth-tested world particles, never a screen-space explosion.
+   add({vx:velocity[0]*.18,vy:.25,vz:velocity[2]*.18,life:.14,size:.32+Math.sqrt(impact)*.13,flash:true});
+   if(impact>2.2)for(let i=0;i<Math.min(5,Math.ceil(impact*.55));i++){
+    const kick=event.surface==='car'?(random()-.5)*2:1;
+    add({vx:velocity[0]*.27+n[0]*kick*(1+random()*4)+(random()-.5)*3,vy:1.5+random()*3.5,
+     vz:velocity[2]*.27+n[2]*kick*(1+random()*4)+(random()-.5)*3,life:.55+random()*.38,size:.055+random()*.055,debris:true,
+     floor:event.floor??point[1]-(event.surface==='car'?.42:.36)});
+   }
+   if(impact>3.5)add({vx:velocity[0]*.18,vy:.6,vz:velocity[2]*.18,life:.48,size:.22+Math.sqrt(impact)*.07,dust:true});
   }
  }
  // Contact keys are bounded by the roster, but old seek-time entries must not

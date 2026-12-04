@@ -7,6 +7,7 @@ import {LAUNCH,launchRating,botLaunchTime} from './launch.mjs';
 import {saveVehicle,saveDriver,readVehicle,readDriver} from './snapshot.mjs';
 import {getScenario,validateScenario,bindScenarioDriver,scenarioCommand,RACE_ONE_ID} from './scenarios.mjs';
 import {makePairSurfaceContact} from './contact-effects.mjs';
+import {applyBodyContact} from './body-damage.mjs';
 
 export const RACERS=Object.freeze([
  {name:'CRIMSON',number:11,symbol:'◆',color:'#ef5361',tint:[0,0,0],skill:0,style:'balanced'},
@@ -245,6 +246,9 @@ export class Race {
   for(const e of commands.keys()){
    const samples=new Map();for(const sample of e.car.contactSamples??[]){const key=sample.surface+':'+(sample.contactKey??0),previous=samples.get(key);if(!previous||(sample.normalSpeed??0)+(sample.slipSpeed??0)>(previous.normalSpeed??0)+(previous.slipSpeed??0))samples.set(key,sample);}
    for(const sample of samples.values())this.events.push({...sample,id:e.id,time:this.time});
+  }
+  for(const event of this.events)if(event.type==='surface-contact'){
+   for(const id of event.surface==='car'?[event.a,event.b]:[event.id])if(this.entries[id])applyBodyContact(this.entries[id].car,event,dt);
   }
   for(const e of commands.keys()){
    if(e.car.lap>=(this.scenario?.laps??options.laps??1)){e.finishTime=this.time;e.status='finished';this.events.push({type:'finish',id:e.id});continue;}

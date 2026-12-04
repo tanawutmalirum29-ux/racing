@@ -2,6 +2,7 @@ import {Driver, Vehicle} from './physics.mjs';
 import {clamp, wrap} from './neon-rush.mjs';
 import {validateBoostSnapshot, boostInitial} from './boost.mjs';
 import {legacyNeonTrack} from './legacy-neon-rush.mjs';
+import {readBodyDamage} from './body-damage.mjs';
 
 const legacyLength=2374.216909554419; // v0.1.9 closed centreline, measured in metres
 const roadKeys=['roadId','roadS','nextGate','y','vy','airborne','airUsed','airRemaining',
@@ -9,6 +10,7 @@ const roadKeys=['roadId','roadS','nextGate','y','vy','airborne','airUsed','airRe
 
 export function saveVehicle(car) {
   const {track,...state}=car;
+  if(car.bodyDamage?.patches.length)state.bodyDamage=readBodyDamage(car.bodyDamage);
   return state;
 }
 export function saveDriver(driver) {
@@ -40,6 +42,7 @@ function readVehicleOnTrack(data,version,track) {
   let defaults=initial;
   if(version<3) defaults=Object.fromEntries(Object.entries(initial).filter(([k])=>!roadKeys.includes(k)));
   let v=readFields(data,defaults);
+  if(data?.bodyDamage!==undefined)v.bodyDamage=readBodyDamage(data.bodyDamage);
   if(!inRange(v.x,-1000,1000)||!inRange(v.z,-1000,1000)||!inRange(v.speed,0,130)||
      !Number.isInteger(v.lap)||v.lap<0||v.time<0||!Number.isInteger(v.gear)||!inRange(v.gear,1,6)) throw Error('Vehicle outside bounds');
   validateBoostSnapshot(v);

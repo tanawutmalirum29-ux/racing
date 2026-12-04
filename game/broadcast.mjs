@@ -2,6 +2,7 @@ import {clamp} from './physics.mjs';
 import {portraitFraming,OPENING_HOLD_SECONDS} from './story-director.mjs';
 import {carPose} from './renderer.mjs';
 import {INTRO_END} from './launch.mjs';
+import {OPENING_GRID_START} from './opening-programme.mjs';
 export const OUTPUT_WIDTH=1920,OUTPUT_HEIGHT=1080;
 export const timeText=t=>{if(!Number.isFinite(t))return '—';const ms=Math.round(t*1000);return `${String(Math.floor(ms/60000)).padStart(2,'0')}:${String(Math.floor(ms/1000)%60).padStart(2,'0')}.${String(ms%1000).padStart(3,'0')}`;};
 const label=(ctx,value,x,y,size=24,color='#f1f6ff',align='left',weight=700)=>{
@@ -84,7 +85,7 @@ export function drawMap(ctx,track,race,focusIds,x,y,w,h){
 // Selection belongs to the producer. The audience only sees identities that
 // the current camera actually shows; an empty shot cannot advertise a duel.
 function audienceEntries(race,shot,view,{intro=false,introTime=0}={}){
- const ids=intro?(view?.introStage==='map'||view?.introStage?.startsWith('course-')?[]:view?.featuredIds??(introTime<4.4?[]:shot?.ids??[])):shot?.ids??[0];
+ const ids=intro?(view?.introStage==='map'||view?.introStage?.startsWith('course-')?[]:view?.featuredIds??(introTime<OPENING_GRID_START?[]:shot?.ids??[])):shot?.ids??[0];
  const visible=view?.visibleIds??view?.sceneVisibleIds,offscreen=new Set(view?.offscreenIds??[]);
  return ids.map(id=>race.entries.find(e=>e.id===id)).filter(e=>{
   if(!e||offscreen.has(e.id)||visible&&!visible.includes(e.id))return false;
@@ -94,6 +95,13 @@ function audienceEntries(race,shot,view,{intro=false,introTime=0}={}){
  }).slice(0,2);
 }
 const countdownText=time=>time<INTRO_END-3?'':time<INTRO_END?String(Math.ceil(INTRO_END-time)):'GO';
+export function actionCaption(race,shot,view,phase){
+ const cue=shot?.actionCue,age=race.time-(shot?.startedAt??race.time);
+ if(phase!=='running'||!cue?.title||!cue.ids?.length||age<0||age>2.8)return null;
+ const entries=audienceEntries(race,shot,view);
+ if(!cue.ids.every(id=>entries.some(entry=>entry.id===id)))return null;
+ return {title:cue.title,entries,alpha:Math.min(1,(2.8-age)/.35)};
+}
 function driverBadge(ctx,e,rank,x,y,w=310){
  box(ctx,x,y,w,74);ctx.fillStyle=e.color;ctx.fillRect(x,y,5,74);label(ctx,`P${rank}  ${e.symbol??'◆'} ${String(e.number??e.id+1).padStart(2,'0')}`,x+17,y+20,19,e.color);label(ctx,e.name,x+17,y+48,26);label(ctx,`${Math.round(e.car.speed*3.6)}`,x+w-17,y+29,30,e.color,'right',900);label(ctx,'km/h',x+w-17,y+55,14,'#afbed2','right');
 }
@@ -102,7 +110,7 @@ export function drawBroadcast(ctx,state){
  if(!settings.hud)return;
  const w=ctx.canvas.width,h=ctx.canvas.height;ctx.save();ctx.setTransform(w/1920,0,0,h/1080,0,0);ctx.globalAlpha=1;
  const rank=race.rank(),selected=audienceEntries(race,shot,view,{intro:phase==='intro',introTime}),ids=selected.map(e=>e.id),focus=selected[0]??rank[0]??race.player;
- const touringMap=phase==='intro'&&(view?.introStage==='map'||view?.introStage?.startsWith('course-')||!view?.introStage&&introTime<4.4),raceTitle=race.scenario?.title??track.title??'NEON RUSH';
+ const touringMap=phase==='intro'&&(view?.introStage==='map'||view?.introStage?.startsWith('course-')||!view?.introStage&&introTime<OPENING_GRID_START),raceTitle=race.scenario?.title??track.title??'NEON RUSH';
  const gradient=ctx.createLinearGradient(0,0,0,190);gradient.addColorStop(0,'#050c18eb');gradient.addColorStop(1,'#050c1800');ctx.fillStyle=gradient;ctx.fillRect(0,0,1920,190);
  label(ctx,'NITRO FURY',54,47,27,'#72e7ff','left',900);label(ctx,raceTitle,54,88,35);
  if(replaying)label(ctx,'REPLAY',54,125,17,'#adbed1');
@@ -123,6 +131,8 @@ export function drawBroadcast(ctx,state){
   selected.forEach((e,i)=>driverBadge(ctx,e,rank.indexOf(e)+1,54+i*330,924));
   box(ctx,1600,760,270,272,'#06111fbb');drawMap(ctx,track,race,ids,1624,785,222,222);
   rank.forEach((e,i)=>{box(ctx,54,180+i*47,252,40,'#07121fbb',6);label(ctx,i+1,74,201+i*47,19);label(ctx,`${e.symbol??'◆'} ${String(e.number??e.id+1).padStart(2,'0')} ${e.name}`,110,201+i*47,19,e.color);});
+  const cue=actionCaption(race,shot,view,phase);
+  if(cue){ctx.save();ctx.globalAlpha=cue.alpha;box(ctx,800,922,740,82,'#071321df',10);ctx.fillStyle=cue.entries[0].color;ctx.fillRect(800,934,4,57);label(ctx,cue.title,824,948,29,'#fff','left',850);label(ctx,cue.entries.map(e=>e.name).join('  ×  '),824,982,20,'#c6d8e6');ctx.restore();}
  }
  if(paused&&phase==='running'&&!prepared)label(ctx,'หยุดชั่วคราว',960,160,22,'#ced8e7','center');
  if(phase==='finished'){

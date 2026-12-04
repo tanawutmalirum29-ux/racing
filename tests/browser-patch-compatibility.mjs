@@ -15,6 +15,7 @@ import {fitsHostedSnapshot} from '../game/hosted-snapshot.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const output=join(root,'artifacts/text-tunnel/compatibility');
+const releaseManifest=JSON.parse(readFileSync(new URL('../simverse.game.json',import.meta.url),'utf8'));
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/patch-0.5.0-production107.json',import.meta.url),'utf8'));
 const archivedReplay=RaceReplay.restore(new Track(fixture.replay.metadata.trackId),fixture.replay);
 const expectedTimeline=archivedReplay.timeline(),start=archivedReplay.startTime,end=archivedReplay.duration;
@@ -31,7 +32,7 @@ const writeJSON=(name,value)=>{writeFileSync(join(output,name),JSON.stringify(va
 const check=(name,detail={})=>{report.checks.push({name,pass:true,...detail});console.log('PASS',name);};
 let browser,page;
 try{
- assert.equal(GAME_VERSION,'0.6.0');assert.equal(fixture.replay.metadata.gameVersion,'0.5.0');
+ assert.equal(GAME_VERSION,releaseManifest.version,'the published manifest and producer version must agree');assert.equal(fixture.replay.metadata.gameVersion,'0.5.0');
  assert.equal(start,70);assert.equal(Math.round(end/DT),9245);
  browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  report.environment.browser=browser.version();
@@ -88,7 +89,7 @@ try{
  }
  report.files.push(writeJSON('upgraded-compact-save.json',upgradedHost));
  await screenshot('old-compact-save-restored.png');
- check('Actual 0.5.0 compact save reopens in 0.6.0 with exact finishes and one unchanged episode result',{oldBytes:Buffer.byteLength(JSON.stringify(fixture.snapshot)),newBytes:Buffer.byteLength(JSON.stringify(upgradedHost)),finishTicks:expectedFinish,standings:oldSaveState.episode.standings});
+ check('Actual 0.5.0 compact save reopens in the current producer with exact finishes and one unchanged episode result',{oldBytes:Buffer.byteLength(JSON.stringify(fixture.snapshot)),newBytes:Buffer.byteLength(JSON.stringify(upgradedHost)),finishTicks:expectedFinish,standings:oldSaveState.episode.standings});
 
  // Import through the visible production file input; do not inject a private
  // replay object or call the simulation in place of the app import path.

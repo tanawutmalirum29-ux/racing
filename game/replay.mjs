@@ -14,6 +14,7 @@ const alive=e=>e.status==='active'||e.status==='ghost';
 const key=(a,b)=>Math.min(a,b)+':'+Math.max(a,b);
 const trackId=track=>track.trackId??'neon-rush';
 const trackVersion=track=>track.version??1;
+const scenarioGameVersion=(scenario,archived,current=GAME_VERSION)=>archived===current||scenario.version===1&&archived==='0.6.0';
 
 export function raceRules(settings={}){
  for(const flag of ['drift','boost'])if(settings[flag]!==undefined&&typeof settings[flag]!=='boolean')throw Error('Invalid replay '+flag+' rule');
@@ -24,7 +25,7 @@ export function raceRules(settings={}){
 
 export function raceMetadata(race,settings={}){
  const rules=raceRules(race.scenario?.rules??settings.rules??settings),gameVersion=settings.gameVersion??GAME_VERSION;
- if(race.scenarioId&&gameVersion!==GAME_VERSION)throw Error('Authored replay requires its scenario-capable game version');
+ if(race.scenarioId&&!scenarioGameVersion(race.scenario,gameVersion))throw Error('Authored replay requires its scenario-capable game version');
  return Object.freeze({gameVersion,snapshotVersion:SNAPSHOT_VERSION,aiPolicyVersion:AI_POLICY_VERSION,seed:race.seed,...(race.scenarioId?{scenarioId:race.scenarioId,scenarioVersion:race.scenarioVersion,title:race.scenario.title}:{}),trackId:trackId(race.track),trackVersion:trackVersion(race.track),raceNumber:String(settings.raceNumber??'1'),rules,
   racers:race.entries.map(e=>({id:e.id,racerId:e.racerId??e.id,name:e.name,number:e.number??e.id+1,symbol:e.symbol??'◆',color:e.color,style:e.style,skill:racerSkill(rules.intensity,e.skill),skillOffset:e.skill,grid:e.grid,plannedLaunch:e.plannedLaunch}))});
 }
@@ -142,7 +143,7 @@ export class RaceReplay {
  static restore(track,data,{gameVersion=GAME_VERSION}={}){
   if(!data||data.schema!==REPLAY_SCHEMA||!compatibleGameVersion(data.metadata?.gameVersion,gameVersion)||data.metadata?.aiPolicyVersion!==AI_POLICY_VERSION)throw Error('Replay game or AI policy version mismatch');
   if(data.metadata.trackId!==trackId(track)||data.metadata.trackVersion!==trackVersion(track))throw Error('Replay track version mismatch');
-  if(data.metadata.scenarioId){const scenario=validateScenario(data.metadata.scenarioId,data.metadata.scenarioVersion,track);if(data.metadata.gameVersion!==GAME_VERSION||data.metadata.seed!==0||JSON.stringify(raceRules(data.metadata.rules))!==JSON.stringify(raceRules(scenario.rules)))throw Error('Replay scenario rules or version mismatch');}
+  if(data.metadata.scenarioId){const scenario=validateScenario(data.metadata.scenarioId,data.metadata.scenarioVersion,track);if(!scenarioGameVersion(scenario,data.metadata.gameVersion,gameVersion)||data.metadata.seed!==0||JSON.stringify(raceRules(data.metadata.rules))!==JSON.stringify(raceRules(scenario.rules)))throw Error('Replay scenario rules or version mismatch');}
   else if(data.metadata.scenarioVersion!==undefined)throw Error('Invalid replay scenario reference');
   if(!Number.isInteger(data.metadata.seed)||!bounded(data.metadata.seed,0,2**32-1)||!Number.isInteger(data.interval)||!bounded(data.interval,120,1200)||!Number.isInteger(data.lastTick)||!bounded(data.lastTick,0,216000)||!bounded(data.duration,0,1800.1)||Math.abs(data.duration/DT-data.lastTick)>.01||!Array.isArray(data.frames)||!data.frames.length||data.frames.length>1802||!Array.isArray(data.events)||data.events.length>20000)throw Error('Invalid replay archive');
   const replay=new RaceReplay(track,data.metadata,{checkpointSeconds:data.interval*DT});let last=-1;
