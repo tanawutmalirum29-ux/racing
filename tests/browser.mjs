@@ -26,9 +26,12 @@ const downloadRecording=async (index,base,{seed,start,end}={})=>{
   const png=window.RacingDiagnostics.getCaptureFrame(label);if(!png)return null;
   const image=new Image();image.src=png;await image.decode();const output=document.createElement('canvas');output.width=image.width;output.height=image.height;const context=output.getContext('2d');context.drawImage(image,0,0);
   let clockGlyphDice=null,expectedClockPixels=null;
-  if(image.width===1920){
-   const a=document.querySelector('#game').getContext('2d').getImageData(1655,65,230,46).data,b=context.getImageData(1655,65,230,46).data;
-   let expected=0,actual=0,intersection=0;const white=(pixels,i)=>Math.min(pixels[i],pixels[i+1],pixels[i+2])>190&&Math.max(pixels[i],pixels[i+1],pixels[i+2])-Math.min(pixels[i],pixels[i+1],pixels[i+2])<35;
+  {
+   const landscape=image.width===1920,source=document.querySelector(landscape?'#game':'#portrait-output').getContext('2d');
+   let x=1655,y=65,w=230,h=46;
+   if(!landscape){const settings=window.__registered.snapshot.save().settings;source.save();source.font='700 26px system-ui,sans-serif';x=Math.floor(64+source.measureText(`RACE ${settings.raceNumber}  ·  LAP 1 / ${settings.laps}  ·  `).width)-2;w=Math.ceil(source.measureText('00:00.000').width)+4;source.restore();y=185;h=42;}
+   const a=source.getImageData(x,y,w,h).data,b=context.getImageData(x,y,w,h).data;
+   let expected=0,actual=0,intersection=0;const white=(pixels,i)=>Math.min(pixels[i],pixels[i+1],pixels[i+2])>(landscape?190:145)&&Math.max(pixels[i],pixels[i+1],pixels[i+2])-Math.min(pixels[i],pixels[i+1],pixels[i+2])<(landscape?35:65);
    for(let i=0;i<a.length;i+=4){const x=white(a,i),y=white(b,i);expected+=x;actual+=y;intersection+=x&&y;}expectedClockPixels=expected;clockGlyphDice=2*intersection/Math.max(1,expected+actual);
   }
   return {png,clockGlyphDice,expectedClockPixels};
@@ -37,7 +40,7 @@ const downloadRecording=async (index,base,{seed,start,end}={})=>{
  const {png:rawPng,...rawResult}=rawProof??{};(report.captureDiagnostics??=[]).push({file:name,rawFrame:rawProof?{file:rawFile,...rawResult}:null,captureFlush:mapping.captureFlush});
  assert.equal(mapping.schema,'nitro-fury.recording-map.v1');assert.equal(mapping.seed,seed);assert.equal(mapping.frames[0].mediaTime,0);assert.ok(mapping.frames.length>2);assert.ok(mapping.mediaDuration>0);
  assert.equal(mapping.captureFlush?.confirmed,true,'the captured video track must acknowledge the final painted frame');assert.equal(mapping.captureFlush.rounds,1);assert.equal(mapping.captureFlush.pixelProof?.matched,true);assert.ok(mapping.captureFlush.pacedFrames>0);assert.ok(Math.abs(mapping.captureFlush.finalRaceTime-end)<=1/120+.001);
- assert.ok(rawProof,'the final captured track must retain its observed raw pixels');if(rawProof.clockGlyphDice!==null){assert.ok(rawProof.expectedClockPixels>200);assert.ok(rawProof.clockGlyphDice>.97,'the raw captured video clock must match the frozen race frame: '+rawProof.clockGlyphDice);}
+ assert.ok(rawProof,'the final captured track must retain its observed raw pixels');if(rawProof.clockGlyphDice!==null){assert.ok(rawProof.expectedClockPixels>200);assert.ok(rawProof.clockGlyphDice>(base.endsWith('landscape')?.97:.95),'the raw captured video clock must match the frozen race frame: '+rawProof.clockGlyphDice);}
  assert.ok(Math.abs(mapping.frames[0].raceTime-start)<=1/120+.001);assert.ok(mapping.frames.at(-1).raceTime>=end-1/120-.001);
  for(let frame=1;frame<mapping.frames.length;frame++){assert.ok(mapping.frames[frame].mediaTime>mapping.frames[frame-1].mediaTime);assert.ok(mapping.frames[frame].raceTime>=mapping.frames[frame-1].raceTime);}
  mapping.sourceFile=mapping.file;mapping.file=name;writeFileSync(mapPath,JSON.stringify(mapping,null,2));
@@ -58,10 +61,12 @@ const downloadRecording=async (index,base,{seed,start,end}={})=>{
   await new Promise(requestAnimationFrame);
   const output=document.createElement('canvas');output.width=v.videoWidth;output.height=v.videoHeight;const context=output.getContext('2d');context.drawImage(v,0,0);
   let clockGlyphDice=null,expectedClockPixels=null;
-  if(v.videoWidth===1920){
-   const source=document.querySelector('#game').getContext('2d'),a=source.getImageData(1655,65,230,46).data,b=context.getImageData(1655,65,230,46).data;
-   let expected=0,actual=0,intersection=0;
-   const white=(pixels,i)=>Math.min(pixels[i],pixels[i+1],pixels[i+2])>190&&Math.max(pixels[i],pixels[i+1],pixels[i+2])-Math.min(pixels[i],pixels[i+1],pixels[i+2])<35;
+  {
+   const landscape=v.videoWidth===1920,source=document.querySelector(landscape?'#game':'#portrait-output').getContext('2d');
+   let x=1655,y=65,w=230,h=46;
+   if(!landscape){const settings=window.__registered.snapshot.save().settings;source.save();source.font='700 26px system-ui,sans-serif';x=Math.floor(64+source.measureText(`RACE ${settings.raceNumber}  ·  LAP 1 / ${settings.laps}  ·  `).width)-2;w=Math.ceil(source.measureText('00:00.000').width)+4;source.restore();y=185;h=42;}
+   const a=source.getImageData(x,y,w,h).data,b=context.getImageData(x,y,w,h).data;
+   let expected=0,actual=0,intersection=0;const white=(pixels,i)=>Math.min(pixels[i],pixels[i+1],pixels[i+2])>(landscape?190:145)&&Math.max(pixels[i],pixels[i+1],pixels[i+2])-Math.min(pixels[i],pixels[i+1],pixels[i+2])<(landscape?35:65);
    for(let i=0;i<a.length;i+=4){const x=white(a,i),y=white(b,i);expected+=x;actual+=y;intersection+=x&&y;}
    expectedClockPixels=expected;clockGlyphDice=2*intersection/Math.max(1,expected+actual);
   }

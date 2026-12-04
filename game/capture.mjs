@@ -127,7 +127,9 @@ export async function flushCaptureFeeds(feeds,{timeoutMs=8000,holdMs=2000,paceMs
  let frames=null,pacedFrames=0,proofRequests=0;
  const proof=Promise.all(feeds.map(feed=>feed.frameAfterPaint(timeoutMs))).then(value=>{frames=value;return value;});
  while(!frames){
-  await Promise.race([proof,wait(paceMs)]);
+  let timer;
+  try{await Promise.race([proof,new Promise(resolve=>{timer=setTimeout(resolve,paceMs);})]);}
+  finally{clearTimeout(timer);}
   if(frames)break;
   for(const feed of feeds)feed.paintFrozen();
   proofRequests++;
