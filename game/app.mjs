@@ -7,7 +7,7 @@ import {Race,RACERS,AI_POLICY_VERSION,racerSkill} from './race.mjs';
 import {TRACKS,validateTrackReference} from './tracks.mjs';
 import {RaceReplay,raceRules} from './replay.mjs';
 import {StoryDirector,openingShot,OPENING_HOLD_SECONDS} from './story-director.mjs';
-import {GAME_VERSION} from './version.mjs';
+import {GAME_VERSION,compatibleGameVersion,recordingVersions} from './version.mjs';
 import {createEpisode,nextEpisodeRace,episodeRace,recordEpisodeResult,episodeStandings,saveEpisode,restoreEpisode,compareShortcut} from './production.mjs';
 import {drawBroadcast,drawPortrait,timeText} from './broadcast.mjs';
 import {LAUNCH,INTRO_END,TIMING_START} from './launch.mjs';
@@ -209,7 +209,7 @@ function startRecording(){
  if(!replaying){prepareRestart();if(!episode&&!rerunGrid){makeEpisode();prepared=true;}}else{seekReplay(replaySelection?.start??0,{end:replaySelection?.end??replay.duration});}
  capturePreparing=true;try{render(0);}finally{capturePreparing=false;}
  latestCaptureFeeds=new Map();
- recordingSession={schema:'nitro-fury.recording-map.v1',captureId:`t${Math.round(race.time/DT)}-${Date.now().toString(36)}-${++captureSequence}`,gameVersion:GAME_VERSION,aiPolicyVersion:AI_POLICY_VERSION,finishRunoutVersion:FINISH_RUNOUT_VERSION,trackId:track.trackId,trackVersion:track.version,seed:race.seed,startedAt:performance.now(),mediaDuration:0,frames:[{mediaTime:0,raceTime:race.time,phase}]};
+ recordingSession={schema:'nitro-fury.recording-map.v1',captureId:`t${Math.round(race.time/DT)}-${Date.now().toString(36)}-${++captureSequence}`,...recordingVersions(replaying?replay.metadata.gameVersion:GAME_VERSION),aiPolicyVersion:AI_POLICY_VERSION,finishRunoutVersion:FINISH_RUNOUT_VERSION,trackId:track.trackId,trackVersion:track.version,seed:race.seed,startedAt:performance.now(),mediaDuration:0,frames:[{mediaTime:0,raceTime:race.time,phase}]};
  try{recorders.push(recorderFor(canvas,'master-1920x1080',recordingSession));if(settings.recordPortrait)recorders.push(recorderFor(portrait,'portrait-1080x1920',recordingSession));launch();setMessage('กำลังบันทึกภาพพร้อมเสียง · กรอบไกด์ไม่อยู่ในไฟล์');}catch(e){stopRecording();setMessage('เริ่มบันทึกไม่ได้: '+e.message);}
  syncUI();
 }
@@ -266,7 +266,7 @@ function hostedSnapshot(){
 }
 function restore(data){
  if(!data||![1,2,3,4,5,6].includes(data.version)||!data.settings||!data.vehicle||!data.driver?.command||!['ready','intro','running','finished'].includes(data.phase))throw Error('Invalid snapshot');
- if(data.version===6&&data.gameVersion!==GAME_VERSION)throw Error('Snapshot game version mismatch');
+ if(data.version===6&&!compatibleGameVersion(data.gameVersion))throw Error('Snapshot game version mismatch');
  const reference=data.version<6?{trackId:'neon-rush',trackVersion:new Track('neon-rush').version}:data;validateTrackReference(reference);
  const nextTrack=new Track(reference.trackId),st={...settings,...data.settings,autoDrive:true,trackId:reference.trackId};
  if(!Object.hasOwn(qualities,st.quality)||!['director','chase','hood','side','orbit','crane','trackside','pair','finish'].includes(st.camera))throw Error('Invalid display settings');

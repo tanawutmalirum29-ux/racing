@@ -1,4 +1,4 @@
-import {GAME_VERSION} from './version.mjs';
+import {GAME_VERSION,compatibleGameVersion} from './version.mjs';
 import {DT} from './physics.mjs';
 import {Race,AI_POLICY_VERSION,racerSkill} from './race.mjs';
 import {saveVehicle,saveDriver,readVehicle,readDriver} from './snapshot.mjs';
@@ -136,7 +136,7 @@ export class RaceReplay {
  save(){return {schema:REPLAY_SCHEMA,metadata:clone(this.metadata),interval:this.interval,duration:this.duration,lastTick:this.lastTick,telemetryRecords:clone(this.telemetryRecords),frames:clone(this.frames),events:clone(this.events),observer:{previous:clone([...this.previous]),pairHistory:clone([...this.pairHistory]),cooldowns:clone([...this.cooldowns])}};}
  exportJSON({timelineOnly=false}={}){return JSON.stringify(timelineOnly?this.timeline():this.save(),null,2);}
  static restore(track,data,{gameVersion=GAME_VERSION}={}){
-  if(!data||data.schema!==REPLAY_SCHEMA||data.metadata?.gameVersion!==gameVersion||data.metadata?.aiPolicyVersion!==AI_POLICY_VERSION)throw Error('Replay game or AI policy version mismatch');
+  if(!data||data.schema!==REPLAY_SCHEMA||!compatibleGameVersion(data.metadata?.gameVersion,gameVersion)||data.metadata?.aiPolicyVersion!==AI_POLICY_VERSION)throw Error('Replay game or AI policy version mismatch');
   if(data.metadata.trackId!==trackId(track)||data.metadata.trackVersion!==trackVersion(track))throw Error('Replay track version mismatch');
   if(!Number.isInteger(data.metadata.seed)||!bounded(data.metadata.seed,0,2**32-1)||!Number.isInteger(data.interval)||!bounded(data.interval,120,1200)||!Number.isInteger(data.lastTick)||!bounded(data.lastTick,0,216000)||!bounded(data.duration,0,1800.1)||Math.abs(data.duration/DT-data.lastTick)>.01||!Array.isArray(data.frames)||!data.frames.length||data.frames.length>1802||!Array.isArray(data.events)||data.events.length>20000)throw Error('Invalid replay archive');
   const replay=new RaceReplay(track,data.metadata,{checkpointSeconds:data.interval*DT});let last=-1;

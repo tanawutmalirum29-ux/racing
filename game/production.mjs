@@ -1,4 +1,4 @@
-import {GAME_VERSION} from './version.mjs';
+import {GAME_VERSION,compatibleGameVersion} from './version.mjs';
 import {DT,Vehicle,Driver} from './physics.mjs';
 import {Race,RACERS} from './race.mjs';
 import {saveVehicle,saveDriver} from './snapshot.mjs';
@@ -41,11 +41,11 @@ export function recordEpisodeResult(episode,race,{key,metadata,events=[]}={}){
  if(!next||raceKey!==next.key||!race.done)throw Error('Result does not belong to the next completed episode race');
  const id=race.track.trackId??'neon-rush';
  if(id!==next.trackId||race.seed!==next.seed||race.entries.length!==episode.roster.length)throw Error('Episode race configuration mismatch');
- if(metadata&&(metadata.gameVersion!==episode.gameVersion||JSON.stringify(raceRules(metadata.rules))!==JSON.stringify(raceRules(episode.rules))))throw Error('Episode rules or version mismatch');
+ if(metadata&&(!compatibleGameVersion(metadata.gameVersion,episode.gameVersion)||JSON.stringify(raceRules(metadata.rules))!==JSON.stringify(raceRules(episode.rules))))throw Error('Episode rules or version mismatch');
  const ranked=race.rank();
  if(race.entries.some((e,i)=>(e.racerId??e.id)!==episode.roster[i]))throw Error('Episode roster mismatch');
  const results=ranked.map((e,index)=>({racerId:e.racerId??e.id,name:e.name,number:e.number??e.id+1,symbol:e.symbol??'◆',color:e.color,position:index+1,seconds:e.finishTime,points:e.finishTime===null?0:POINTS[index],crashes:e.deaths,grid:e.grid+1,telemetry:clone(e.telemetry??{}),sectors:events.filter(event=>event.type==='sector_split'&&event.cars?.includes(e.id)).map(event=>({...event.details}))}));
- episode.results.push({key:raceKey,heat:next.heat,trackId:id,trackVersion:race.track.version??1,seed:race.seed,gameVersion:episode.gameVersion,rules:{...episode.rules},results});return true;
+ episode.results.push({key:raceKey,heat:next.heat,trackId:id,trackVersion:race.track.version??1,seed:race.seed,gameVersion:metadata?.gameVersion??episode.gameVersion,rules:{...episode.rules},results});return true;
 }
 
 export function episodeStandings(episode){
@@ -60,10 +60,10 @@ export function episodeStandings(episode){
 
 export function saveEpisode(episode){return clone(episode);}
 export function restoreEpisode(data,{gameVersion=GAME_VERSION}={}){
- if(!data||data.schema!==EPISODE_SCHEMA||data.gameVersion!==gameVersion||!Number.isInteger(data.seed)||!finite(data.seed,0,2**32-1)||!Array.isArray(data.results)||data.results.length>3)throw Error('Invalid episode save');
+ if(!data||data.schema!==EPISODE_SCHEMA||!compatibleGameVersion(data.gameVersion,gameVersion)||!Number.isInteger(data.seed)||!finite(data.seed,0,2**32-1)||!Array.isArray(data.results)||data.results.length>3)throw Error('Invalid episode save');
  const episode=createEpisode(data);if(episode.id!==data.id)throw Error('Invalid episode identity');
  const seen=new Set();
- for(const heat of data.results){const expected=nextEpisodeRace(episode);if(!expected||heat.key!==expected.key||seen.has(heat.key)||heat.trackId!==expected.trackId||heat.seed!==expected.seed||heat.gameVersion!==episode.gameVersion||!Array.isArray(heat.results)||heat.results.length!==episode.roster.length)throw Error('Invalid or duplicate episode result');
+ for(const heat of data.results){const expected=nextEpisodeRace(episode);if(!expected||heat.key!==expected.key||seen.has(heat.key)||heat.trackId!==expected.trackId||heat.seed!==expected.seed||!compatibleGameVersion(heat.gameVersion,episode.gameVersion)||!Array.isArray(heat.results)||heat.results.length!==episode.roster.length)throw Error('Invalid or duplicate episode result');
   validateTrackReference(heat);if(JSON.stringify(raceRules(heat.rules))!==JSON.stringify(raceRules(episode.rules)))throw Error('Invalid episode result rules');
   const roster=new Set(),positions=new Set();for(const r of heat.results){if(!episode.roster.includes(r.racerId)||roster.has(r.racerId)||!Number.isInteger(r.position)||!finite(r.position,1,episode.roster.length)||positions.has(r.position)||!(r.seconds===null||finite(r.seconds,0,1800))||r.points!==(r.seconds===null?0:POINTS[r.position-1]))throw Error('Invalid episode standings');roster.add(r.racerId);positions.add(r.position);}
   seen.add(heat.key);episode.results.push(clone(heat));

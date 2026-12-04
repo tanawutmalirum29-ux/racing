@@ -115,3 +115,42 @@ jobs:
           name: nitro-fury-renovation-review
           path: artifacts/renovation/
           if-no-files-found: ignore
+  text-tunnel-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser review runner
+        timeout-minutes: 3
+        run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
+      - name: Install Chromium, WebKit and system dependencies
+        timeout-minutes: 12
+        run: npx playwright install --with-deps chromium webkit
+      - name: Install video tools and Thai fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Serve immutable 0.5.0 and the presentation patch
+        run: |
+          git worktree add --detach /tmp/nitro-fury-0.5.0 a73287620664f81438bd2aa608111fb8acc2f197
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/racing-patch.log 2>&1 &
+          python3 -m http.server 8003 --bind 127.0.0.1 --directory /tmp/nitro-fury-0.5.0 > /tmp/racing-0.5.0.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/game/ >/dev/null && curl -fsS http://127.0.0.1:8003/game/ >/dev/null && break; sleep 1; done
+      - name: Check actual Thai text pixels in Chromium and WebKit
+        run: node tests/browser-text-review.mjs
+      - name: Render matching tunnel-entry, inside and exit camera proofs
+        if: ${{ !cancelled() }}
+        run: node tests/browser-tunnel-review.mjs
+      - name: Reopen and record an actual 0.5.0 save and replay
+        if: ${{ !cancelled() }}
+        run: node tests/browser-patch-compatibility.mjs
+      - name: Upload native frames, camera proofs and patch compatibility
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-fury-text-tunnel-review
+          path: artifacts/text-tunnel/
+          if-no-files-found: ignore
