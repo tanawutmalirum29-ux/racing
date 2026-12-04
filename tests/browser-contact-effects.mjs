@@ -20,10 +20,10 @@ function collect(){
  while(!race.done&&tick<120*150){tick++;for(const event of race.step(DT)){
   if(event.type!=='surface-contact')continue;
   if(event.surface==='car'&&race.time<12&&event.normalSpeed>.8&&(!selected.car||event.normalSpeed>selected.car.event.normalSpeed))selected.car={tick,event:structuredClone(event)};
-  if(event.surface==='ground'&&event.normalSpeed>3&&(!selected.ground||event.normalSpeed>selected.ground.event.normalSpeed))selected.ground={tick,event:structuredClone(event)};
+  if(event.surface==='ground'&&event.landingNose===true&&event.normalSpeed>4&&(!selected.ground||event.normalSpeed>selected.ground.event.normalSpeed))selected.ground={tick,event:structuredClone(event)};
  }}
  assert.equal(race.done,true);assert.equal(race.entries.filter(e=>e.status==='finished').length,8);
- assert.ok(selected.car,'authored race needs a real early door contact');assert.ok(selected.ground,'authored race needs a real hard landing metal contact');
+ assert.ok(selected.car,'authored race needs a real early door contact');assert.ok(selected.ground,'authored race needs a real hard landing front splitter contact');
  const fixtures=Object.entries(selected).map(([surface,chosen])=>({surface,targetTick:chosen.tick,baseTick:Math.max(0,chosen.tick-12),event:chosen.event}));
  const replayRace=new Race(new Track()).resetScenario();replayRace.start();
  for(let step=0;step<=Math.max(...fixtures.map(f=>f.baseTick));step++){
@@ -65,7 +65,7 @@ try{
      for(let tick=fixture.baseTick+1;tick<=fixture.targetTick+20;tick++){
       const events=race.step(DT);for(const ev of events)if(ev.type==='surface-contact')points.push({surface:ev.surface,point:ev.point});
       renderer.raceEffects(race.entries,events,DT,true);renderer.effects(race.car,DT,true);
-      const offsets=event.surface==='car'?[0,2,4,6,12,20]:[6,12,20];
+      const offsets=event.surface==='car'?[0,2,4,6,12,20]:[0,2,6,12,20];
       if(!offsets.some(offset=>tick===fixture.targetTick+offset))continue;
       const stage=event.surface==='car'&&tick<=fixture.targetTick+4?'onset':'decay';
       const savedParticles=renderer.particles,savedEmitters=renderer.contactEmitters,contacts=savedParticles.filter(p=>p.contactSurface),state=physical(race),attempts=[];
@@ -140,6 +140,7 @@ try{
     const stem='body-damage-'+frame.tick+'-'+frame.mode;for(const kind of ['clean','scarred']){writeFileSync(`${output}/${stem}-${kind}.png`,Buffer.from(frame[kind],'base64'));delete frame[kind];frame[kind+'File']=stem+'-'+kind+'.png';}
     report.damageFrames.push(frame);persist();assert.equal(frame.glError,0);assert.equal(frame.unchanged,true);assert.equal(frame.sameView,true);
    }
+   if(fixture.surface==='ground')assert.ok(native.frames.some(f=>f.secondsAfterContact<=.11&&f.fixtureParticleCount>0&&f.changedPixels>=48&&f.brightenedPixels>=30),'front splitter sparks must be visible near actual touchdown, not just later underbody trails');
    if(fixture.surface==='car')assert.ok(native.damageFrames.some(f=>f.damagedPixels>=40),'actual contact must leave visible persistent body scars/deformation, even when HP remains high');
    if(fixture.surface==='car'){
     const onset=native.frames.find(f=>f.designatedImpactEvidence);

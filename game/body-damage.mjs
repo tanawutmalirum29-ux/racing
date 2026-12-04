@@ -29,7 +29,9 @@ export function applyBodyContact(car,event,dt){
  if(impact<=.35&&slide<=1.5)return;
  const sx=Math.sin(car.yaw),cx=Math.cos(car.yaw),dx=event.point[0]-car.x,dz=event.point[2]-car.z;
  let x=dx*cx-dz*sx,z=dx*sx+dz*cx,y=clamp(event.point[1]-car.y-.035,.2,.9),panel;
- if(event.surface==='ground'){
+ if(event.surface==='ground'&&event.landingNose===true){
+  panel=6;x=clamp(x,-.93,.93);z=2.22;y=.23;
+ }else if(event.surface==='ground'){
   panel=z>=0?8:9;x=clamp(x,-.88,.88);z=clamp(z,-2.29,2.29);y=.205;
  }else if(Math.abs(x)/1.0>=Math.abs(z)/2.22){
   const side=x>=0?1:-1;panel=(side<0?0:3)+(z<-.72?0:z>.72?2:1);x=side*1.01;z=clamp(z,-2.12,2.12);
