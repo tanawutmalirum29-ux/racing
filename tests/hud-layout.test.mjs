@@ -41,17 +41,27 @@ function clearIntroNames(plates,countdownWidth){
   assert.equal(overlap(padded,plates[j]),false,`names ${plates[i].id}/${plates[j].id} need breathing room`);
  }
 }
-test('actual eight-car 4s opening gives every driver a separate readable name',()=>{
- const race=new Race(new Track()).reset(8,3,1),view=openingView(race,4),before=JSON.stringify(race.save());
- const original=race.entries.map(e=>{const p=projectCar(e.car,view.vp,1920,1080);return {id:e.id,x:p.x-95,y:p.y-70,w:190,h:41};});
- assert.ok(original.some((a,i)=>original.slice(i+1).some(b=>overlap(a,b))),'this is the overlapping live CI103 grid composition');
- const plates=introLabelLayout(race.entries,view.vp,{countdownWidth:100});
- assert.equal(plates.length,8);assert.equal(new Set(plates.map(p=>p.id)).size,8);clearIntroNames(plates,100);
- assert.ok(plates.some(p=>p.moved),'crowded rear-row labels become callouts');
- const focus=openingShot(race).ids[0],name=plates.find(p=>p.id===focus),originalName=original.find(p=>p.id===focus);
- assert.equal(name.moved,false);assert.equal(name.x,originalName.x);assert.equal(name.y,originalName.y);
- assert.deepEqual(introLabelLayout(race.entries,view.vp,{countdownWidth:100}),plates);
- assert.equal(JSON.stringify(race.save()),before);
+test('authored eight-car opening introduces every driver one clear grid row at a time',()=>{
+ const race=new Race(new Track()).resetScenario(),before=JSON.stringify(race.save()),course=openingView(race,4),seen=new Set();
+ assert.equal(course.introStage,'course-feature');assert.deepEqual(course.featuredIds,[],'the bridge vignette has no driver labels');
+ assert.deepEqual(introLabelLayout(race.entries.filter(e=>course.featuredIds.includes(e.id)),course.vp,{countdownWidth:0}),[]);
+ for(const time of [4.4,5.2,5.7,6.6]){
+  const view=openingView(race,time),featured=race.entries.filter(e=>view.featuredIds.includes(e.id)),plates=introLabelLayout(featured,view.vp,{countdownWidth:0});
+  assert.equal(view.introStage,'grid');assert.equal(plates.length,2);
+  assert.deepEqual(plates.map(p=>p.id),featured.map(e=>e.id).sort((a,b)=>a-b));clearIntroNames(plates,0);
+  for(const plate of plates){
+   seen.add(plate.id);assert.ok(view.visibleIds.includes(plate.id),'only cars visible in this row receive a name');
+   const projected=projectCar(featured.find(e=>e.id===plate.id).car,view.vp,1920,1080);
+   assert.equal(plate.moved,false,'already clear grid-row names stay anchored to their cars');assert.equal(plate.x,projected.x-95);assert.equal(plate.y,projected.y-70);
+  }
+  assert.deepEqual(introLabelLayout(featured,view.vp,{countdownWidth:0}),plates,'row labels remain deterministic');
+ }
+ assert.deepEqual([...seen].sort((a,b)=>a-b),race.entries.map(e=>e.id).sort((a,b)=>a-b),'the complete grid pass introduces all eight drivers');
+ const countdown=openingView(race,8),featured=race.entries.filter(e=>countdown.featuredIds.includes(e.id)),plates=introLabelLayout(featured,countdown.vp,{countdownWidth:100});
+ assert.equal(countdown.introStage,'focus');assert.equal(plates.length,2);clearIntroNames(plates,100);
+ assert.ok(plates.some(p=>p.moved),'a countdown conflict moves the name into a clear callout');
+ assert.deepEqual(introLabelLayout(featured,countdown.vp,{countdownWidth:100}),plates);
+ assert.equal(JSON.stringify(race.save()),before,'presentation cannot change the authored starting grid');
 });
 test('intro name layout follows only the row actually featured by the travelling grid camera',()=>{
  const race=new Race(new Track()).reset(8,3,1);

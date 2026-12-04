@@ -91,11 +91,12 @@ try{
  await page.addInitScript(()=>{window.SimVerse={register(r){window.__registered=r;}};});
  await page.goto(new URL('/game/',process.env.RACING_BASE_URL??'http://127.0.0.1:8000').href,{waitUntil:'load'});
  await page.waitForFunction(()=>window.RacingDiagnostics?.getState().gpu,undefined,{timeout:90000,polling:250});
- let s=await state();assert.equal(s.version,GAME_VERSION);assert.equal(s.seed,3);assert.equal(s.race.count,8);assert.equal(s.camera.introStage,'map');assert.equal(s.autoDrive,true);assert.deepEqual(s.canvas,{width:1920,height:1080});assert.equal(s.registered,true);
+ let s=await state();assert.equal(s.version,GAME_VERSION);assert.equal(s.scenarioId,'race-one');assert.equal(s.scenarioTitle,'การแข่ง1');assert.equal(s.seed,0);assert.equal(s.race.count,8);assert.equal(s.camera.introStage,'course-corner');assert.equal(s.autoDrive,true);assert.deepEqual(s.canvas,{width:1920,height:1080});assert.equal(s.registered,true);
  assert.equal(await page.locator('#autoDrive').count(),0);assert.equal(await page.evaluate(()=>window.__registered.scene.controls.some(c=>c.id==='autoDrive')),false);
- check('All-AI producer startup and SimVerse registration',{seed:s.seed});
+ assert.equal(await page.locator('#seed').count(),0);assert.equal(await page.locator('#random-race').count(),0);assert.equal(await page.evaluate(()=>window.__registered.scene.controls.some(c=>['seed','random-race'].includes(c.id))),false);
+ check('Authored Race1 producer startup, no random-generation controls, and SimVerse registration',{scenarioId:s.scenarioId});
  await page.screenshot({path:'artifacts/producer-studio.png',fullPage:true});
- // The ready view now surveys the map, so distant grid cars may be culled.
+ // The ready view presents one course feature, so grid cars may be culled.
  // Verify all eight rendered models at the settled grid shot instead, without
  // advancing the competitive race or leaving the producer in a test state.
  const gridOpening=await page.evaluate(async()=>{
@@ -105,18 +106,22 @@ try{
   return {count:grid.race.count,rendered:grid.race.rendered,time:grid.race.time,stage:grid.camera.introStage,unchanged:JSON.stringify(reg.snapshot.save().race)===JSON.stringify(saved.race)};
  });
  assert.equal(gridOpening.count,8);assert.equal(gridOpening.rendered,8);assert.equal(gridOpening.time,0);assert.equal(gridOpening.stage,'focus');assert.equal(gridOpening.unchanged,true);
- check('Map-first startup settles on all eight rendered grid cars before the clock starts',gridOpening);
+ check('Course vignettes settle on all eight rendered grid cars before the clock starts',gridOpening);
  const deterministic=await page.evaluate(()=>{const reg=window.__registered,before=reg.snapshot.save();reg.scene.controls.find(c=>c.id==='camera').apply('side');reg.scene.controls.find(c=>c.id==='quality').apply('low');reg.recording.prepareRestart();const after=reg.snapshot.save();return {before:{seed:before.race.seed,race:before.race,vehicle:before.vehicle,driver:before.driver},after:{seed:after.race.seed,race:after.race,vehicle:after.vehicle,driver:after.driver},audioTracks:reg.audioStream.getAudioTracks().length,schema:reg.snapshot.schema};});
- assert.deepEqual(deterministic.after,deterministic.before);assert.equal(deterministic.audioTracks,1);assert.equal(deterministic.schema,'racing.phase01.v3');check('Camera, quality and prepareRestart preserve seeded physics and shared capture audio');
+ assert.deepEqual(deterministic.after,deterministic.before);assert.equal(deterministic.audioTracks,1);assert.equal(deterministic.schema,'racing.phase01.v3');check('Camera, quality and prepareRestart preserve authored physics and shared capture audio');
  for(const size of [{width:390,height:844},{width:844,height:390},{width:1024,height:768}]){await page.setViewportSize(size);const b=await page.locator('#game').boundingBox();assert.ok(b&&b.width>0&&b.height>0);assert.ok(Math.abs(b.width/b.height-16/9)<.025);assert.deepEqual((await state()).canvas,{width:1920,height:1080});}
  await page.setViewportSize({width:1600,height:1000});check('Portrait and landscape devices keep a fixed 1920x1080 SimVerse master');
- await page.locator('#format').selectOption('duel');assert.equal((await state()).race.count,2);await page.locator('#create-episode').click();assert.equal((await state()).episode.format,'duel');assert.equal((await state()).episode.results,0);check('Duel UI selects exactly two styles and creates an episode');
+ await page.locator('#create-episode').click();assert.equal((await state()).race.count,8);assert.equal((await state()).episode.format,'scenario');assert.equal((await state()).episode.results,0);check('Race1 UI creates the complete authored roster and episode');
  if(runRecordings){
- await page.locator('#format').selectOption('race');await control('racers',6);
- // Restore the standard roster order using the real producer choices after the duel selection.
- for(const id of [3,4,5])await page.locator('#roster .racer-choice').nth(id).click();
- for(const id of [3,4,5])await page.locator('#roster .racer-choice').nth(id).click();
- await control('seed',3);await control('intensity',70);await control('quality','low');await control('camera','director');
+ // The existing native media regression deliberately reopens a legacy race;
+ // the new authored default is recorded end to end by browser-race-one.mjs.
+ await page.evaluate(async()=>{
+  const [{Track},{Race},{saveVehicle,saveDriver},{createEpisode,nextEpisodeRace}]=await Promise.all([import('/game/physics.mjs'),import('/game/race.mjs'),import('/game/snapshot.mjs'),import('/game/production.mjs')]);
+  const base=window.__registered.snapshot.save(),track=new Track('neon-rush'),roster=[0,1,2,3,4,5],rules={laps:1,intensity:.7,drift:true,boost:true,technique:'auto'};
+  const race=new Race(track).reset(6,3,.7,{roster}),episode=createEpisode({format:'race',seed:3,trackId:track.trackId,roster,rules}),activeRace=nextEpisodeRace(episode);
+  window.__registered.snapshot.restore({...base,trackId:track.trackId,trackVersion:track.version,race:race.save(),vehicle:saveVehicle(race.car),driver:saveDriver(race.driver),phase:'ready',introTime:0,finishedTime:0,paused:true,settings:{...base.settings,...rules,scenarioId:null,scenarioVersion:null,seed:3,trackId:track.trackId,format:'race',racers:6,camera:'director',quality:'low'},producer:{roster,episode,activeRace,rerunGrid:null,replaying:false,replaySelection:null,live:null},replay:null});
+ });
+ await control('quality','low');await control('camera','director');
  assert.deepEqual((await state()).race.entries.map(e=>e.racerId).sort((a,b)=>a-b),[0,1,2,3,4,5]);
  await page.getByRole('tab',{name:'ไฮไลต์ / คลิป'}).click();await page.locator('#record-start').click();
  assert.equal((await state()).recording,true,'recording a new episode must survive its initial setup');

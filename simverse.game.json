@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "enabled": true,
   "title": "Racing — Nitro Fury",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "source": {
     "type": "directory",
     "root": "game",

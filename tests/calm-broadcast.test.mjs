@@ -20,7 +20,7 @@ function renderedBodyWidth(view,car){
  return Math.max(...xs)-Math.min(...xs);
 }
 
-test('the reported first 30 seconds use readable static field poses at 30, 60 and 120 Hz',()=>{
+test('legacy replay coverage keeps readable static field poses at 30, 60 and 120 Hz',()=>{
  const track=new Track(),obstacles=buildCity(track,'low').cameraOccluders,results=[];
  for(const fps of [30,60,120]){
   const race=new Race(track).reset(8,3,1),director=new StoryDirector(),rig=new CameraRig(),spans=[],scenePoses=new Map();
@@ -31,7 +31,7 @@ test('the reported first 30 seconds use readable static field poses at 30, 60 an
    race.step(DT,rules);if(tick%(120/fps))continue;
    const before=tick%120===0?JSON.stringify(race.save()):null,shot=director.update(race,1/fps,[],rules),desired=broadcastCamera(track,race.entries,shot,16/9,obstacles);
    const view=rig.update(desired,track,race.entries,1/fps,16/9,{key:cameraShotKey(shot),obstacles});director.observe(view,race);
-   assert.equal(shot.scenic,true,'automatic broadcast cannot fall back to a moving event/chase camera');
+   assert.equal(shot.scenic,true,'legacy replay broadcast keeps its established road camera programme');
    assert.equal(view.worldFixed,true);assert.equal(!!view.panMounted,false);assert.equal(view.transitioning,false);
    assert.ok(view.sceneVisibleIds.length,`empty fixed view ${shot.cameraId} at ${race.time}`);
    const bodyPixels=Math.max(0,...race.entries.filter(entry=>view.sceneVisibleIds.includes(entry.id)).map(entry=>renderedBodyWidth(view,entry.car)));
@@ -62,7 +62,7 @@ test('changing subject labels cannot pan or zoom a fixed installation',()=>{
  }
 });
 
-test('an automatic selected car uses its fixed road camera while explicit tracking remains opt-in',()=>{
+test('legacy selected-car coverage keeps its fixed receiver while explicit tracking remains available',()=>{
  const track=new Track(),race=new Race(track).reset(8,3,1),director=new StoryDirector();race.start(true);
  while(race.time<20)race.step(DT,rules);
  director.lock([5,2]);const before=JSON.stringify(race.save()),shot=director.update(race,0,[],rules),primary=race.entries[5];

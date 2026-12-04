@@ -1,10 +1,12 @@
-export const GAME_VERSION='0.5.3';
+export const GAME_VERSION='0.6.0';
 
-// These presentation releases share the same timed physics, AI and roads.
-// No other patch/minor version is implicitly compatible.
+// The legacy engine is retained for archived 0.5 races. New authored races
+// additionally validate their scenario ID/version; an older producer cannot
+// read a 0.6 archive merely because the vehicle physics are unchanged.
 const SIMULATION_COMPATIBILITY=Object.freeze(['0.5.0','0.5.1','0.5.2','0.5.3']);
 export function compatibleGameVersion(source,target=GAME_VERSION){
- return typeof source==='string'&&typeof target==='string'&&SIMULATION_COMPATIBILITY.includes(source)&&SIMULATION_COMPATIBILITY.includes(target);
+ if(typeof source!=='string'||typeof target!=='string')return false;
+ return target===GAME_VERSION?(source===GAME_VERSION||SIMULATION_COMPATIBILITY.includes(source)):SIMULATION_COMPATIBILITY.includes(source)&&SIMULATION_COMPATIBILITY.includes(target);
 }
 
 // A take keeps its race's provenance so its timeline and recording map agree.

@@ -4,16 +4,25 @@ import {Race,RACERS} from './race.mjs';
 import {saveVehicle,saveDriver} from './snapshot.mjs';
 import {raceRules} from './replay.mjs';
 import {validateTrackReference} from './tracks.mjs';
+import {getScenario} from './scenarios.mjs';
 
 export const EPISODE_SCHEMA='nitro-fury.episode.v1';
 export const CHAMPIONSHIP_TRACKS=Object.freeze(['neon-rush','saltline-speedway','terrace-switchback']);
 export const POINTS=Object.freeze([12,10,8,6,4,3,2,1]);
 const clone=value=>JSON.parse(JSON.stringify(value));
-const formats=new Set(['race','duel','shortcut','championship']);
+const formats=new Set(['scenario','race','duel','shortcut','championship']);
 const finite=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b;
 const rounded=n=>Math.round(n*1000)/1000;
+const episodeVersionsMatch=(source,target,scenarioId)=>compatibleGameVersion(source,target)||!scenarioId&&compatibleGameVersion(target,source);
 
 export function createEpisode(config={}){
+ if(config.format==='scenario'||config.scenarioId){
+  const scenario=getScenario(config.scenarioId??'race-one');
+  if(!scenario||config.scenarioVersion!==undefined&&config.scenarioVersion!==scenario.version)throw Error('Invalid episode scenario version');
+  const number=String(config.number??config.raceNumber??1),gameVersion=config.gameVersion??GAME_VERSION;
+  if(number.length>80||gameVersion!==GAME_VERSION)throw Error('Invalid scenario episode version');
+  return {schema:EPISODE_SCHEMA,id:'NF-'+number+'-'+scenario.id+'-v'+scenario.version,number,format:'scenario',seed:0,scenarioId:scenario.id,scenarioVersion:scenario.version,title:scenario.title,trackId:scenario.trackId,roster:[...scenario.roster],rules:{...raceRules(scenario.rules)},gameVersion,results:[],createdAt:config.createdAt??null};
+ }
  if(config.seed!==undefined&&(!Number.isInteger(Number(config.seed))||!finite(Number(config.seed),0,2**32-1)))throw Error('Invalid episode seed');
  const format=config.format??'race',seed=Number(config.seed??1)>>>0,number=String(config.number??config.raceNumber??1),track=config.trackId??'neon-rush';
  let roster=[...new Set(config.roster??config.racers??[0,1,2,3,4,5])];
@@ -30,6 +39,7 @@ export function nextEpisodeRace(episode){
 export function episodeRace(episode,index){
  const count=episode.format==='duel'?2:episode.format==='championship'?3:1;if(!Number.isInteger(index)||index<0||index>=count)return null;
  const trackId=episode.format==='championship'?CHAMPIONSHIP_TRACKS[index]:episode.trackId;
+ if(episode.scenarioId){const scenario=getScenario(episode.scenarioId);if(!scenario||scenario.version!==episode.scenarioVersion)throw Error('Invalid episode scenario version');return {key:episode.id+':'+index,index,heat:1,totalHeats:1,raceNumber:episode.number,trackId:scenario.trackId,seed:0,scenarioId:scenario.id,scenarioVersion:scenario.version,title:scenario.title,roster:[...scenario.roster],grid:[...scenario.grid],rules:{...episode.rules},gameVersion:episode.gameVersion};}
  const grid=Array.from({length:episode.roster.length},(_,i)=>i);if(episode.format==='duel'&&index===1)grid.reverse();
  const seed=episode.format==='championship'?(episode.seed+Math.imul(index,0x9e3779b9))>>>0:episode.seed;
  return {key:episode.id+':'+index,index,heat:index+1,totalHeats:count,raceNumber:episode.number+'.'+(index+1),trackId,seed,roster:[...episode.roster],grid:episode.format==='duel'?grid:undefined,rules:{...episode.rules},gameVersion:episode.gameVersion};
@@ -41,11 +51,12 @@ export function recordEpisodeResult(episode,race,{key,metadata,events=[]}={}){
  if(!next||raceKey!==next.key||!race.done)throw Error('Result does not belong to the next completed episode race');
  const id=race.track.trackId??'neon-rush';
  if(id!==next.trackId||race.seed!==next.seed||race.entries.length!==episode.roster.length)throw Error('Episode race configuration mismatch');
- if(metadata&&(!compatibleGameVersion(metadata.gameVersion,episode.gameVersion)||JSON.stringify(raceRules(metadata.rules))!==JSON.stringify(raceRules(episode.rules))))throw Error('Episode rules or version mismatch');
+ if((race.scenarioId??null)!==(next.scenarioId??null)||(race.scenarioVersion??null)!==(next.scenarioVersion??null))throw Error('Episode scenario mismatch');
+ if(metadata&&(!episodeVersionsMatch(metadata.gameVersion,episode.gameVersion,episode.scenarioId)||JSON.stringify(raceRules(metadata.rules))!==JSON.stringify(raceRules(episode.rules))||(metadata.scenarioId??null)!==(race.scenarioId??null)||(metadata.scenarioVersion??null)!==(race.scenarioVersion??null)))throw Error('Episode rules or version mismatch');
  const ranked=race.rank();
  if(race.entries.some((e,i)=>(e.racerId??e.id)!==episode.roster[i]))throw Error('Episode roster mismatch');
  const results=ranked.map((e,index)=>({racerId:e.racerId??e.id,name:e.name,number:e.number??e.id+1,symbol:e.symbol??'◆',color:e.color,position:index+1,seconds:e.finishTime,points:e.finishTime===null?0:POINTS[index],crashes:e.deaths,grid:e.grid+1,telemetry:clone(e.telemetry??{}),sectors:events.filter(event=>event.type==='sector_split'&&event.cars?.includes(e.id)).map(event=>({...event.details}))}));
- episode.results.push({key:raceKey,heat:next.heat,trackId:id,trackVersion:race.track.version??1,seed:race.seed,gameVersion:metadata?.gameVersion??episode.gameVersion,rules:{...episode.rules},results});return true;
+ episode.results.push({key:raceKey,heat:next.heat,trackId:id,trackVersion:race.track.version??1,seed:race.seed,...(race.scenarioId?{scenarioId:race.scenarioId,scenarioVersion:race.scenarioVersion}:{}),gameVersion:metadata?.gameVersion??episode.gameVersion,rules:{...episode.rules},results});return true;
 }
 
 export function episodeStandings(episode){
@@ -62,8 +73,9 @@ export function saveEpisode(episode){return clone(episode);}
 export function restoreEpisode(data,{gameVersion=GAME_VERSION}={}){
  if(!data||data.schema!==EPISODE_SCHEMA||!compatibleGameVersion(data.gameVersion,gameVersion)||!Number.isInteger(data.seed)||!finite(data.seed,0,2**32-1)||!Array.isArray(data.results)||data.results.length>3)throw Error('Invalid episode save');
  const episode=createEpisode(data);if(episode.id!==data.id)throw Error('Invalid episode identity');
+ if(episode.scenarioId&&(data.scenarioVersion!==episode.scenarioVersion||data.seed!==0||data.trackId!==episode.trackId||JSON.stringify(data.roster)!==JSON.stringify(episode.roster)||JSON.stringify(raceRules(data.rules))!==JSON.stringify(episode.rules)))throw Error('Invalid saved episode scenario');
  const seen=new Set();
- for(const heat of data.results){const expected=nextEpisodeRace(episode);if(!expected||heat.key!==expected.key||seen.has(heat.key)||heat.trackId!==expected.trackId||heat.seed!==expected.seed||!compatibleGameVersion(heat.gameVersion,episode.gameVersion)||!Array.isArray(heat.results)||heat.results.length!==episode.roster.length)throw Error('Invalid or duplicate episode result');
+ for(const heat of data.results){const expected=nextEpisodeRace(episode);if(!expected||heat.key!==expected.key||seen.has(heat.key)||heat.trackId!==expected.trackId||heat.seed!==expected.seed||(heat.scenarioId??null)!==(expected.scenarioId??null)||(heat.scenarioVersion??null)!==(expected.scenarioVersion??null)||!episodeVersionsMatch(heat.gameVersion,episode.gameVersion,episode.scenarioId)||!Array.isArray(heat.results)||heat.results.length!==episode.roster.length)throw Error('Invalid or duplicate episode result');
   validateTrackReference(heat);if(JSON.stringify(raceRules(heat.rules))!==JSON.stringify(raceRules(episode.rules)))throw Error('Invalid episode result rules');
   const roster=new Set(),positions=new Set();for(const r of heat.results){if(!episode.roster.includes(r.racerId)||roster.has(r.racerId)||!Number.isInteger(r.position)||!finite(r.position,1,episode.roster.length)||positions.has(r.position)||!(r.seconds===null||finite(r.seconds,0,1800))||r.points!==(r.seconds===null?0:POINTS[r.position-1]))throw Error('Invalid episode standings');roster.add(r.racerId);positions.add(r.position);}
   seen.add(heat.key);episode.results.push(clone(heat));

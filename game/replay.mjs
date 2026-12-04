@@ -2,6 +2,7 @@ import {GAME_VERSION,compatibleGameVersion} from './version.mjs';
 import {DT} from './physics.mjs';
 import {Race,AI_POLICY_VERSION,racerSkill} from './race.mjs';
 import {saveVehicle,saveDriver,readVehicle,readDriver} from './snapshot.mjs';
+import {validateScenario} from './scenarios.mjs';
 
 // Presentation is deliberately absent. Every saved frame is a real 120 Hz race state.
 export const REPLAY_SCHEMA='nitro-fury.replay.v1';
@@ -22,8 +23,9 @@ export function raceRules(settings={}){
 }
 
 export function raceMetadata(race,settings={}){
- const rules=raceRules(settings.rules??settings);
- return Object.freeze({gameVersion:settings.gameVersion??GAME_VERSION,snapshotVersion:SNAPSHOT_VERSION,aiPolicyVersion:AI_POLICY_VERSION,seed:race.seed,trackId:trackId(race.track),trackVersion:trackVersion(race.track),raceNumber:String(settings.raceNumber??'1'),rules,
+ const rules=raceRules(race.scenario?.rules??settings.rules??settings),gameVersion=settings.gameVersion??GAME_VERSION;
+ if(race.scenarioId&&gameVersion!==GAME_VERSION)throw Error('Authored replay requires its scenario-capable game version');
+ return Object.freeze({gameVersion,snapshotVersion:SNAPSHOT_VERSION,aiPolicyVersion:AI_POLICY_VERSION,seed:race.seed,...(race.scenarioId?{scenarioId:race.scenarioId,scenarioVersion:race.scenarioVersion,title:race.scenario.title}:{}),trackId:trackId(race.track),trackVersion:trackVersion(race.track),raceNumber:String(settings.raceNumber??'1'),rules,
   racers:race.entries.map(e=>({id:e.id,racerId:e.racerId??e.id,name:e.name,number:e.number??e.id+1,symbol:e.symbol??'◆',color:e.color,style:e.style,skill:racerSkill(rules.intensity,e.skill),skillOffset:e.skill,grid:e.grid,plannedLaunch:e.plannedLaunch}))});
 }
 
@@ -112,7 +114,9 @@ export class RaceReplay {
    // Keep the same-road encounter fresh while trailing. Fork rank changes are never passes.
    if(sign&&sign===h.sign&&Math.abs(roadGap)>8)h.since=race.time;
   }
-  for(const e of stepEvents){if(['finish'].includes(e.type))continue;const ids=e.cars??(Number.isInteger(e.a)?[e.a,e.b]:[e.id]);this.add(race,e.type,ids,{...e},e.type==='contact'?1:0);}
+  // Continuous surface samples drive contact particles at physics rate. They
+  // regenerate on replay and are not editorial events or scored history.
+  for(const e of stepEvents){if(['finish','surface-contact'].includes(e.type))continue;const ids=e.cars??(Number.isInteger(e.a)?[e.a,e.b]:[e.id]);this.add(race,e.type,ids,{...e},e.type==='contact'?1:0);}
   this.settleOutcomes(race,race.done);
   if(tick-this.frames.at(-1).tick>=this.interval||race.done)this.frames.push(this.capture(race));
   this.previous=current;
@@ -138,11 +142,13 @@ export class RaceReplay {
  static restore(track,data,{gameVersion=GAME_VERSION}={}){
   if(!data||data.schema!==REPLAY_SCHEMA||!compatibleGameVersion(data.metadata?.gameVersion,gameVersion)||data.metadata?.aiPolicyVersion!==AI_POLICY_VERSION)throw Error('Replay game or AI policy version mismatch');
   if(data.metadata.trackId!==trackId(track)||data.metadata.trackVersion!==trackVersion(track))throw Error('Replay track version mismatch');
+  if(data.metadata.scenarioId){const scenario=validateScenario(data.metadata.scenarioId,data.metadata.scenarioVersion,track);if(data.metadata.gameVersion!==GAME_VERSION||data.metadata.seed!==0||JSON.stringify(raceRules(data.metadata.rules))!==JSON.stringify(raceRules(scenario.rules)))throw Error('Replay scenario rules or version mismatch');}
+  else if(data.metadata.scenarioVersion!==undefined)throw Error('Invalid replay scenario reference');
   if(!Number.isInteger(data.metadata.seed)||!bounded(data.metadata.seed,0,2**32-1)||!Number.isInteger(data.interval)||!bounded(data.interval,120,1200)||!Number.isInteger(data.lastTick)||!bounded(data.lastTick,0,216000)||!bounded(data.duration,0,1800.1)||Math.abs(data.duration/DT-data.lastTick)>.01||!Array.isArray(data.frames)||!data.frames.length||data.frames.length>1802||!Array.isArray(data.events)||data.events.length>20000)throw Error('Invalid replay archive');
   const replay=new RaceReplay(track,data.metadata,{checkpointSeconds:data.interval*DT});let last=-1;
   if(!Array.isArray(data.telemetryRecords)||data.telemetryRecords.length>200000||data.telemetryRecords.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw Error('Invalid replay telemetry records');
   replay.telemetryRecords=clone(data.telemetryRecords);replay.telemetryIndex=new Map(replay.telemetryRecords.map((item,index)=>[JSON.stringify(item),index]));
-  for(const frame of data.frames){if(!Number.isInteger(frame.tick)||frame.tick<=last||frame.tick>data.lastTick||frame.version!==SNAPSHOT_VERSION||Math.abs(frame.race?.time/DT-frame.tick)>.01||frame.race?.seed!==data.metadata.seed)throw Error('Invalid replay checkpoint');restoreFrame(track,frame,replay.metadata.rules,replay.telemetryRecords);last=frame.tick;}
+  for(const frame of data.frames){if(!Number.isInteger(frame.tick)||frame.tick<=last||frame.tick>data.lastTick||frame.version!==SNAPSHOT_VERSION||Math.abs(frame.race?.time/DT-frame.tick)>.01||frame.race?.seed!==data.metadata.seed||(frame.race?.scenarioId??null)!==(data.metadata.scenarioId??null)||(frame.race?.scenarioVersion??null)!==(data.metadata.scenarioVersion??null))throw Error('Invalid replay checkpoint');restoreFrame(track,frame,replay.metadata.rules,replay.telemetryRecords);last=frame.tick;}
   const first=data.frames[0].race;
   if(!Array.isArray(data.metadata.racers)||data.metadata.racers.length!==first.entries.length||data.metadata.racers.some((e,i)=>!e||e.id!==i||e.racerId!==(first.entries[i].racerId??i)||e.grid!==first.entries[i].grid||e.plannedLaunch!==first.entries[i].plannedLaunch))throw Error('Invalid replay roster');
   const ids=new Set(data.frames[0].race.entries.map(e=>e.id));

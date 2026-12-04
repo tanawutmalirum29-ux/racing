@@ -5,6 +5,8 @@ import {carContact,solveContact} from './collision.mjs';
 import {MAX_HP,impactDamage,wallDamage,rubbingRate} from './damage.mjs';
 import {LAUNCH,launchRating,botLaunchTime} from './launch.mjs';
 import {saveVehicle,saveDriver,readVehicle,readDriver} from './snapshot.mjs';
+import {getScenario,validateScenario,bindScenarioDriver,scenarioCommand,RACE_ONE_ID} from './scenarios.mjs';
+import {makePairSurfaceContact} from './contact-effects.mjs';
 
 export const RACERS=Object.freeze([
  {name:'CRIMSON',number:11,symbol:'◆',color:'#ef5361',tint:[0,0,0],skill:0,style:'balanced'},
@@ -34,26 +36,31 @@ function place(track,c,road,s,offset=0){
 }
 export class Race {
  constructor(track,car=new Vehicle(track),driver=new Driver(track)){this.track=track;this.car=car;this.driver=driver;this.reset(1,1);}
+ resetScenario(id=RACE_ONE_ID){const scenario=getScenario(id);return this.reset(scenario.roster.length,0,1,{scenarioId:id,scenarioVersion:scenario.version});}
  reset(count=6,seed=1,intensity=.86,config={}){
+  const scenario=config.scenarioId!=null?validateScenario(config.scenarioId,config.scenarioVersion??getScenario(config.scenarioId).version,this.track):null;
+  if(!scenario&&config.scenarioVersion!==undefined)throw Error('Scenario ID missing');
+  if(scenario){config={...config,roster:scenario.roster,grid:scenario.grid};count=scenario.roster.length;seed=0;intensity=1;}
+  this.scenario=scenario;this.scenarioId=scenario?.id??null;this.scenarioVersion=scenario?.version??null;
   const supplied=config.roster??config.racers;
   if(supplied!==undefined&&(!Array.isArray(supplied)||supplied.length<1||supplied.length>8||new Set(supplied).size!==supplied.length||supplied.some(id=>!Number.isInteger(id)||!RACERS[id])))throw Error('Invalid racer roster');
   if(supplied)count=supplied.length;
   count=clamp(Math.round(count)||1,1,8);this.seed=seed>>>0;this.time=0;this.done=false;this.events=[];this.pairs=new Set();
-  const random=seeded(this.seed),order=Array.from({length:count},(_,i)=>i);
-  for(let i=order.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
+  const random=scenario?null:seeded(this.seed),order=Array.from({length:count},(_,i)=>i);
+  if(!scenario)for(let i=order.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
   if(config.grid!==undefined){if(!Array.isArray(config.grid)||config.grid.length!==count||new Set(config.grid).size!==count||config.grid.some(id=>!Number.isInteger(id)||id<0||id>=count))throw Error('Invalid grid');order.splice(0,count,...config.grid);}
   this.entries=Array.from({length:count},(_,id)=>{
    const c=id===0?this.car:new Vehicle(this.track),d=id===0?this.driver:new Driver(this.track);c.reset();d.reset();const e=entry(id,c,d,supplied?.[id]??id);
-   e.grid=order.indexOf(id);e.plannedLaunch=botLaunchTime(random,racerSkill(intensity,e.skill));
+   e.grid=order.indexOf(id);e.plannedLaunch=scenario?scenario.drivers[e.racerId].launch:botLaunchTime(random,racerSkill(intensity,e.skill));bindScenarioDriver(this,e);
    if(count>1){const row=Math.floor(e.grid/2),rows=Math.ceil(count/2),s=5+6.8*(rows-1-row),lane=e.grid%2===0?-2.15:2.15;place(this.track,c,this.track,s,lane);e.lane=lane;e.laneHold=1.5;}
    return e;
   });return this;
  }
  get player(){return this.entries[0];}
  rank(){return [...this.entries].sort((a,b)=>a.finishTime!==null&&b.finishTime!==null?a.finishTime-b.finishTime||a.id-b.id:a.finishTime!==null?-1:b.finishTime!==null?1:b.car.progress-a.car.progress||a.grid-b.grid);}
- pressLaunch(id,seconds){const e=this.entries[id];if(!e||e.launchAt!==null||!range(seconds,0,LAUNCH.window))return false;e.launchAt=seconds;return true;}
+ pressLaunch(id,seconds){const e=this.entries[id];if(this.scenario||!e||e.launchAt!==null||!range(seconds,0,LAUNCH.window))return false;e.launchAt=seconds;return true;}
  start(auto=true){
-  for(const e of this.entries){if(e.id!==0||auto){if(e.launchAt===null)e.launchAt=e.plannedLaunch;}const r=launchRating(e.launchAt);e.launchPower=r.power;e.launchRemaining=r.power?LAUNCH.boostTime:0;}
+  for(const e of this.entries){if(this.scenario)e.launchAt=e.plannedLaunch;else if(e.id!==0||auto){if(e.launchAt===null)e.launchAt=e.plannedLaunch;}const r=launchRating(e.launchAt);e.launchPower=r.power;e.launchRemaining=r.power?LAUNCH.boostTime:0;}
  }
  trafficFor(e,dt){
   const c=e.car,road=this.track.road(c.roadId),q=road.nearest(c.x,c.z,c.index,false,7),fw=[Math.sin(q.yaw),Math.cos(q.yaw)],right=[q.rx,q.rz];
@@ -184,6 +191,7 @@ export class Race {
   return contact;
  }
  step(dt=DT,options={},manualCommand=null){
+  if(this.scenario)options=this.scenario.rules;
   this.events=[];if(this.done)return this.events;this.time+=dt;
   const walls=new Map(),commands=new Map(),interactions=new Map();
   const interaction=e=>{if(!interactions.has(e))interactions.set(e,{impact:0,rub:0,presses:[]});return interactions.get(e);};
@@ -194,14 +202,14 @@ export class Race {
     const blocked=this.entries.some(o=>o!==e&&active(o)&&carContact(e.car,o.car));
     if(blocked)e.timer=.10;else e.status='active';
    }}
-   const opts={...options,style:e.style,intensity:racerSkill(options.intensity??.86,e.skill),traffic:this.entries.length>1?this.trafficFor(e,dt):null};
+   const opts={...options,style:e.style,intensity:racerSkill(options.intensity??.86,e.skill),traffic:!this.scenario&&this.entries.length>1?this.trafficFor(e,dt):null};
    const oldFork=e.driver.fork,oldCut=e.driver.takeCut;
-   const cmd=e.id===0&&manualCommand?manualCommand:e.driver.update(e.car,dt,opts);
+   const cmd=this.scenario?scenarioCommand(this,e,dt,opts):e.id===0&&manualCommand?manualCommand:e.driver.update(e.car,dt,opts);
    if(e.driver.fork&&(oldFork!==e.driver.fork||oldCut!==e.driver.takeCut)){
     const decision={time:this.time,roadId:e.driver.fork,choice:e.driver.takeCut?'cut':'main',station:e.car.s,speed:e.car.speed,trafficPenalty:opts.traffic?.cutPenalty??0};
     e.telemetry.decisions.push(decision);this.events.push({type:'route-decision',id:e.id,...decision});
    }
-   if(e.id===0&&manualCommand)e.driver.command=cmd;
+   if(!this.scenario&&e.id===0&&manualCommand)e.driver.command=cmd;
    commands.set(e,{...cmd,launchPower:e.launchRemaining>0?e.launchPower:0});
    e.launchRemaining=Math.max(0,e.launchRemaining-dt);
   }
@@ -220,7 +228,9 @@ export class Race {
     const impact=solveContact(a.car,b.car,contact),key=pairKey(a,b);pairs.add(key);
     // Aggregate once per physical pair per tick, not once per solver pass.
     let hit=pairDamage.get(key);
-    if(!hit){hit={a,b,impact:0,rub:0,strength:0,n:contact.normal};pairDamage.set(key,hit);}
+    if(!hit){hit={a,b,impact:0,rub:0,strength:0,n:contact.normal,fx:null,fxPower:-1};pairDamage.set(key,hit);}
+    const fx=makePairSurfaceContact(a,b,contact,impact,slide,this.time),fxPower=impact*3+slide;
+    if(fx&&fxPower>hit.fxPower){hit.fx=fx;hit.fxPower=fxPower;}
     hit.impact=Math.max(hit.impact,impactDamage(impact));
     hit.rub=Math.max(hit.rub,rubbingRate(slide,contact.depth));
     const strength=clamp((contact.depth-.003)*8+impact*.3,0,1);
@@ -230,13 +240,17 @@ export class Race {
    }
   }
   this.pairs=pairs;
-  for(const hit of pairDamage.values()){for(const [e,sign] of [[hit.a,-1],[hit.b,1]]){const d=interaction(e);d.impact+=hit.impact;d.rub+=hit.rub;d.presses.push({x:hit.n[0]*sign,z:hit.n[1]*sign,strength:hit.strength});}}
+  for(const hit of pairDamage.values()){if(hit.fx)this.events.push(hit.fx);for(const [e,sign] of [[hit.a,-1],[hit.b,1]]){const d=interaction(e);d.impact+=hit.impact;d.rub+=hit.rub;d.presses.push({x:hit.n[0]*sign,z:hit.n[1]*sign,strength:hit.strength});}}
   for(const [e,[x,z]] of moved){const samples=walls.get(e)??[];this.reproject(e.car,x,z,samples);walls.set(e,samples);}
   for(const e of commands.keys()){
-   if(e.car.lap>=(options.laps??1)){e.finishTime=this.time;e.status='finished';this.events.push({type:'finish',id:e.id});continue;}
-   this.damage(e,walls.get(e)??[],dt,e.id!==0||manualCommand===null,interaction(e));
+   const samples=new Map();for(const sample of e.car.contactSamples??[]){const key=sample.surface+':'+(sample.contactKey??0),previous=samples.get(key);if(!previous||(sample.normalSpeed??0)+(sample.slipSpeed??0)>(previous.normalSpeed??0)+(previous.slipSpeed??0))samples.set(key,sample);}
+   for(const sample of samples.values())this.events.push({...sample,id:e.id,time:this.time});
   }
-  if(this.entries.every(e=>e.status==='finished')||this.time>=360*(options.laps??1)){
+  for(const e of commands.keys()){
+   if(e.car.lap>=(this.scenario?.laps??options.laps??1)){e.finishTime=this.time;e.status='finished';this.events.push({type:'finish',id:e.id});continue;}
+   this.damage(e,walls.get(e)??[],dt,!!this.scenario||e.id!==0||manualCommand===null,interaction(e));
+  }
+  if(this.entries.every(e=>e.status==='finished')||this.time>=360*(this.scenario?.laps??options.laps??1)){
    for(const e of this.entries)if(e.status!=='finished')e.status='dnf';this.done=true;
   }
   return this.events;
@@ -259,7 +273,7 @@ export class Race {
   t.minimumHP=Math.min(t.minimumHP,e.hp);
  }
  save(){
-  return {trackId:this.track.trackId,trackVersion:this.track.version,aiPolicyVersion:AI_POLICY_VERSION,seed:this.seed,time:this.time,done:this.done,pairs:[...this.pairs],entries:this.entries.map(e=>{
+  return {trackId:this.track.trackId,trackVersion:this.track.version,aiPolicyVersion:AI_POLICY_VERSION,...(this.scenario?{scenarioId:this.scenarioId,scenarioVersion:this.scenarioVersion}:{}),seed:this.seed,time:this.time,done:this.done,pairs:[...this.pairs],entries:this.entries.map(e=>{
    const {car,driver,name,number,symbol,color,tint,skill,style,...meta}=e;
    const saved={...meta,telemetry:structuredClone(meta.telemetry)};
    return e.id===0?saved:{...saved,vehicle:saveVehicle(car),driver:saveDriver(driver)};
@@ -270,7 +284,10 @@ export class Race {
   const reference=validateTrackReference({trackId:data.trackId??'neon-rush',trackVersion:data.trackVersion});
   if(reference.trackId!==track.trackId||reference.trackVersion!==track.version)throw Error('Snapshot track mismatch');
   if(data.aiPolicyVersion!==undefined&&data.aiPolicyVersion!==AI_POLICY_VERSION)throw Error('Snapshot AI policy mismatch');
-  const result=Object.create(Race.prototype);result.track=track;result.seed=data.seed;result.time=data.time;result.done=data.done;result.events=[];result.pairs=new Set();
+  const scenario=data.scenarioId!==undefined?validateScenario(data.scenarioId,data.scenarioVersion,track):null;
+  if(data.scenarioVersion!==undefined&&!scenario)throw Error('Scenario ID missing');
+  if(scenario&&(data.seed!==0||data.entries.length!==scenario.roster.length))throw Error('Invalid scenario roster');
+  const result=Object.create(Race.prototype);result.track=track;result.scenario=scenario;result.scenarioId=scenario?.id??null;result.scenarioVersion=scenario?.version??null;result.seed=data.seed;result.time=data.time;result.done=data.done;result.events=[];result.pairs=new Set();
   for(const k of data.pairs){if(typeof k!=='string'||!/^([0-7]):([0-7])$/.test(k)||Number(k[0])>=Number(k[2])||Number(k[2])>=data.entries.length)throw Error('Invalid contact pair');result.pairs.add(k);}
   result.entries=data.entries.map((raw,id)=>{
    const m=version<5?{...raw,hp:raw?.status==='wrecked'?0:MAX_HP}:raw;
@@ -284,7 +301,8 @@ export class Race {
     for(const key of ['abortedPasses','recoveries','minimumHP'])if(!range(m.telemetry[key],0,key==='minimumHP'?MAX_HP:1e6))throw Error('Invalid racer telemetry');
     e.telemetry=structuredClone(m.telemetry);
    }
-   return e;
+   if(scenario&&(e.racerId!==scenario.roster[id]||e.grid!==scenario.grid.indexOf(id)||e.plannedLaunch!==scenario.drivers[e.racerId].launch||e.launchAt!==null&&e.launchAt!==e.plannedLaunch))throw Error('Scenario driver mismatch');
+   bindScenarioDriver(result,e);return e;
   });
   if(new Set(result.entries.map(e=>e.racerId)).size!==result.entries.length)throw Error('Duplicate racer identity');
   if(new Set(result.entries.map(e=>e.grid)).size!==result.entries.length)throw Error('Invalid starting grid');

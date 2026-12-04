@@ -59,7 +59,7 @@ function projectedBodyBounds(car,vp,width,height){
 export function portraitCrop(entries,ids,view,width,height,{opening=false}={}){
  // Fixed field cameras preserve one source rectangle in both outputs. Cars
  // and badges may move through it without adding a second tracking camera.
- if(opening||view?.mode==='intro'||view?.mounted||view?.worldFixed)return {wide:true,x:0,y:0,width,height,layout:'wide'};
+ if(opening||view?.mode==='intro'||view?.mounted||view?.worldFixed||view?.cinematicTracking)return {wide:true,x:0,y:0,width,height,layout:'wide'};
  const framing=portraitFraming(entries,ids),selected=ids.map(id=>entries.find(e=>e.id===id)).filter(Boolean),bodies=selected.map(e=>projectedBodyBounds(e.car,view?.vp,width,height)),valid=bodies.length>0&&bodies.length===ids.length&&bodies.every(Boolean);
  const cropWidth=Math.min(width,height*1080/1370),margin=cropWidth*.06;
  const min=valid?Math.min(...bodies.map(b=>b.left)):width/2,max=valid?Math.max(...bodies.map(b=>b.right)):width/2,x=clamp((min+max)/2-cropWidth/2,0,Math.max(0,width-cropWidth));
@@ -84,7 +84,7 @@ export function drawMap(ctx,track,race,focusIds,x,y,w,h){
 // Selection belongs to the producer. The audience only sees identities that
 // the current camera actually shows; an empty shot cannot advertise a duel.
 function audienceEntries(race,shot,view,{intro=false,introTime=0}={}){
- const ids=intro?(view?.introStage==='map'?[]:view?.featuredIds??(introTime<3.2?[]:shot?.ids??[])):shot?.ids??[0];
+ const ids=intro?(view?.introStage==='map'||view?.introStage?.startsWith('course-')?[]:view?.featuredIds??(introTime<4.4?[]:shot?.ids??[])):shot?.ids??[0];
  const visible=view?.visibleIds??view?.sceneVisibleIds,offscreen=new Set(view?.offscreenIds??[]);
  return ids.map(id=>race.entries.find(e=>e.id===id)).filter(e=>{
   if(!e||offscreen.has(e.id)||visible&&!visible.includes(e.id))return false;
@@ -102,15 +102,15 @@ export function drawBroadcast(ctx,state){
  if(!settings.hud)return;
  const w=ctx.canvas.width,h=ctx.canvas.height;ctx.save();ctx.setTransform(w/1920,0,0,h/1080,0,0);ctx.globalAlpha=1;
  const rank=race.rank(),selected=audienceEntries(race,shot,view,{intro:phase==='intro',introTime}),ids=selected.map(e=>e.id),focus=selected[0]??rank[0]??race.player;
- const touringMap=phase==='intro'&&(view?.introStage==='map'||!view?.introStage&&introTime<3.2);
+ const touringMap=phase==='intro'&&(view?.introStage==='map'||view?.introStage?.startsWith('course-')||!view?.introStage&&introTime<4.4),raceTitle=race.scenario?.title??track.title??'NEON RUSH';
  const gradient=ctx.createLinearGradient(0,0,0,190);gradient.addColorStop(0,'#050c18eb');gradient.addColorStop(1,'#050c1800');ctx.fillStyle=gradient;ctx.fillRect(0,0,1920,190);
- label(ctx,'NITRO FURY',54,47,27,'#72e7ff','left',900);if(!touringMap)label(ctx,track.title??'NEON RUSH',54,88,35);
+ label(ctx,'NITRO FURY',54,47,27,'#72e7ff','left',900);label(ctx,raceTitle,54,88,35);
  if(replaying)label(ctx,'REPLAY',54,125,17,'#adbed1');
  if(phase==='running'||phase==='finished'||prepared){
   const lap=Math.min(settings.laps,focus.car.lap+1);label(ctx,`LAP ${lap} / ${settings.laps}`,1866,47,24,'#dfeeff','right');label(ctx,timeText(race.time),1866,88,32,'#fff','right');
  }
  if(phase==='intro'){
-  if(touringMap){box(ctx,540,760,840,90,'#071321d9');label(ctx,track.title??'NEON RUSH',960,805,45,'#fff','center',900);}
+  if(touringMap){box(ctx,54,860,740,120,'#071321d9');label(ctx,view?.introTitle??track.title??'NEON RUSH',82,904,34,'#fff','left',900);if(view?.introCaption)label(ctx,view.introCaption,82,948,22,'#c6d8e6');}
   const countdown=countdownText(introTime);
   if(countdown)label(ctx,countdown,960,235,110,'#fff','center',900);
   const plates=introLabelLayout(selected,view?.vp,{countdownWidth:countdown?ctx.measureText(countdown).width:0});
@@ -149,7 +149,7 @@ export function drawPortrait(ctx,source,state){
  } else ctx.drawImage(source,crop.x,0,crop.width,crop.height,0,240,1080,1370);
  if(!settings.hud)return crop;
  const grad=ctx.createLinearGradient(0,0,0,300);grad.addColorStop(0,'#07101d');grad.addColorStop(.75,'#07101df5');grad.addColorStop(1,'#07101d00');ctx.fillStyle=grad;ctx.fillRect(0,0,1080,300);
- label(ctx,'NITRO FURY',64,89,47,'#75e5ff','left',900);label(ctx,track.title??'NEON RUSH',64,151,37);
+ label(ctx,'NITRO FURY',64,89,47,'#75e5ff','left',900);label(ctx,race.scenario?.title??track.title??'NEON RUSH',64,151,37);
  if(phase==='running'||phase==='finished'||state.prepared)label(ctx,`LAP ${Math.min(settings.laps,(selected[0]??rank[0]??race.player).car.lap+1)} / ${settings.laps}  ·  ${timeText(race.time)}`,64,206,26,'#bccbdf');
  if(phase==='finished'){
   box(ctx,50,1130,980,115+rank.length*70,'#07101ff2',20);label(ctx,'ผลการแข่งขัน',540,1182,42,'#fff','center',850);

@@ -43,7 +43,7 @@ function centered(ctx,text,x,y,logicalWidth,logicalHeight){
 test('landscape ready, countdown, pause and results keep Thai anchors and restore drawing state',()=>{
  const cases=[
   [{phase:'ready'},[['พร้อมออกตัว',960,455]]],
-  [{phase:'intro',introTime:0},[[track.title,960,805]]],
+  [{phase:'intro',introTime:0,view:{introStage:'course-corner',introTitle:'โค้งย่านแสงสี',introCaption:'ชิงไลน์ก่อนขึ้นสะพาน'}},[]],
   [{phase:'intro',introTime:INTRO_END-3},[['3',960,235]]],
   [{phase:'intro',introTime:INTRO_END-2},[['2',960,235]]],
   [{phase:'intro',introTime:INTRO_END-1},[['1',960,235]]],
@@ -55,6 +55,14 @@ test('landscape ready, countdown, pause and results keep Thai anchors and restor
  for(const [w,h] of [[1920,1080],[1280,720],[960,540],[740,416]])for(const [extra,messages] of cases){
   const ctx=canvasProbe(w,h),before=ctx.snapshot();drawBroadcast(ctx,state(extra));
   for(const [text,x,y] of messages)centered(ctx,text,x,y,1920,1080);
+  if(extra.view?.introStage==='course-corner'){
+   for(const [text,y] of [[extra.view.introTitle,904],[extra.view.introCaption,948]]){
+    const caption=ctx.texts.find(t=>t.text===text&&t.y===y);assert.ok(caption,'the course card identifies the point shown');
+    assert.ok(Math.abs(caption.left-82*w/1920)<1e-7&&caption.right<=766*w/1920,'the complete caption fits the lower-left card');
+    assert.ok(Math.abs(caption.yPixel-y*h/1080)<1e-7);assert.equal(caption.baseline,'middle');
+   }
+   assert.equal(ctx.texts.some(t=>t.text===track.title&&t.y===805),false,'the old central panorama title is absent');
+  }
   assert.deepEqual(ctx.snapshot(),before,'broadcast drawing must restore the caller state');
   const clock=ctx.texts.find(t=>t.text===timeText(race.time)&&t.y===88);
   if(['running','finished'].includes(extra.phase??'running'))assert.ok(clock&&Math.abs(clock.right-1866*w/1920)<1e-7,'the race clock keeps its tested right anchor');
@@ -81,7 +89,7 @@ test('opening names identify at most two visible featured cars and leave the map
   const view=introCamera(track,car,time,16/9,follow,race.entries),ctx=canvasProbe(w,h,{brokenComplexAlignment:true});drawBroadcast(ctx,state({phase:'intro',introTime:time,shot:opening,view}));
   const plates=ctx.rects.filter(r=>Math.abs(r.w-190*w/1920)<1e-7&&Math.abs(r.h-41*h/1080)<1e-7),names=ctx.texts.filter(t=>/#[0-9]+ /.test(t.text));
   assert.ok(plates.length<=2,'the grid is not covered by eight floating labels');assert.equal(names.length,plates.length);
-  if(view.introStage==='map'||time<3.2)assert.equal(plates.length,0,'the map tour has no racer callouts');
+  if(view.introStage==='map'||view.introStage?.startsWith('course-')||time<4.4)assert.equal(plates.length,0,'the landmark vignettes have no racer callouts');
   for(const text of names){
    const e=race.entries.find(e=>text.text===`${e.symbol} #${e.number} ${e.name}`);assert.ok(e,'every callout names a real driver');
    if(view.visibleIds)assert.ok(view.visibleIds.includes(e.id),'only visible drivers get callouts');
