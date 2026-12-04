@@ -1,3 +1,4 @@
+import {GAME_VERSION} from '../game/version.mjs';
 // Reproducible CPU acceptance matrix. This does not measure browser/GPU or recording FPS.
 import {writeFileSync,mkdirSync,readFileSync} from 'node:fs';
 import {dirname} from 'node:path';
@@ -9,7 +10,7 @@ import {Race,AI_POLICY_VERSION} from '../game/race.mjs';
 import {TRACKS} from '../game/tracks.mjs';
 import {saveVehicle,saveDriver} from '../game/snapshot.mjs';
 
-const VERSION='0.4.0';
+const VERSION=GAME_VERSION;
 const rounded=(n,p=6)=>Number(n.toFixed(p));
 const files=['tracks','neon-rush','road-network','physics','boost','race','snapshot','collision','damage','launch'].map(n=>'game/'+n+'.mjs');
 const sourceHash=createHash('sha256');for(const file of files)sourceHash.update(file+'\n').update(readFileSync(new URL('../'+file,import.meta.url)));
@@ -66,6 +67,6 @@ for(const race of all)for(const d of race.drivers){
 }
 const closePairs=competitive.flatMap(r=>r.drivers.slice(1).filter(d=>d.gapAhead!==null).map(d=>({trackId:r.trackId,seed:r.seed,intensity:r.intensity,count:r.count,gridMode:r.gridMode,ranks:[d.rank-1,d.rank],cars:[r.drivers[d.rank-2].name,d.name],gap:d.gapAhead}))).sort((a,b)=>a.gap-b.gap);
 report.summary={raceCount:all.length,referenceRaceCount:report.references.length,finishedRaces:all.filter(r=>r.finished===r.count).length,raceCompletionRate:all.filter(r=>r.finished===r.count).length/all.length,totalCars:drivers.length,finishedCars:drivers.filter(d=>d.status==='finished').length,carCompletionRate:drivers.filter(d=>d.status==='finished').length/drivers.length,gateErrors:drivers.filter(d=>d.gateCrossings!==d.expectedGateCrossings).length,deaths:drivers.reduce((n,d)=>n+d.deaths,0),recoveries:drivers.reduce((n,d)=>n+d.recoveries,0),wallImpacts:drivers.reduce((n,d)=>n+d.wallHits,0),winnerCountsByTrack:wins,routeDecisions:routes,stuckBySector:stuck,styleTotals:styles,closePairsUnderHalfSecond:closePairs.filter(p=>p.gap<=.5).length,closestPairs:closePairs.slice(0,60),elapsedWallSeconds:rounded((performance.now()-started)/1000,3),limitations:['CPU fixed-step simulation only; no claim about real-device FPS, visual quality, perceived audio, or recorded media.','Six-car roster is the original first six identities; eight-car races include every identity. Solo identities vary with seed.','Repeated route decisions may include an aborted pre-entry choice; route visits separately record actual physical travel.']};
-const output=process.argv[2]??'docs/verification/race-sweep-0.4.0.json';mkdirSync(dirname(output),{recursive:true});writeFileSync(output,JSON.stringify(report,null,2)+'\n');
+const output=process.argv[2]??`docs/verification/race-sweep-${GAME_VERSION}.json`;mkdirSync(dirname(output),{recursive:true});writeFileSync(output,JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify({output,...report.summary},null,2));
 if(report.summary.carCompletionRate<1||report.summary.gateErrors)process.exitCode=1;

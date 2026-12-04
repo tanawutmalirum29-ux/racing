@@ -1,3 +1,4 @@
+import {GAME_VERSION} from '../game/version.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
@@ -30,19 +31,24 @@ const downloadRecording=async (index,base,{seed,start,end}={})=>{
   assert.ok(mapping.tailNormalization.silenceProof?.silent);assert.ok(mapping.nativeMediaDuration>mapping.mediaDuration);
  }
  const rawProof=await page.evaluate(async ({label,expectedTime})=>{
-  const png=window.RacingDiagnostics.getCaptureFrame(label);if(!png)return null;
-  const image=new Image();image.src=png;await image.decode();const output=document.createElement('canvas');output.width=image.width;output.height=image.height;const context=output.getContext('2d');context.drawImage(image,0,0);
-  const {compareClockSamples,clockSampleRegion}=await import('/tests/clock-comparison.mjs'),{timeText}=await import('/game/broadcast.mjs');
-  const landscape=image.width===1920,source=document.querySelector(landscape?'#game':'#portrait-output').getContext('2d'),state=window.RacingDiagnostics.getState(),settings=window.RacingDiagnostics.getSnapshot().settings,text=timeText(state.race.time);
-  const region=clockSampleRegion(source,{landscape,raceNumber:settings.raceNumber,laps:settings.laps,lap:Math.min(settings.laps,state.car.lap+1),text}),{x,y,width,height}=region;
-  const clock=compareClockSamples(source.getImageData(x,y,width,height).data,context.getImageData(x,y,width,height).data,width,height,text,{landscape});
-  return {png,clockGlyphDice:clock.legacyDice,expectedClockPixels:clock.expectedClockPixels,expectedClock:timeText(expectedTime),expectedRaceTime:expectedTime,sourceRaceTime:state.race.time,region,clock};
+  const feed=window.RacingDiagnostics.getCaptureFrameInfo(label),png=feed?.rawPng,referencePng=feed?.referencePng;if(!png||!referencePng)return null;
+  const image=new Image(),reference=new Image();image.src=png;reference.src=referencePng;await Promise.all([image.decode(),reference.decode()]);
+  const output=document.createElement('canvas');output.width=image.width;output.height=image.height;const context=output.getContext('2d');context.drawImage(image,0,0);
+  const frozen=document.createElement('canvas');frozen.width=reference.width;frozen.height=reference.height;const source=frozen.getContext('2d');source.drawImage(reference,0,0);
+  const template=document.createElement('canvas');template.width=image.width;template.height=image.height;
+  const {compareClockSamples,drawClockOracle,compareClockOracle}=await import('/tests/clock-comparison.mjs'),{timeText}=await import('/game/broadcast.mjs');
+  const landscape=image.width===1920,state=window.RacingDiagnostics.getState(),settings=window.RacingDiagnostics.getSnapshot().settings,text=timeText(expectedTime);
+  const oracle=drawClockOracle(template.getContext('2d',{alpha:false}),{landscape,raceNumber:settings.raceNumber,laps:settings.laps,lap:Math.min(settings.laps,state.car.lap+1),text}),{x,y,width,height}=oracle.region,expected=source.getImageData(x,y,width,height).data;
+  const referenceClock=compareClockOracle(oracle,expected),clock=compareClockSamples(expected,context.getImageData(x,y,width,height).data,width,height,text,{landscape,glyphBounds:oracle.glyphBounds});
+  return {png,referencePng,oraclePng:template.toDataURL('image/png'),referenceClock,glyphBounds:oracle.glyphBounds,clockGlyphDice:clock.legacyDice,expectedClockPixels:clock.expectedClockPixels,expectedClock:text,expectedRaceTime:expectedTime,sourceRaceTime:state.race.time,region:oracle.region,clock};
  },{label:base.endsWith('landscape')?'master-1920x1080':'portrait-1080x1920',expectedTime:end});
  const rawFile=base+'-captured-track-frame.png';if(rawProof)writeFileSync('artifacts/'+rawFile,Buffer.from(rawProof.png.split(',')[1],'base64'));
- const {png:rawPng,...rawResult}=rawProof??{};(report.captureDiagnostics??=[]).push({file:name,rawFrame:rawProof?{file:rawFile,...rawResult}:null,captureFlush:mapping.captureFlush});
+ const referenceFile=base+'-frozen-source.png',oracleFile=base+'-expected-clock.png';if(rawProof){writeFileSync('artifacts/'+referenceFile,Buffer.from(rawProof.referencePng.split(',')[1],'base64'));writeFileSync('artifacts/'+oracleFile,Buffer.from(rawProof.oraclePng.split(',')[1],'base64'));}
+ const {png:rawPng,referencePng,oraclePng,...rawResult}=rawProof??{};(report.captureDiagnostics??=[]).push({file:name,rawFrame:rawProof?{file:rawFile,referenceFile,oracleFile,...rawResult}:null,captureFlush:mapping.captureFlush});
  assert.equal(mapping.schema,'nitro-fury.recording-map.v1');assert.equal(mapping.seed,seed);assert.equal(mapping.frames[0].mediaTime,0);assert.ok(mapping.frames.length>2);assert.ok(mapping.mediaDuration>0);
  assert.equal(mapping.captureFlush?.confirmed,true,'the captured video track must acknowledge the final painted frame');assert.equal(mapping.captureFlush.rounds,1);assert.equal(mapping.captureFlush.pixelProof?.matched,true);assert.ok(mapping.captureFlush.pacedFrames>0);assert.ok(Math.abs(mapping.captureFlush.finalRaceTime-end)<=1/120+.001);
  assert.ok(rawProof,'the final captured track must retain its observed raw pixels');assert.ok(rawProof.expectedClockPixels>200);
+ assert.ok(clockSamplesMatch(rawProof.referenceClock,.97),`the frozen source must depict the independently drawn endpoint ${rawProof.expectedClock}: global ${rawProof.referenceClock.globalAgreement}, worst glyph ${rawProof.referenceClock.minimumGlyphAgreement}`);
  assert.ok(clockSamplesMatch(rawProof.clock,.97),`every raw clock glyph must match ${rawProof.expectedClock}: global ${rawProof.clock.globalAgreement}, worst glyph ${rawProof.clock.minimumGlyphAgreement}`);
  assert.ok(Math.abs(rawProof.sourceRaceTime-end)<=1/120+.001);
  assert.ok(Math.abs(mapping.frames[0].raceTime-start)<=1/120+.001);assert.ok(mapping.frames.at(-1).raceTime>=end-1/120-.001);
@@ -61,15 +67,15 @@ const downloadRecording=async (index,base,{seed,start,end}={})=>{
   }),target);
   assert.ok(result.ready>=2);assert.equal(result.error,null);assert.ok(Math.abs(result.time-target)<.1);seeks.push({target,...result});
  }
- const proof=await video.evaluate(async (v,expectedTime)=>{
+ const proof=await video.evaluate(async (v,{expectedTime,referencePng,region,glyphBounds})=>{
   await new Promise(requestAnimationFrame);
   const output=document.createElement('canvas');output.width=v.videoWidth;output.height=v.videoHeight;const context=output.getContext('2d');context.drawImage(v,0,0);
-  const {compareClockSamples,clockSampleRegion}=await import('/tests/clock-comparison.mjs'),{timeText}=await import('/game/broadcast.mjs');
-  const landscape=v.videoWidth===1920,source=document.querySelector(landscape?'#game':'#portrait-output').getContext('2d'),state=window.RacingDiagnostics.getState(),settings=window.RacingDiagnostics.getSnapshot().settings,text=timeText(state.race.time);
-  const region=clockSampleRegion(source,{landscape,raceNumber:settings.raceNumber,laps:settings.laps,lap:Math.min(settings.laps,state.car.lap+1),text}),{x,y,width,height}=region;
-  const clock=compareClockSamples(source.getImageData(x,y,width,height).data,context.getImageData(x,y,width,height).data,width,height,text,{landscape});
+  const reference=new Image();reference.src=referencePng;await reference.decode();const frozen=document.createElement('canvas');frozen.width=reference.width;frozen.height=reference.height;const source=frozen.getContext('2d');source.drawImage(reference,0,0);
+  const {compareClockSamples}=await import('/tests/clock-comparison.mjs'),{timeText}=await import('/game/broadcast.mjs');
+  const landscape=v.videoWidth===1920,state=window.RacingDiagnostics.getState(),text=timeText(expectedTime),{x,y,width,height}=region;
+  const clock=compareClockSamples(source.getImageData(x,y,width,height).data,context.getImageData(x,y,width,height).data,width,height,text,{landscape,glyphBounds});
   return {png:output.toDataURL('image/png'),clockGlyphDice:clock.legacyDice,expectedClockPixels:clock.expectedClockPixels,raceTime:state.race.time,expectedClock:timeText(expectedTime),expectedRaceTime:expectedTime,region,clock};
- },end);
+ },{expectedTime:end,referencePng,region:rawProof.region,glyphBounds:rawProof.glyphBounds});
  const lastFrameFile=base+'-last-frame.png';writeFileSync('artifacts/'+lastFrameFile,Buffer.from(proof.png.split(',')[1],'base64'));
  const {png,...frameResult}=proof;report.playback.push({file:name,...decoded,seeks,lastFrame:{file:lastFrameFile,...frameResult}});
  assert.ok(proof.expectedClockPixels>200);assert.ok(clockSamplesMatch(proof.clock,.92),`every decoded clock glyph must match ${proof.expectedClock}: global ${proof.clock.globalAgreement}, worst glyph ${proof.clock.minimumGlyphAgreement}`);assert.ok(Math.abs(proof.raceTime-end)<=1/120+.001);
@@ -80,7 +86,7 @@ try{
  await page.addInitScript(()=>{window.SimVerse={register(r){window.__registered=r;}};});
  await page.goto(new URL('/game/',process.env.RACING_BASE_URL??'http://127.0.0.1:8000').href,{waitUntil:'load'});
  await page.waitForFunction(()=>window.RacingDiagnostics?.getState().gpu,undefined,{timeout:90000,polling:250});
- let s=await state();assert.equal(s.version,'0.4.0');assert.equal(s.seed,3);assert.equal(s.race.count,6);assert.equal(s.race.rendered,6);assert.equal(s.autoDrive,true);assert.deepEqual(s.canvas,{width:1920,height:1080});assert.equal(s.registered,true);
+ let s=await state();assert.equal(s.version,GAME_VERSION);assert.equal(s.seed,3);assert.equal(s.race.count,8);assert.equal(s.race.rendered,8);assert.equal(s.autoDrive,true);assert.deepEqual(s.canvas,{width:1920,height:1080});assert.equal(s.registered,true);
  assert.equal(await page.locator('#autoDrive').count(),0);assert.equal(await page.evaluate(()=>window.__registered.scene.controls.some(c=>c.id==='autoDrive')),false);
  check('All-AI producer startup and SimVerse registration',{seed:s.seed});
  await page.screenshot({path:'artifacts/producer-studio.png',fullPage:true});
@@ -93,7 +99,7 @@ try{
  // Restore the standard roster order using the real producer choices after the duel selection.
  for(const id of [3,4,5])await page.locator('#roster .racer-choice').nth(id).click();
  for(const id of [3,4,5])await page.locator('#roster .racer-choice').nth(id).click();
- await control('seed',3);await control('quality','low');await control('camera','director');
+ await control('seed',3);await control('intensity',70);await control('quality','low');await control('camera','director');
  assert.deepEqual((await state()).race.entries.map(e=>e.racerId).sort((a,b)=>a-b),[0,1,2,3,4,5]);
  await page.getByRole('tab',{name:'ไฮไลต์ / คลิป'}).click();await page.locator('#record-start').click();
  assert.equal((await state()).recording,true,'recording a new episode must survive its initial setup');

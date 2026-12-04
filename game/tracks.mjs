@@ -29,7 +29,7 @@ const terraceSpine=()=>filletedLoop([
 
 const definitions=[
  {
-  id:'neon-rush',version:2,name:'Neon Rush',title:'Neon Rush · เมืองนีออน',length:2539,
+  id:'neon-rush',version:3,name:'Neon Rush',title:'Neon Rush · เมืองนีออน',length:2537,
   spine:mainSpine,width:mainWidth,height:roadHeight,grip:s=>s>=2120&&s<2335?.94:1,
   cuts:CUTS.map(cut=>({...cut,surface:cut.id==='sky-link'?'asphalt':'concrete'})),pads:SPEED_PADS,island:ISLAND,jump:JUMP,sectors:SECTORS,
   environment:{theme:'neon',sky:[.025,.035,.085],fog:[.035,.052,.10],sun:[-.5,.7,.3],light:[.52,.65,.9],ground:[.045,.065,.09],wind:.2,reverb:.2},
@@ -46,9 +46,9 @@ const definitions=[
   landmarks:[{kind:'bridge',station:1080,offset:0,height:36,scale:1},{kind:'crane',station:1980,offset:28,height:40,scale:1},{kind:'tunnel',station:2120,offset:0,height:7,scale:1}]
  },
  {
-  id:'saltline-speedway',version:1,name:'Saltline Speedway',title:'Saltline Speedway · สนามนาเกลือ',length:2600,
-  spine:saltSpine,width:s=>s>1370&&s<1690?17:19,height:()=>.65,grip:()=>1,
-  cuts:[{id:'service-lane',name:'SERVICE LANE',surface:'salt',entry:1380,exit:1700,width:6.2,grip:.88,arm:90,angle:.20,side:1,weave:40}],
+  id:'saltline-speedway',version:2,name:'Saltline Speedway',title:'Saltline Speedway · สนามนาเกลือ',length:2600,
+  spine:saltSpine,width:s=>s>1370&&s<1690?22:24,height:()=>.65,grip:()=>1,
+  cuts:[{id:'service-lane',name:'SERVICE LANE',surface:'salt',entry:1380,exit:1700,width:7.4,grip:.88,arm:90,angle:.20,side:1,weave:40}],
   pads:[[1180,-3.8,4.5,20],[1580,-3.5,4.6,24],[1708,-3.7,4.8,22],[2250,3.7,4.6,20]].map(([start,offset,width,length],id)=>({id,start,offset,width,length})),
   island:null,jump:null,
   sectors:sectors([[0,'salt-launch','SALTLINE LAUNCH','salt-wind'],[420,'waterfront','WATERFRONT STRAIGHT','salt-wind'],[1000,'sweeper','SALT BASIN SWEEPER','salt-wind'],[1330,'pump-chicane','PUMP HOUSE CHICANE','pump'],[1740,'merge-run','SERVICE MERGE RUN','salt-wind'],[2220,'salt-finish','SALTLINE FINAL SPRINT','salt-wind']]),
@@ -64,11 +64,11 @@ const definitions=[
   landmarks:[{kind:'salt',station:540,offset:-45,height:15,scale:1.5},{kind:'salt',station:1170,offset:-55,height:22,scale:2},{kind:'pump',station:1480,offset:-38,height:24,scale:1},{kind:'water',station:650,offset:65,height:0,scale:4}]
  },
  {
-  id:'terrace-switchback',version:2,name:'Terrace Switchback',title:'Terrace Switchback · สนามสันเขา',length:2100,
-  spine:terraceSpine,width:s=>s<350?18:s>1460?18:15.5,
+  id:'terrace-switchback',version:3,name:'Terrace Switchback',title:'Terrace Switchback · สนามสันเขา',length:2100,
+  spine:terraceSpine,width:s=>s<350?22:s>1460?22:18.5,
   height:s=>.8+35*ease(s/350)-7*ease((s-400)/300)-11*ease((s-750)/290)-10*ease((s-1180)/280)-7*ease((s-1510)/300),
   grip:()=>.98,
-  cuts:[{id:'terrace-inside',name:'TERRACE INSIDE',surface:'stone',entry:800,exit:965,width:6.4,grip:.92,arm:45,angle:.22,side:1}],
+  cuts:[{id:'terrace-inside',name:'TERRACE INSIDE',surface:'stone',entry:800,exit:965,width:7.2,grip:.92,arm:45,angle:.22,side:1}],
   pads:[[180,3.6,4.5,16],[1540,-3.8,4.6,17]].map(([start,offset,width,length],id)=>({id,start,offset,width,length})),
   island:null,jump:null,
   sectors:sectors([[0,'ridge-climb','RIDGE CLIMB','cliff'],[350,'switchback-one','SWITCHBACK ONE','cliff'],[690,'switchback-two','SWITCHBACK TWO','cliff'],[1050,'switchback-three','SWITCHBACK THREE','cliff'],[1460,'lookout','LOOKOUT SWEEPER','pine-wind'],[1850,'terrace-finish','TERRACE FINISH','pine-wind']]),

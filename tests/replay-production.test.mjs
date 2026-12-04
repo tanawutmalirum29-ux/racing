@@ -16,6 +16,17 @@ test('replay seeking, serialized checkpoints and presentation changes preserve f
  const result=finish(race),again=runRace(replay.seek(17.275),rules);assert.deepEqual(finish(again),result);
  const back=RaceReplay.importJSON(track,replay.exportJSON());assert.deepEqual(finish(back.seek(replay.duration)),result);
  assert.ok(back.events.some(e=>e.type==='finish'));assert.ok(back.events.some(e=>e.type==='shortcut_enter'));assert.ok(back.frames.length<Math.ceil(replay.duration/2)+3);
+ // Real 0.5.0 seed 3 regression: VENOM spends 3.65 quiet seconds inside the
+ // cut, exceeding the generic event gap. Its entry and exit must still be one
+ // playable highlight from before the decision through the post-merge outcome.
+ const entry=back.events.find(e=>e.type==='shortcut_enter'),exit=back.events.find(e=>e.type==='shortcut_exit'&&e.cars[0]===entry.cars[0]&&e.details.from===entry.details.to&&e.time>entry.time);
+ const decision=back.events.findLast(e=>e.type==='route-decision'&&e.cars[0]===entry.cars[0]&&e.details.roadId===entry.details.to&&e.time<entry.time);
+ assert.ok(exit.time-entry.time>2.5);
+ const journey=back.highlights().find(s=>s.events.includes(entry.id)&&s.events.includes(exit.id));
+ assert.ok(journey,'same live seed must retain the full shortcut story');
+ assert.deepEqual(journey.cars,entry.cars);assert.equal(journey.details.roadId,entry.details.to);
+ assert.ok(journey.start<=decision.time-3+DT);assert.ok(journey.end>=exit.after.time);
+ assert.deepEqual(journey.outcome,exit.after);assert.equal(journey.story.entryEvent,entry.id);assert.equal(journey.story.exitEvent,exit.id);
  assert.deepEqual(raceRules({...rules,camera:'orbit',quality:'low',timeScale:2,musicVolume:0}),raceRules(rules));
  assert.throws(()=>RaceReplay.restore(track,{...replay.save(),metadata:{...replay.metadata,gameVersion:'different'}}),/version/);
  assert.throws(()=>RaceReplay.restore(track,{...replay.save(),metadata:{...replay.metadata,trackVersion:999}}),/version/);
@@ -63,6 +74,30 @@ test('shots combine related events with three seconds of context and a held dire
  const shots=buildHighlights(events,30);assert.equal(shots.length,1);assert.equal(shots[0].start,7);assert.equal(shots[0].end,15.5);assert.deepEqual(shots[0].cars,[1,3]);
  const race=new Race(new Track()).reset(6,7);race.time=11.5;const director=new StoryDirector(),a=director.update(race,DT,events);race.time+=1;assert.deepEqual(director.update(race,DT,[]),a);
  const pairs=portraitFraming([{id:0,car:{x:0,y:0,z:0}},{id:1,car:{x:0,y:0,z:80}}],[0,1]);assert.equal(pairs.layout,'wide');
+});
+
+test('shortcut stories pair the exact visit across quiet gaps, competing cars and later laps',()=>{
+ const event=(id,time,type,car,details={})=>({id,time,type,title:type,cars:[car],sector:'junction',weight:type==='shortcut_exit'?8:7,details,after:{time:time+3,cars:[{id:car,road:type==='shortcut_exit'?'main':details.to}]}});
+ const events=[
+  event('decision',10,'route-decision',1,{roadId:'cut-a',choice:'cut'}),
+  event('enter-1',13,'shortcut_enter',1,{from:'main',to:'cut-a'}),
+  event('enter-2',14,'shortcut_enter',2,{from:'main',to:'cut-a'}),
+  event('exit-2',20,'shortcut_exit',2,{from:'cut-a',to:'main'}),
+  event('unmatched',25,'shortcut_exit',3,{from:'cut-a',to:'main'}),
+  event('exit-1',35,'shortcut_exit',1,{from:'cut-a',to:'main'}),
+  event('enter-b',41,'shortcut_enter',1,{from:'main',to:'cut-b'}),
+  event('exit-b',44,'shortcut_exit',1,{from:'cut-b',to:'main'}),
+  event('enter-next-lap',70,'shortcut_enter',1,{from:'main',to:'cut-a'}),
+  event('exit-next-lap',75,'shortcut_exit',1,{from:'cut-a',to:'main'})
+ ];
+ const shots=buildHighlights(events,90),routes=shots.filter(s=>s.story?.kind==='shortcut');
+ assert.equal(routes.length,4);
+ const first=routes.find(s=>s.story.entryEvent==='enter-1');
+ assert.equal(first.start,7);assert.equal(first.end,39);assert.equal(first.story.exitEvent,'exit-1');assert.deepEqual(first.cars,[1]);assert.deepEqual(first.outcome,events.find(e=>e.id==='exit-1').after);
+ assert.ok(!first.events.includes('exit-2'));assert.ok(!first.events.includes('enter-b'));
+ const again=routes.find(s=>s.story.entryEvent==='enter-next-lap');assert.equal(again.story.decisionEvent,null);assert.equal(again.start,67);assert.equal(again.end,79);
+ assert.ok(shots.some(s=>s.events.includes('unmatched')),'a mid-race archive may have an exit without its entry');
+ assert.ok(!routes.some(s=>s.events.includes('unmatched')),'never invent an earlier visit for that exit');
 });
 
 test('locked highlight cameras retain junction and finish modes through physics updates',()=>{

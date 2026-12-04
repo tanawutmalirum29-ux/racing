@@ -1,3 +1,4 @@
+import {GAME_VERSION} from './version.mjs';
 import {DT,Vehicle,Driver} from './physics.mjs';
 import {Race,RACERS} from './race.mjs';
 import {saveVehicle,saveDriver} from './snapshot.mjs';
@@ -19,7 +20,7 @@ export function createEpisode(config={}){
  if(!formats.has(format)||!CHAMPIONSHIP_TRACKS.includes(track)||!roster.length||roster.length>8||!roster.every(id=>Number.isInteger(id)&&RACERS[id]))throw Error('Invalid episode settings');
  if(format==='duel'){if(roster.length!==2)throw Error('Duel requires exactly two racers');}
  if(number.length>80)throw Error('Episode number is too long');
- return {schema:EPISODE_SCHEMA,id:'NF-'+number+'-'+seed+'-'+format,number,format,seed,trackId:track,roster,rules:{...raceRules(config.rules??config)},gameVersion:config.gameVersion??'0.4.0',results:[],createdAt:config.createdAt??null};
+ return {schema:EPISODE_SCHEMA,id:'NF-'+number+'-'+seed+'-'+format,number,format,seed,trackId:track,roster,rules:{...raceRules(config.rules??config)},gameVersion:config.gameVersion??GAME_VERSION,results:[],createdAt:config.createdAt??null};
 }
 
 export function nextEpisodeRace(episode){
@@ -58,7 +59,7 @@ export function episodeStandings(episode){
 }
 
 export function saveEpisode(episode){return clone(episode);}
-export function restoreEpisode(data,{gameVersion='0.4.0'}={}){
+export function restoreEpisode(data,{gameVersion=GAME_VERSION}={}){
  if(!data||data.schema!==EPISODE_SCHEMA||data.gameVersion!==gameVersion||!Number.isInteger(data.seed)||!finite(data.seed,0,2**32-1)||!Array.isArray(data.results)||data.results.length>3)throw Error('Invalid episode save');
  const episode=createEpisode(data);if(episode.id!==data.id)throw Error('Invalid episode identity');
  const seen=new Set();
@@ -105,5 +106,5 @@ export function compareShortcut(track,branchId,settings={}){
   results.push({route:cut?'shortcut':'main',blocked,completed,usedCut,seconds:elapsed,exitKmh:race.car.speed*3.6,wallHits:race.car.wallHits-startHits,contacts:race.player.contacts,crashes:race.player.deaths,hp:race.player.hp,closestTrafficMetres:Number.isFinite(closestTraffic)?closestTraffic:null,followingSeconds,valid:completed&&usedCut===cut});
  }
  const comparisons=[false,true].flatMap(blocked=>{const main=results.find(r=>r.blocked===blocked&&r.route==='main'),cut=results.find(r=>r.blocked===blocked&&r.route==='shortcut');if(!main||!cut)return [];return [{blocked,timeSaved:main.seconds-cut.seconds,exitKmhDifference:cut.exitKmh-main.exitKmh,valid:main.valid&&cut.valid,summary:(blocked?'มีรถขวาง: ':'ทางโล่ง: ')+(main.seconds>cut.seconds?'ทางลัดเร็วกว่า ':'ทางหลักเร็วกว่า ')+Math.abs(main.seconds-cut.seconds).toFixed(3)+' วินาที; ความเร็วออกทางลัด '+cut.exitKmh.toFixed(1)+' เทียบทางหลัก '+main.exitKmh.toFixed(1)+' กม./ชม.'}];});
- return {schema:'nitro-fury.shortcut-trial.v1',gameVersion:'0.4.0',trackId:track.trackId??'neon-rush',trackVersion:track.version??1,branchId,seed,racerId,rules:options,measurement:{startS:initial.s,endS:branch.exit+35,initialVehicle:initial,initialDriver,initialEntry,blocker:blockerInitial,blockerTargetKmh:32.4},results,comparisons};
+ return {schema:'nitro-fury.shortcut-trial.v1',gameVersion:GAME_VERSION,trackId:track.trackId??'neon-rush',trackVersion:track.version??1,branchId,seed,racerId,rules:options,measurement:{startS:initial.s,endS:branch.exit+35,initialVehicle:initial,initialDriver,initialEntry,blocker:blockerInitial,blockerTargetKmh:32.4},results,comparisons};
 }

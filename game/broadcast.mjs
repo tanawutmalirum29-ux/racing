@@ -1,16 +1,61 @@
 import {clamp} from './physics.mjs';
-import {portraitFraming} from './story-director.mjs';
+import {portraitFraming,OPENING_HOLD_SECONDS} from './story-director.mjs';
+import {carPose} from './renderer.mjs';
+import {LAUNCH,TIMING_START,INTRO_END} from './launch.mjs';
 export const OUTPUT_WIDTH=1920,OUTPUT_HEIGHT=1080;
 export const timeText=t=>{if(!Number.isFinite(t))return '—';const ms=Math.round(t*1000);return `${String(Math.floor(ms/60000)).padStart(2,'0')}:${String(Math.floor(ms/1000)%60).padStart(2,'0')}.${String(ms%1000).padStart(3,'0')}`;};
 const label=(ctx,value,x,y,size=24,color='#f1f6ff',align='left',weight=700)=>{ctx.font=`${weight} ${size}px system-ui,sans-serif`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=color;ctx.fillText(String(value),x,y);};
 const box=(ctx,x,y,w,h,fill='#07121fe8',r=12)=>{ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();};
 export function projectCar(car,vp,width,height){if(!vp)return null;const x=car.x,y=car.y+1,z=car.z,w=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];if(w<=0)return null;return {x:((vp[0]*x+vp[4]*y+vp[8]*z+vp[12])/w*.5+.5)*width,y:(.5-(vp[1]*x+vp[5]*y+vp[9]*z+vp[13])/w*.5)*height};}
-export function portraitCrop(entries,ids,view,width,height){
- const framing=portraitFraming(entries,ids),points=ids.map(id=>entries.find(e=>e.id===id)).filter(Boolean).map(e=>projectCar(e.car,view?.vp,width,height)).filter(Boolean);
- const cropWidth=height*1080/1370;
- const min=points.length?Math.min(...points.map(p=>p.x)):width/2,max=points.length?Math.max(...points.map(p=>p.x)):width/2;
- const wide=framing.layout==='wide'||max-min>cropWidth*.74||points.length<ids.length;
- return {wide,x:clamp((min+max)/2-cropWidth/2,0,Math.max(0,width-cropWidth)),y:0,width:Math.min(width,cropWidth),height,layout:wide?'wide':framing.layout};
+export function introLabelLayout(entries,vp,{countdownWidth=100}={}){
+ const gap=8,bounds={left:24,right:1896,top:170,bottom:940},reserved={x:960-countdownWidth/2-12,y:170,w:countdownWidth+24,h:130};
+ const overlaps=(a,b)=>a.x<b.x+b.w+gap&&a.x+a.w+gap>b.x&&a.y<b.y+b.h+gap&&a.y+a.h+gap>b.y;
+ const fits=q=>q.x>=bounds.left&&q.x+q.w<=bounds.right&&q.y>=bounds.top&&q.y+q.h<=bounds.bottom;
+ const projected=entries.map(e=>({id:e.id,anchor:projectCar(e.car,vp,1920,1080)})).filter(q=>q.anchor&&q.anchor.x>80&&q.anchor.x<1840&&q.anchor.y>220&&q.anchor.y<940).map(q=>({...q,x:q.anchor.x-95,y:q.anchor.y-70,w:190,h:41}));
+ const placed=[],pending=[];
+ // Keep already legible names still. Only the crowded rows need callouts.
+ for(const q of projected){if(fits(q)&&!overlaps(q,reserved)&&!projected.some(other=>other!==q&&overlaps(q,other)))placed.push({...q,moved:false});else pending.push(q);}
+ pending.sort((a,b)=>a.anchor.y-b.anchor.y||a.anchor.x-b.anchor.x||a.id-b.id);
+ for(const q of pending){
+  const obstacles=[reserved,...placed],xs=[q.x,bounds.left,bounds.right-q.w],ys=[q.y,bounds.top,bounds.bottom-q.h];
+  for(const o of obstacles){xs.push(o.x-q.w-gap,o.x+o.w+gap);ys.push(o.y-q.h-gap,o.y+o.h+gap);}
+  const candidates=[];
+  for(const x of new Set(xs))for(const y of new Set(ys)){const c={...q,x,y};if(fits(c)&&!obstacles.some(o=>overlaps(c,o)))candidates.push(c);}
+  // Prefer a sideways callout on the same projected row; avoid covering the
+  // next row's body just to clear a neighbour's name. The distance tie-break
+  // makes the result deterministic while the camera moves.
+  candidates.sort((a,b)=>(Math.abs(a.y-q.y)<.01?0:1)-(Math.abs(b.y-q.y)<.01?0:1)||(Math.abs(a.x-q.x)+2*Math.abs(a.y-q.y))-(Math.abs(b.x-q.x)+2*Math.abs(b.y-q.y))||a.y-b.y||a.x-b.x);
+  const chosen=candidates[0];if(chosen)placed.push({...chosen,moved:Math.abs(chosen.x-q.x)>.5||Math.abs(chosen.y-q.y)>.5});
+ }
+ return placed.sort((a,b)=>a.id-b.id);
+}
+function projectedBodyBounds(car,vp,width,height){
+ if(!vp)return null;
+ const road=car.track?.road(car.roadId),surface=road?.at(car.roadS)??{yaw:car.yaw,grade:0},pose=carPose({...car,pitch:car.pitch??0,roll:car.roll??0},surface);
+ if(car.airborne)pose.pitch-=Math.atan2(car.vy??0,Math.max(5,car.speed??0))*.75;
+ const jump=car.track?.jump;
+ if(!car.airborne&&jump&&road===car.track&&car.s>=jump.start&&car.s<=jump.end){const near=road.nearest(car.x,car.z,car.index);pose.pitch-=Math.atan2(car.track.rampProfile(car.s,near.offset)-car.track.rampProfile(car.s-.1,near.offset),.1);}
+ const sy=Math.sin(car.yaw),cy=Math.cos(car.yaw),sp=Math.sin(pose.pitch),cp=Math.cos(pose.pitch),sr=Math.sin(pose.roll),cr=Math.cos(pose.roll),bounds={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
+ // Conservative GT body/wing envelope, including suspension travel. Apply the
+ // rendered roll, pitch and heading; center positions alone can fit while both
+ // wings and rear quarters are cut off by the portrait crop.
+ for(const x of [-1.3,1.3])for(const z of [-2.6,2.6])for(const y of [-.18,1.75]){
+  const rx=x*cr-y*sr,ry=x*sr+y*cr,py=ry*cp-z*sp,pz=ry*sp+z*cp;
+  const wx=car.x+rx*cy+pz*sy,wy=car.y+.035+py,wz=car.z-rx*sy+pz*cy,w=vp[3]*wx+vp[7]*wy+vp[11]*wz+vp[15];
+  if(w<=0)return null;
+  const px=((vp[0]*wx+vp[4]*wy+vp[8]*wz+vp[12])/w*.5+.5)*width,screenY=(.5-(vp[1]*wx+vp[5]*wy+vp[9]*wz+vp[13])/w*.5)*height;
+  if(!Number.isFinite(px)||!Number.isFinite(screenY))return null;
+  bounds.left=Math.min(bounds.left,px);bounds.right=Math.max(bounds.right,px);bounds.top=Math.min(bounds.top,screenY);bounds.bottom=Math.max(bounds.bottom,screenY);
+ }
+ return bounds;
+}
+export function portraitCrop(entries,ids,view,width,height,{opening=false}={}){
+ const framing=portraitFraming(entries,ids),selected=ids.map(id=>entries.find(e=>e.id===id)).filter(Boolean),bodies=selected.map(e=>projectedBodyBounds(e.car,view?.vp,width,height)),valid=bodies.length>0&&bodies.length===ids.length&&bodies.every(Boolean);
+ const cropWidth=Math.min(width,height*1080/1370),margin=cropWidth*.06;
+ const min=valid?Math.min(...bodies.map(b=>b.left)):width/2,max=valid?Math.max(...bodies.map(b=>b.right)):width/2,x=clamp((min+max)/2-cropWidth/2,0,Math.max(0,width-cropWidth));
+ const fit=valid&&min>=x+margin&&max<=x+cropWidth-margin&&bodies.every(b=>b.top>=0&&b.bottom<=height);
+ const wide=opening||view?.mode==='intro'||framing.layout==='wide'||!fit;
+ return {wide,x:wide?0:x,y:0,width:wide?width:cropWidth,height,layout:wide?'wide':framing.layout};
 }
 export function timeGap(a,b){
  if(!a||!b)return null;
@@ -39,8 +84,16 @@ export function drawBroadcast(ctx,state){
  label(ctx,`${replaying?'REPLAY  ·  ':''}RACE ${settings.raceNumber}  /  SEED ${race.seed}`,54,125,17,'#adbed1');
  const lap=Math.min(settings.laps,focus.car.lap+1);label(ctx,`LAP ${lap} / ${settings.laps}`,1866,47,24,'#dfeeff','right');label(ctx,timeText(race.time),1866,88,32,'#fff','right');
  if(phase==='intro'){
-  if(introTime<3){box(ctx,540,385,840,190,'#071321d9');label(ctx,track.title??'NEON RUSH',960,450,57,'#fff','center',900);label(ctx,`${(track.length/1000).toFixed(2)} KM  ·  ${race.entries.length} AI RACERS`,960,520,25,'#84e5ff','center');}
-  else {label(ctx,introTime<8?Math.ceil(8-introTime):'READY',960,235,110,'#fff','center',900);for(const e of race.entries){const p=projectCar(e.car,view?.vp,1920,1080);if(p&&p.x>80&&p.x<1840&&p.y>220&&p.y<940){box(ctx,p.x-95,p.y-70,190,41,'#071321d9');label(ctx,`${e.symbol??'◆'} #${e.number??e.id+1} ${e.name}`,p.x,p.y-49,19,e.color,'center');}}}
+  if(introTime<LAUNCH.preview){box(ctx,540,760,840,134,'#071321d9');label(ctx,track.title??'NEON RUSH',960,805,45,'#fff','center',900);label(ctx,`${(track.length/1000).toFixed(2)} KM  ·  ${race.entries.length} AI RACERS  ·  ${settings.intensity===1?'S+':'AI'}`,960,855,24,'#84e5ff','center');}
+  else {
+   const countdown=introTime<TIMING_START?Math.ceil(TIMING_START-introTime):introTime<INTRO_END?'READY':'GO';
+   label(ctx,countdown,960,235,110,'#fff','center',900);
+   const plates=introLabelLayout(race.entries,view?.vp,{countdownWidth:ctx.measureText(String(countdown)).width});
+   ctx.save();ctx.lineWidth=1.5;ctx.globalAlpha=.75;
+   for(const q of plates)if(q.moved){const e=race.entries.find(e=>e.id===q.id);ctx.strokeStyle=e.color;ctx.beginPath();ctx.moveTo(clamp(q.anchor.x,q.x+4,q.x+q.w-4),clamp(q.anchor.y,q.y+4,q.y+q.h-4));ctx.lineTo(q.anchor.x,q.anchor.y);ctx.stroke();}
+   ctx.restore();
+   for(const q of plates){const e=race.entries.find(e=>e.id===q.id);box(ctx,q.x,q.y,q.w,q.h,'#071321d9');label(ctx,`${e.symbol??'◆'} #${e.number??e.id+1} ${e.name}`,q.x+q.w/2,q.y+21,19,e.color,'center');}
+  }
  } else if(phase==='ready'&&!prepared){box(ctx,550,395,820,180,'#071321cc');label(ctx,'พร้อมสร้างการแข่งขัน',960,455,46,'#fff','center',850);label(ctx,`${race.entries.length} นักแข่ง AI · เริ่มจากแผงผู้ผลิต`,960,523,25,'#a9d8ed','center');}
  else {
   selected.slice(0,2).forEach((e,i)=>driverBadge(ctx,e,rank.indexOf(e)+1,54+i*330,924));
@@ -60,15 +113,21 @@ export function drawBroadcast(ctx,state){
  ctx.restore();
 }
 export function drawPortrait(ctx,source,state){
- const {race,track,settings,shot,view}=state,ids=shot?.ids??[0],rank=race.rank(),selected=ids.map(id=>race.entries.find(e=>e.id===id)).filter(Boolean),crop=portraitCrop(race.entries,ids,view,source.width,source.height);
+ const {race,track,settings,shot,view}=state,ids=shot?.ids??[0],rank=race.rank(),selected=ids.map(id=>race.entries.find(e=>e.id===id)).filter(Boolean);
+ const opening=state.phase==='ready'||state.phase==='intro'||(shot?.opening&&race.time<OPENING_HOLD_SECONDS),crop=portraitCrop(race.entries,ids,view,source.width,source.height,{opening});
+ let badgeEntries=selected;
+ if(opening&&selected.length===2){const a=projectCar(selected[0].car,view?.vp,source.width,source.height),b=projectCar(selected[1].car,view?.vp,source.width,source.height);if(a&&b&&Math.abs(a.x-b.x)>source.width*.02&&a.x>b.x)badgeEntries=[selected[1],selected[0]];}
  ctx.fillStyle='#07101d';ctx.fillRect(0,0,1080,1920);
- if(crop.wide){ctx.drawImage(source,0,450,1080,1080*source.height/source.width);if(settings.hud){label(ctx,'สองไลน์ · หนึ่งการตัดสินใจ',540,1280,40,'#9bb9d4','center');drawMap(ctx,track,race,ids,330,1340,420,270);}}
+ if(crop.wide){ctx.drawImage(source,0,450,1080,1080*source.height/source.width);if(settings.hud){
+  const intro=state.phase==='intro',time=state.introTime??0,caption=state.phase==='ready'||intro&&time<LAUNCH.preview?`เตรียมศึก ${settings.intensity===1?'S+':'AI'} · ${race.entries.length} คัน`:intro?time<TIMING_START?`ออกตัวใน ${Math.ceil(TIMING_START-time)} วินาที`:time<INTRO_END?'เตรียมออกตัว':'GO':opening?shot?.displayReason??shot?.reason??'ออกตัว · สู้กันตั้งแต่กริด':'สองไลน์ · หนึ่งการตัดสินใจ';
+  label(ctx,caption,540,1280,40,'#9bb9d4','center');drawMap(ctx,track,race,ids,330,1340,420,270);
+ }}
  else ctx.drawImage(source,crop.x,0,crop.width,crop.height,0,240,1080,1370);
  if(!settings.hud)return crop;
  const grad=ctx.createLinearGradient(0,0,0,300);grad.addColorStop(0,'#07101d');grad.addColorStop(.75,'#07101df5');grad.addColorStop(1,'#07101d00');ctx.fillStyle=grad;ctx.fillRect(0,0,1080,300);
  label(ctx,'NITRO FURY',64,89,47,'#75e5ff','left',900);label(ctx,track.title??'NEON RUSH',64,151,37);label(ctx,`RACE ${settings.raceNumber}  ·  LAP ${Math.min(settings.laps,(selected[0]??race.player).car.lap+1)} / ${settings.laps}  ·  ${timeText(race.time)}`,64,206,26,'#bccbdf');
  box(ctx,50,1624,980,225,'#07101ff2',20);
- selected.slice(0,2).forEach((e,i)=>{const x=80+i*495;label(ctx,`P${rank.indexOf(e)+1}  ${e.symbol??'◆'} #${e.number??e.id+1}`,x,1667,28,e.color);label(ctx,e.name,x,1714,40,'#fff');label(ctx,`${Math.round(e.car.speed*3.6)} km/h`,x,1762,28,e.color);});
+ badgeEntries.slice(0,2).forEach((e,i)=>{const x=80+i*495;label(ctx,`P${rank.indexOf(e)+1}  ${e.symbol??'◆'} #${e.number??e.id+1}`,x,1667,28,e.color);label(ctx,e.name,x,1714,40,'#fff');label(ctx,`${Math.round(e.car.speed*3.6)} km/h`,x,1762,28,e.color);});
  const gap=selected.length>1?timeGap(...selected):null;label(ctx,gap?.branch?'แยกเส้นทาง · ใครออกมาเร็วกว่า?':gap?`ห่าง${gap.exact?'':'ประมาณ'} ${gap.seconds.toFixed(3)} วินาที`:shot?.displayReason??shot?.reason??'การตัดสินใจในทุกโค้ง',540,1815,28,'#dceafb','center');
  return crop;
 }

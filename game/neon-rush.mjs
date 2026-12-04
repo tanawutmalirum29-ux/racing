@@ -3,7 +3,7 @@ export const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 export const TAU = 2 * Math.PI;
-export const ROAD_WIDTH = 16;
+export const ROAD_WIDTH = 20;
 const ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
 const sectorStarts = [
@@ -26,12 +26,15 @@ export function roadHeight(s, length) {
   return .52 + up - down + .14 * Math.sin(TAU * 4 * s / length);
 }
 
-const widths = [[0,18],[135,18],[210,16],[530,16],[580,15],[755,15],[825,14],
-  [975,16],[1220,18],[1360,16],[1580,16],[1670,15],[1800,17],[2010,16],
-  [2110,15],[2150,12],[2195,12],[2230,18],[2270,18],[2305,12],[2340,14],[2440,18]];
+// Three usable racing lanes in the city; generous run-out at the two hairpins.
+// The tunnel keeps two full corridors around its separator instead of pinching
+// eight cars into a one-car slot. Width remains the single physics/render source.
+const widths = [[0,22],[135,22],[210,20],[530,20],[580,19],[755,19],[825,19],
+  [975,22],[1220,22],[1360,20],[1580,20],[1670,20],[1800,22],[2010,20],
+  [2110,20],[2150,18],[2195,18],[2230,24],[2270,24],[2305,18],[2340,20],[2440,22]];
 export function mainWidth(s) {
   const next = widths.findIndex(([at]) => at > s);
-  if (next < 1) return 18;
+  if (next < 1) return 22;
   const [from, a] = widths[next - 1], [to, b] = widths[next];
   return lerp(a, b, ease((s - from) / (to - from)));
 }
@@ -39,8 +42,9 @@ export function mainWidth(s) {
 // Each vertex has a circular fillet radius. The two pairs of quarter turns
 // 53 metres apart form the descent and container-yard hairpins.
 const corners = [
-  [-170,-255,0],[-123,-255,98],[-82,-249,94],[-38,-256,105],[146,-256,64],
-  [303,-256,42],[303,-112,36],[250,-68,34],[299,-12,35],[317,75,51],
+  // Clear launch boulevard: one readable 430 m acceleration/braking corridor.
+  // Technical turns are concentrated after the ramp, not hidden grid wiggles.
+  [-170,-255,0],[303,-255,42],[303,-112,36],[250,-68,34],[299,-12,35],[317,75,51],
   [285,125,56],[319,173,40],[319,235,34],[42,235,145],[-25,265,138],
   [-197,265,26],[-197,212,26],[-78,212,32],[-62,151,33],[-151,119,50],
   [-297,150,25],[-308,98,25],[-230,79,31],[-215,26,42],[-298,-34,34],
@@ -65,9 +69,9 @@ export function mainSpine() {
 }
 
 export const CUTS = [
-  {id:'sky-link', name:'SKY LINK', entry:607, exit:704, width:6.8, grip:.96, arm:21, angle:.18, side:1},
-  {id:'inside-cut', name:'INSIDE CUT', entry:1431, exit:1564, width:5.8, grip:.94, arm:46, angle:.24, side:-1},
-  {id:'cargo-alley', name:'CARGO ALLEY', entry:1989, exit:2110, width:6.4, grip:.90, arm:32, angle:.24, side:1}
+  {id:'sky-link', name:'SKY LINK', entry:607, exit:704, width:7.8, grip:.96, arm:21, angle:.18, side:1},
+  {id:'inside-cut', name:'INSIDE CUT', entry:1431, exit:1564, width:6.8, grip:.94, arm:46, angle:.24, side:-1},
+  {id:'cargo-alley', name:'CARGO ALLEY', entry:1989, exit:2110, width:7.4, grip:.90, arm:38, angle:.18, side:1, bulge:8}
 ];
 export function cutSpine(main, cut) {
   const a = main.at(cut.entry), d = main.at(cut.exit);

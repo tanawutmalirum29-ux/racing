@@ -7,6 +7,9 @@ import { Camera } from '../game/renderer.mjs';
 // A route-id change must not teleport the rendered chase eye off the old ribbon.
 for(const intensity of [.70,.86,1]) test('continuous chase view across shortcut junctions at intensity '+intensity,()=>{
  const track=new Track(),car=new Vehicle(track),driver=new Driver(track);
+ // Deliberately traverse every legal branch; policy changes must not silently stop
+ // exercising the camera handoff at a slower optional route. Physics stays unchanged.
+ driver.chooseCut=()=>true;
  const cameras=[1,2,4].map(skip=>({skip,camera:new Camera(),last:null,exits:new Set()}));
  for(let i=0;i<120*180 && car.lap<2;i++){
   car.step(driver.update(car,DT,{intensity}),DT);

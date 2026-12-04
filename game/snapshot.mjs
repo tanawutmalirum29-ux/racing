@@ -1,6 +1,7 @@
 import {Driver, Vehicle} from './physics.mjs';
 import {clamp, wrap} from './neon-rush.mjs';
 import {validateBoostSnapshot, boostInitial} from './boost.mjs';
+import {legacyNeonTrack} from './legacy-neon-rush.mjs';
 
 const legacyLength=2374.216909554419; // v0.1.9 closed centreline, measured in metres
 const roadKeys=['roadId','roadS','nextGate','y','vy','airborne','airUsed','airRemaining',
@@ -32,7 +33,7 @@ function migratePosition(old,track) {
   return {...old,x:p.x,z:p.z,y:p.height,speed,yaw:wrap(p.yaw-old.slip),yawRate:p.curve*speed,vx:speed*Math.sin(p.yaw),vz:speed*Math.cos(p.yaw),
     s,roadS:s,index:Math.round(s/track.step)%track.count,nextGate:track.gates.findIndex(gate=>s<gate),progress:old.lap*track.length+s};
 }
-export function readVehicle(data,version,track) {
+function readVehicleOnTrack(data,version,track) {
   const initial=saveVehicle(new Vehicle(track));
   if(version===1) data={...data,...boostInitial()};
   // Read every legacy field before projecting its pose onto the redesigned main road.
@@ -59,6 +60,41 @@ export function readVehicle(data,version,track) {
   }
   if(v.padMask>=2**track.pads.length || v.cleanLandings>v.jumps || v.airBoosts>v.jumps) throw Error('Invalid track rewards');
   return v;
+}
+function migrateNeonPosition(old,legacy,track){
+ const previous=legacy.road(old.roadId),road=track.road(old.roadId),before=previous.at(old.roadS),near=previous.nearest(old.x,old.z,old.index);
+ let roadS;
+ if(previous===legacy){
+  // Preserve the interval between checkpoints, including the shortened final
+  // sector. No migration grants a missed gate or moves a car across the line.
+  const bounds=[0,...legacy.gates],next=bounds.findIndex(s=>s>old.roadS),i=next<0?bounds.length-1:next;
+  const from=bounds[i-1],to=bounds[i],current=[0,...track.gates];
+  roadS=current[i-1]+(current[i]-current[i-1])*(old.roadS-from)/(to-from);
+ }else roadS=old.roadS/previous.length*road.length;
+ if(road===track)roadS=Math.min(roadS,track.length-1e-8);
+ const point=road.at(roadS),offset=clamp(near.offset,-point.width/2+.5,point.width/2-.5),rotation=wrap(point.yaw-before.yaw),cos=Math.cos(rotation),sin=Math.sin(rotation);
+ const oldGround=before.height+(previous===legacy?legacy.rampProfile(old.roadS,near.offset):0),ground=point.height+(road===track?track.rampProfile(roadS,offset):0),station=track.station(road,roadS);
+ const migrated={...old,x:point.x+point.rx*offset,z:point.z+point.rz*offset,y:old.airborne?ground+(old.y-oldGround):ground,
+  yaw:wrap(old.yaw+rotation),vx:old.vx*cos+old.vz*sin,vz:old.vz*cos-old.vx*sin,
+  roadS,s:station,index:clamp(Math.round(roadS/road.step),0,road.count-1)};
+ // Reuse the normal checkpoint/reversing cap with zero displacement. Migration
+ // cannot cross a gate, and a car backed over the line cannot gain a whole lap.
+ track.updateProgress(migrated,migrated.x,migrated.z,0);
+ if(old.progress===0&&old.lap===0)migrated.progress=0;
+ return migrated;
+}
+export function readVehicle(data,version,track){
+ try{return readVehicleOnTrack(data,version,track);}
+ catch(currentError){
+  // Some tools wrote a legacy schema around a current valid pose. Keep those
+  // exact states unchanged. A failing v3–v5 Neon pose is accepted only if the
+  // *entire* original-layout validator accepts it, then revalidated unchanged
+  // in strictness after the route-local transform. Current v6 never falls back.
+  if(![3,4,5].includes(version)||track.trackId!=='neon-rush')throw currentError;
+  const legacy=legacyNeonTrack();let original;
+  try{original=readVehicleOnTrack(data,version,legacy);}catch{throw currentError;}
+  return readVehicleOnTrack(migrateNeonPosition(original,legacy,track),6,track);
+ }
 }
 export function readDriver(data,version,track,allowBoost) {
   if(!inRange(data?.clock,0,.1)) throw Error('Invalid driver clock');

@@ -11,7 +11,7 @@ function place(track,car,road,station,offset=0,speed=20){
 }
 
 test('versioned courses have continuous roads, unambiguous gates, complete presentation and recovery metadata',()=>{
- assert.equal(TRACKS.length,3);assert.deepEqual(validateTrackReference({}),{trackId:'neon-rush',trackVersion:2});
+ assert.equal(TRACKS.length,3);assert.deepEqual(validateTrackReference({}),{trackId:'neon-rush',trackVersion:3});
  for(const descriptor of TRACKS){
   const track=new Track(descriptor.id);assert.equal(track.trackId,descriptor.id);assert.equal(track.version,descriptor.version);
   assert.ok(Math.abs(track.length-descriptor.length)<1);

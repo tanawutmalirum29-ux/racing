@@ -16,7 +16,10 @@ export const RACERS=Object.freeze([
  {name:'EMBER',number:77,symbol:'▼',color:'#ff9161',tint:[.96,.33,.10],skill:-.025,style:'aggressive'},
  {name:'MINT',number:88,symbol:'✚',color:'#46e3c6',tint:[.08,.75,.64],skill:-.015,style:'technical'}
 ]);
-export const AI_POLICY_VERSION='identity-3';
+export const AI_POLICY_VERSION='elite-4';
+// Skill offsets express lower-rank consistency, never a ceiling on a rival.
+// At the S+ setting every identity uses the same maximum driving/launch skill.
+export const racerSkill=(intensity=.86,identityOffset=0)=>clamp(intensity+identityOffset*(1-intensity),.35,1);
 const active=e=>e.status==='active'||e.status==='ghost';
 const range=(v,a,b)=>typeof v==='number'&&Number.isFinite(v)&&v>=a&&v<=b;
 const pairKey=(a,b)=>a.id<b.id?a.id+':'+b.id:b.id+':'+a.id;
@@ -41,7 +44,7 @@ export class Race {
   if(config.grid!==undefined){if(!Array.isArray(config.grid)||config.grid.length!==count||new Set(config.grid).size!==count||config.grid.some(id=>!Number.isInteger(id)||id<0||id>=count))throw Error('Invalid grid');order.splice(0,count,...config.grid);}
   this.entries=Array.from({length:count},(_,id)=>{
    const c=id===0?this.car:new Vehicle(this.track),d=id===0?this.driver:new Driver(this.track);c.reset();d.reset();const e=entry(id,c,d,supplied?.[id]??id);
-   e.grid=order.indexOf(id);e.plannedLaunch=botLaunchTime(random,clamp(intensity+e.skill,.35,1));
+   e.grid=order.indexOf(id);e.plannedLaunch=botLaunchTime(random,racerSkill(intensity,e.skill));
    if(count>1){const row=Math.floor(e.grid/2),rows=Math.ceil(count/2),s=5+6.8*(rows-1-row),lane=e.grid%2===0?-2.15:2.15;place(this.track,c,this.track,s,lane);e.lane=lane;e.laneHold=1.5;}
    return e;
   });return this;
@@ -66,8 +69,8 @@ export class Race {
   const lead=nearby.filter(o=>o.front>0&&o.front<32&&Math.abs(o.offset-q.offset)<2.45).sort((a,b)=>a.front-b.front)[0];
   let offset=e.laneHold>0?e.lane:null,maxSpeed=Infinity;
   const island=this.track.island;
-  const islandCorridor=!!island&&c.roadId==='main'&&c.s>=island.start-55&&c.s<=island.end+12;
-  const islandLane=islandCorridor?clamp(Math.sign(q.offset||e.lane||1)*4,-q.width/2+1.7,q.width/2-1.7):null;
+  const islandCorridor=!!island&&c.roadId==='main'&&c.s>=island.start-90&&c.s<=island.end+12;
+  const islandLane=islandCorridor?clamp(Math.sign(q.offset||e.lane||1)*4.9,-q.width/2+1.7,q.width/2-1.7):null;
   // Width includes the raised centre island: it is not a free overtaking gap.
   // Commit early to the current side and keep both flanking lanes available.
   // Crossing the separator is forbidden until its physical end is behind us.
@@ -75,7 +78,11 @@ export class Race {
    if(offset!==null&&offset*islandLane<0){e.telemetry.abortedPasses++;this.events.push({type:'pass-abort',id:e.id,time:this.time,roadId:c.roadId,station:c.s,reason:'island-corridor'});}
    offset=islandLane;e.lane=islandLane;e.laneHold=0;
   }
-  const wide=q.width>=10 && Math.abs(q.curve)<.055&&!islandCorridor;
+  // A passing offset is measured in the current road frame. Once committed
+  // to a fork, follow the branch centreline instead of applying that main-road
+  // lane in the rotated branch frame (which can steer straight into its nose).
+  const committedFork=e.driver.takeCut&&this.track.branches.find(r=>r.id===e.driver.fork&&c.s>=r.entry-65&&c.s<=r.exit+5);
+  const wide=q.width>=10 && Math.abs(q.curve)<.055&&!islandCorridor&&!committedFork;
   // A committed lane is not an entitlement: reevaluate the future footprint,
   // including cars coming from behind, before keeping an overtaking move.
   const closed=!islandCorridor&&offset!==null&&nearby.some(o=>Math.abs(o.offset-offset)<2.35&&o.front>-6&&o.front<Math.max(10,c.speed*.35)&&o.front+(o.speed-c.speed)*.6<8);
@@ -85,8 +92,8 @@ export class Race {
    maxSpeed=Math.max(2,c.speed-3);
   }
   if(lead&&wide&&e.laneHold<=0&&e.passCooldown<=0&&!closed){
-   const lim=Math.min(q.width/2-2.0,3.45);
-   const candidates=[-lim,lim,0].filter(x=>Math.abs(x-q.offset)>1.9&&Math.abs(x-lead.offset)>2.35);
+   const lim=Math.min(q.width/2-2.2,4.8);
+   const candidates=[-lim,lim,-2.5,2.5,0].filter(x=>Math.abs(x-q.offset)>1.9&&Math.abs(x-lead.offset)>2.35);
    const free=candidates.filter(x=>nearby.every(o=>Math.abs(o.offset-x)>2.35||o.front< -7||o.front>Math.max(15,c.speed*.55)&&o.front+(o.speed-c.speed)*.65>12));
    if(free.length){
     const upcoming=this.track.ahead(c,clamp(c.speed*.75,20,42));
@@ -117,7 +124,7 @@ export class Race {
    }
   }
   const sideClear=nearby.every(o=>Math.abs(o.front)>8||Math.abs(o.offset-q.offset)>3.2);
-  return {offset,maxSpeed,cutPenalty,mergeRisk,sideClear};
+  return {offset,maxSpeed,cutPenalty,mergeRisk,sideClear,driftAllowed:!islandCorridor};
  }
  damage(e,walls,dt,auto,interaction={impact:0,rub:0,presses:[]}){
   const c=e.car,ISLAND=this.track.island;
@@ -187,7 +194,7 @@ export class Race {
     const blocked=this.entries.some(o=>o!==e&&active(o)&&carContact(e.car,o.car));
     if(blocked)e.timer=.10;else e.status='active';
    }}
-   const opts={...options,style:e.style,intensity:clamp((options.intensity??.86)+e.skill,.35,1),traffic:this.entries.length>1?this.trafficFor(e,dt):null};
+   const opts={...options,style:e.style,intensity:racerSkill(options.intensity??.86,e.skill),traffic:this.entries.length>1?this.trafficFor(e,dt):null};
    const oldFork=e.driver.fork,oldCut=e.driver.takeCut;
    const cmd=e.id===0&&manualCommand?manualCommand:e.driver.update(e.car,dt,opts);
    if(e.driver.fork&&(oldFork!==e.driver.fork||oldCut!==e.driver.takeCut)){
@@ -268,7 +275,7 @@ export class Race {
   result.entries=data.entries.map((raw,id)=>{
    const m=version<5?{...raw,hp:raw?.status==='wrecked'?0:MAX_HP}:raw;
    if(!m||!range(m.hp,0,MAX_HP)||m.status==='wrecked'&&m.hp!==0||['active','ghost','finished'].includes(m.status)&&m.hp<=0||m.id!==id||!['active','ghost','wrecked','finished','dnf'].includes(m.status)||!range(m.scrape,0,2.5)||!range(m.stuck,0,6.01)||!range(m.timer,0,1.5)||!Number.isInteger(m.deaths)||m.deaths<0||!Number.isInteger(m.contacts)||m.contacts<0||!Number.isInteger(m.grid)||!range(m.grid,0,data.entries.length-1)||!range(m.lane,-5,5)||!range(m.laneHold,0,1.5)||!(m.launchAt===null||range(m.launchAt,0,LAUNCH.window))||!range(m.plannedLaunch,0,LAUNCH.window)||!range(m.launchRemaining,0,LAUNCH.boostTime)||!range(m.launchPower,0,.2)||!(m.finishTime===null||range(m.finishTime,0,data.time))||m.status==='finished'&&m.finishTime===null)throw Error('Invalid racer '+id);
-   const c=new Vehicle(track),d=new Driver(track);Object.assign(c,id===0?primary:readVehicle(m.vehicle,4,track));Object.assign(d,id===0?primaryDriver:readDriver(m.driver,4,track,allowBoost));
+   const c=new Vehicle(track),d=new Driver(track);Object.assign(c,id===0?primary:readVehicle(m.vehicle,version,track));Object.assign(d,id===0?primaryDriver:readDriver(m.driver,version,track,allowBoost));
    const racerId=m.racerId??id;if(!Number.isInteger(racerId)||!RACERS[racerId])throw Error('Invalid racer identity');
    if(m.passCooldown!==undefined&&!range(m.passCooldown,0,.8))throw Error('Invalid pass cooldown');
    const e=entry(id,c,d,racerId);for(const k of Object.keys(e))if(!['car','driver','name','number','symbol','color','tint','skill','style','telemetry'].includes(k)&&m[k]!==undefined)e[k]=m[k];

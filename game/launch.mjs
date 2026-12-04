@@ -1,4 +1,5 @@
-export const LAUNCH=Object.freeze({preview:3,countdown:5,window:1.10,target:.78,boostTime:1.5});
+// Presentation lasts exactly ten seconds; launch skill keeps the same 1.10s window.
+export const LAUNCH=Object.freeze({preview:3.9,countdown:5,window:1.10,target:.78,boostTime:1.5});
 export const INTRO_END=LAUNCH.preview+LAUNCH.countdown+LAUNCH.window;
 export const TIMING_START=LAUNCH.preview+LAUNCH.countdown;
 export function launchRating(time){
