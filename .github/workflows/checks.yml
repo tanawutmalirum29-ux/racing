@@ -18,9 +18,11 @@ jobs:
           for f in game/*.mjs tests/*.mjs; do node --check "$f"; done
           node --test tests/*.test.mjs
       - name: Install browser test runner
-        run: |
-          npm install --no-save --package-lock=false playwright@1.55.0
-          npx playwright install --with-deps chromium
+        timeout-minutes: 3
+        run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
+      - name: Install Chromium and dependencies
+        timeout-minutes: 5
+        run: npx playwright install --with-deps chromium
       - name: Install video tools and Thai fonts
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
       - name: Build deterministic replay fixtures
@@ -53,9 +55,11 @@ jobs:
         with:
           node-version: '22'
       - name: Install original browser test runner
-        run: |
-          npm install --no-save --package-lock=false playwright@1.55.0
-          npx playwright install --with-deps chromium
+        timeout-minutes: 3
+        run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.55.0
+      - name: Install original Chromium and dependencies
+        timeout-minutes: 5
+        run: npx playwright install --with-deps chromium
       - name: Run unmodified 66661c6 regression suite and capture same poses
         run: |
           git worktree add --detach /tmp/nitro-fury-66661c6 66661c6d687cb83a4c4b427384201dbea5dc8a78
